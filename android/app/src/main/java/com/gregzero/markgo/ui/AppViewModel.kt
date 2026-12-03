@@ -35,10 +35,17 @@ import kotlinx.coroutines.withContext
 
 /** Écran affiché. La navigation tient en un état simple, sans bibliothèque. */
 sealed interface Screen {
-    data object Cards : Screen
+    /** Écran principal, sur l'onglet [tab]. */
+    data class Home(val tab: Tab = Tab.Cards) : Screen
     data class CardDetail(val id: String) : Screen
     /** [id] nul : nouvelle carte. */
     data class CardEdit(val id: String?) : Screen
+    /** [id] nul : nouveau magasin. */
+    data class StoreEdit(val id: String?) : Screen
+
+    companion object {
+        val Cards = Home(Tab.Cards)
+    }
 }
 
 sealed interface FolderState {
@@ -107,7 +114,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun back(): Boolean {
         val target = when (val s = _state.value.screen) {
             Screen.Cards -> return false
+            is Screen.Home -> Screen.Cards
             is Screen.CardDetail -> Screen.Cards
+            is Screen.StoreEdit -> Screen.Home(Tab.Stores)
             is Screen.CardEdit -> s.id?.let { Screen.CardDetail(it) } ?: Screen.Cards
         }
         navigate(target)
@@ -142,6 +151,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val f = folder!!
         DemoData.remove(f, f.load())
         loadNow()
+    }
+
+    fun saveStore(store: Store, original: Stored<Store>?) = io {
+        folder!!.saveStore(store.copy(updatedAt = Timestamps.now()), original?.raw)
+        loadNow()
+        _state.update { it.copy(screen = Screen.Home(Tab.Stores)) }
+    }
+
+    fun deleteStore(stored: Stored<Store>) = io {
+        folder!!.deleteStore(stored)
+        loadNow()
+        _state.update { it.copy(screen = Screen.Home(Tab.Stores)) }
     }
 
     /** Crée un magasin et renvoie son id tout de suite, pour l'associer à la carte en cours d'édition. */

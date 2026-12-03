@@ -96,17 +96,23 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
         if (uri != null) vm.importLoyaltyCard(uri)
     }
     when (val screen = state.screen) {
-        Screen.Cards -> CardListScreen(
+        is Screen.Home -> HomeScreen(
+            tab = screen.tab,
             snapshot = snapshot,
             readOnly = folder.readOnly,
             banners = { Banners(folder) },
-            onOpen = { vm.navigate(Screen.CardDetail(it)) },
-            onAdd = { vm.navigate(Screen.CardEdit(null)) },
-            onRefresh = vm::reload,
-            onChangeFolder = pickFolder,
-            onAddDemo = vm::addDemoData,
-            onRemoveDemo = vm::removeDemoData,
-            onImportLoyalty = { importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
+            actions = HomeActions(
+                onSelectTab = { vm.navigate(Screen.Home(it)) },
+                onOpenCard = { vm.navigate(Screen.CardDetail(it)) },
+                onAddCard = { vm.navigate(Screen.CardEdit(null)) },
+                onOpenStore = { vm.navigate(Screen.StoreEdit(it)) },
+                onAddStore = { vm.navigate(Screen.StoreEdit(null)) },
+                onRefresh = vm::reload,
+                onChangeFolder = pickFolder,
+                onAddDemo = vm::addDemoData,
+                onRemoveDemo = vm::removeDemoData,
+                onImportLoyalty = { importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
+            ),
         )
         is Screen.CardDetail -> {
             val stored = snapshot.cards[screen.id]?.takeUnless { it.value.isDeleted }
@@ -134,6 +140,19 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onAddPhoto = vm::addPhoto,
             loadPhoto = vm::loadPhoto,
         )
+        is Screen.StoreEdit -> {
+            val stored = screen.id?.let { id -> snapshot.stores[id]?.takeUnless { it.value.isDeleted } }
+            if (screen.id != null && stored == null) {
+                LaunchedEffect(screen.id) { vm.navigate(Screen.Home(Tab.Stores)) }
+            } else {
+                StoreEditScreen(
+                    original = stored,
+                    onBack = { vm.back() },
+                    onSave = vm::saveStore,
+                    onDelete = vm::deleteStore,
+                )
+            }
+        }
     }
 }
 

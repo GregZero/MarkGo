@@ -381,7 +381,7 @@ private fun <T> Picker(label: String, selected: String, options: List<Pair<T, St
 }
 
 @Composable
-private fun ColorRow(selected: String?, onSelect: (String?) -> Unit) {
+internal fun ColorRow(selected: String?, onSelect: (String?) -> Unit) {
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

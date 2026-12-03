@@ -74,6 +74,22 @@ class WriteTest {
     }
 
     @Test
+    fun storeEditAndSoftDelete() {
+        val dir = copyOfSamples()
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        val stored = folder.load().stores.values.first { !it.value.isDeleted }
+        val now = Instant.parse("2026-12-04T10:00:00Z")
+        folder.saveStore(stored.value.copy(address = "1 rue du Test", updatedAt = now), stored.raw)
+        val edited = folder.load().stores.getValue(stored.value.id)
+        assertEquals("1 rue du Test", edited.value.address)
+
+        folder.deleteStore(edited)
+        val after = folder.load()
+        assertNotNull(after.stores.getValue(stored.value.id).value.deletedAt)
+        assertEquals(null, after.store(stored.value.id))
+    }
+
+    @Test
     fun photosAreStoredOnceByHash() {
         val dir = Files.createTempDirectory("markgo")
         val folder = MarkGoFolder(LocalFolderStore(dir))

@@ -100,4 +100,27 @@
     <string name="edit_no_color">Aucune</string>
     <string name="save">Enregistrer</string>
 
+
+    <!-- Onglets (0.4.1) -->
+    <string name="tab_cards">Cartes</string>
+    <string name="tab_stores">Magasins</string>
+    <string name="tab_lists">Listes</string>
+    <string name="stores_empty">Aucun magasin pour l\'instant. Touchez + pour en ajouter un.</string>
+    <string name="action_add_store">Ajouter un magasin</string>
+    <string name="store_new_title">Nouveau magasin</string>
+    <string name="store_edit_title">Modifier le magasin</string>
+    <string name="store_address">Adresse</string>
+    <string name="store_notes">Notes (horaires, rayons…)</string>
+    <string name="store_color">Couleur</string>
+    <string name="store_delete_title">Supprimer ce magasin ?</string>
+    <string name="store_delete_text">Le magasin « %1$s » sera supprimé sur tous vos appareils synchronisés. Les cartes associées sont conservées, sans magasin.</string>
+    <plurals name="store_cards">
+        <item quantity="one">%d carte</item>
+        <item quantity="other">%d cartes</item>
+    </plurals>
+    <string name="lists_empty">Aucune liste de courses en cours.</string>
+    <string name="lists_read_only">La modification des listes arrive avec la version 0.5.0.</string>
+    <string name="list_progress">%1$d / %2$d pris</string>
+    <string name="list_empty">Liste vide.</string>
+    <string name="lists_archived">Listes archivées (%1$d)</string>
 </resources>

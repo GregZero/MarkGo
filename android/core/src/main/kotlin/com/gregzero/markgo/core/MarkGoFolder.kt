@@ -149,6 +149,10 @@ class MarkGoFolder(private val store: FolderStore) {
     fun deleteCard(stored: Stored<Card>, now: Instant = Timestamps.now()) =
         saveCard(stored.value.copy(deletedAt = now, updatedAt = now), stored.raw)
 
+    /** Suppression logique d'un magasin ; les cartes qui le citent l'affichent comme absent (§ 5). */
+    fun deleteStore(stored: Stored<Store>, now: Instant = Timestamps.now()) =
+        saveStore(stored.value.copy(deletedAt = now, updatedAt = now), stored.raw)
+
     private fun <T> save(path: String, serializer: KSerializer<T>, value: T, raw: JsonObject?) {
         check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
         store.writeTextAtomic(path, Codec.encode(serializer, value, raw))
