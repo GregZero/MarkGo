@@ -92,6 +92,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onAdd = { vm.navigate(Screen.CardEdit(null)) },
             onRefresh = vm::reload,
             onChangeFolder = pickFolder,
+            onAddDemo = vm::addDemoData,
+            onRemoveDemo = vm::removeDemoData,
         )
         is Screen.CardDetail -> {
             val stored = snapshot.cards[screen.id]?.takeUnless { it.value.isDeleted }
@@ -114,6 +116,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
             onBack = { vm.back() },
             onSave = vm::saveCard,
+            onCreateStore = vm::createStore,
         )
     }
 }

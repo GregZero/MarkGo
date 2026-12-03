@@ -13,6 +13,8 @@ interface Entity {
     val createdAt: Instant
     val updatedAt: Instant
     val deletedAt: Instant?
+    /** Objet de démonstration (DATA_FORMAT.md § 3.1). */
+    val demo: Boolean
     val isDeleted: Boolean get() = deletedAt != null
 }
 
@@ -55,6 +57,7 @@ data class Card(
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
+    override val demo: Boolean = false,
 ) : Entity {
     companion object {
         fun create(name: String, now: Instant = Timestamps.now()) =
@@ -72,6 +75,7 @@ data class Store(
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
+    override val demo: Boolean = false,
 ) : Entity
 
 @Serializable
@@ -86,6 +90,7 @@ data class Product(
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
+    override val demo: Boolean = false,
 ) : Entity
 
 @Serializable
@@ -97,6 +102,7 @@ data class ShoppingList(
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
+    override val demo: Boolean = false,
 ) : Entity
 
 @Serializable
@@ -112,4 +118,5 @@ data class ListItem(
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
+    override val demo: Boolean = false,
 ) : Entity

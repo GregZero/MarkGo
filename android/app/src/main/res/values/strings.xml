@@ -32,6 +32,9 @@
     <string name="action_refresh">Actualiser</string>
     <string name="action_more">Plus d\'options</string>
     <string name="action_back">Retour</string>
+    <string name="demo_add">Ajouter des données de démonstration</string>
+    <string name="demo_remove">Retirer les données de démonstration</string>
+    <string name="demo_label">Démo</string>
     <string name="about_version">Version %1$s</string>
 
     <!-- Fiche d'une carte -->
@@ -44,10 +47,11 @@
     <string name="card_url">Adresse du site</string>
     <string name="card_account_notes">Notes sur le compte</string>
     <string name="card_notes">Notes</string>
-    <string name="card_favorite">Épinglée en tête de liste</string>
+    <string name="card_favorite">Favori</string>
+    <string name="card_favorite_hint">Les favoris s\'affichent en tête de liste.</string>
     <string name="action_edit">Modifier</string>
     <string name="action_delete">Supprimer</string>
-    <string name="action_favorite">Épingler</string>
+    <string name="action_favorite">Favori</string>
     <string name="delete_title">Supprimer cette carte ?</string>
     <string name="delete_text">La carte « %1$s » sera supprimée sur tous vos appareils synchronisés.</string>
     <string name="cancel">Annuler</string>
@@ -61,6 +65,9 @@
     <string name="edit_barcode_format">Format du code-barres</string>
     <string name="edit_barcode_hint">Le scan arrivera dans une prochaine version. Recopiez pour l\'instant le numéro sous le code-barres.</string>
     <string name="edit_no_store">Aucun magasin</string>
+    <string name="edit_new_store">Nouveau magasin…</string>
+    <string name="store_name">Nom du magasin</string>
+    <string name="create">Créer</string>
     <string name="edit_color">Couleur</string>
     <string name="edit_no_color">Aucune</string>
     <string name="save">Enregistrer</string>

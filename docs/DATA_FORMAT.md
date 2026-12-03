@@ -65,6 +65,7 @@ Chaque installation (application Android, ou navigateur pour la page web) génè
 | `createdAt` | horodatage | oui | Date de création, jamais modifiée |
 | `updatedAt` | horodatage | oui | Date de la dernière modification, y compris une suppression |
 | `deletedAt` | horodatage | non | Présent si l'objet est supprimé (§ 5) |
+| `demo` | booléen | non | Objet de démonstration, créé par l'application pour essayer une fonction ; l'application peut tous les supprimer d'un coup |
 
 ### 3.2 Code-barres
 
@@ -100,7 +101,7 @@ Une carte de fidélité ou un compte client.
 | `photoBack` | empreinte | non | Photo du verso |
 | `color` | chaîne | non | Couleur d'affichage, `#RRGGBB` |
 | `notes` | chaîne | non | Notes libres |
-| `favorite` | booléen | non | Carte épinglée en tête de liste |
+| `favorite` | booléen | non | Carte favorite, affichée en tête de liste |
 
 Objet `account` :
 

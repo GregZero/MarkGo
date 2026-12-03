@@ -9,6 +9,8 @@ import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregzero.markgo.core.Card
+import com.gregzero.markgo.core.DemoData
+import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.FolderStatus
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.Snapshot
@@ -121,6 +123,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         folder!!.deleteCard(stored)
         _state.update { it.copy(screen = Screen.Cards) }
         loadNow()
+    }
+
+    fun addDemoData() = io {
+        DemoData.add(folder!!)
+        loadNow()
+    }
+
+    fun removeDemoData() = io {
+        val f = folder!!
+        DemoData.remove(f, f.load())
+        loadNow()
+    }
+
+    /** Crée un magasin et renvoie son id tout de suite, pour l'associer à la carte en cours d'édition. */
+    fun createStore(name: String): String {
+        val now = Timestamps.now()
+        val store = Store(id = com.gregzero.markgo.core.newId(), name = name.trim(), createdAt = now, updatedAt = now)
+        io {
+            folder!!.saveStore(store)
+            loadNow()
+        }
+        return store.id
     }
 
     fun clearError() = _state.update { it.copy(error = null) }

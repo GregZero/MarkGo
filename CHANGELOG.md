@@ -4,7 +4,13 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+### Ajouté
+- Données de démonstration : le menu permet d'ajouter 5 cartes et 3 magasins fictifs, puis de les retirer d'un coup. Ils portent la mention « Démo ».
+- Création d'un magasin directement depuis la fiche d'une carte (« Nouveau magasin… »).
+- Format : champ commun `demo` pour marquer les objets de démonstration (`docs/DATA_FORMAT.md` § 3.1).
+
 ### Modifié
+- « Épingler » devient « Favori » dans la fiche et l'édition d'une carte.
 - L'APK publié s'appelle désormais `MarkGo-<version>.apk` (par exemple `MarkGo-0.3.0.apk`).
 
 ## [0.2.0] - 2026-12-03

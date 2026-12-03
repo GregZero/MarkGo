@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +55,7 @@ fun CardEditScreen(
     stores: List<Store>,
     onBack: () -> Unit,
     onSave: (Card, Stored<Card>?) -> Unit,
+    onCreateStore: (String) -> String,
 ) {
     val card = original?.value
     var name by rememberSaveable { mutableStateOf(card?.name ?: "") }
@@ -68,6 +70,9 @@ fun CardEditScreen(
     var color by rememberSaveable { mutableStateOf(card?.color) }
     var favorite by rememberSaveable { mutableStateOf(card?.favorite ?: false) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
+    var newStoreDialog by rememberSaveable { mutableStateOf(false) }
+    // Nom du magasin tout juste créé, affiché avant que la relecture du dossier ne le fasse apparaître.
+    var newStoreName by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun save() {
         if (name.isBlank()) {
@@ -123,10 +128,13 @@ fun CardEditScreen(
 
             Picker(
                 label = stringResource(R.string.card_store),
-                selected = stores.firstOrNull { it.id == storeId }?.name ?: stringResource(R.string.edit_no_store),
+                selected = stores.firstOrNull { it.id == storeId }?.name
+                    ?: newStoreName?.takeIf { storeId != null }
+                    ?: stringResource(R.string.edit_no_store),
                 options = listOf<Pair<String?, String>>(null to stringResource(R.string.edit_no_store)) +
-                    stores.map { it.id to it.name },
-                onSelect = { storeId = it },
+                    stores.map { it.id to it.name } +
+                    (NEW_STORE to stringResource(R.string.edit_new_store)),
+                onSelect = { if (it == NEW_STORE) newStoreDialog = true else storeId = it },
             )
 
             OutlinedTextField(
@@ -156,7 +164,14 @@ fun CardEditScreen(
             ColorRow(color) { color = it }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.card_favorite), modifier = Modifier.weight(1f))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.card_favorite))
+                    Text(
+                        stringResource(R.string.card_favorite_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Switch(checked = favorite, onCheckedChange = { favorite = it })
             }
 
@@ -192,6 +207,41 @@ fun CardEditScreen(
             )
         }
     }
+
+    if (newStoreDialog) {
+        NewStoreDialog(
+            onDismiss = { newStoreDialog = false },
+            onCreate = { name ->
+                newStoreDialog = false
+                newStoreName = name.trim()
+                storeId = onCreateStore(name)
+            },
+        )
+    }
+}
+
+private const val NEW_STORE = "\u0000new-store"
+
+@Composable
+private fun NewStoreDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.edit_new_store)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.store_name)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.create)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 private fun String.clean(): String? = trim().takeIf { it.isNotEmpty() }

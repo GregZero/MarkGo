@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Card
+import com.gregzero.markgo.core.DemoData
 import com.gregzero.markgo.core.Snapshot
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,6 +43,8 @@ fun CardListScreen(
     onAdd: () -> Unit,
     onRefresh: () -> Unit,
     onChangeFolder: () -> Unit,
+    onAddDemo: () -> Unit,
+    onRemoveDemo: () -> Unit,
 ) {
     // Épinglées d'abord, puis par nom.
     val cards = remember(snapshot) {
@@ -62,6 +65,18 @@ fun CardListScreen(
                                 text = { Text(stringResource(R.string.folder_change)) },
                                 onClick = { menu = false; onChangeFolder() },
                             )
+                            if (!readOnly) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.demo_add)) },
+                                    onClick = { menu = false; onAddDemo() },
+                                )
+                                if (DemoData.hasActive(snapshot)) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.demo_remove)) },
+                                        onClick = { menu = false; onRemoveDemo() },
+                                    )
+                                }
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.about_version, appVersion())) },
                                 onClick = { menu = false },
@@ -100,7 +115,8 @@ fun CardListScreen(
                     supportingContent = {
                         val store = snapshot.store(card.storeId)?.name
                         val code = card.cardNumber ?: card.barcode?.value
-                        listOfNotNull(store, code).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 1) }
+                        val demo = if (card.demo) stringResource(R.string.demo_label) else null
+                        listOfNotNull(demo, store, code).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 1) }
                     },
                     trailingContent = if (card.favorite) {
                         { IconRes(R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
