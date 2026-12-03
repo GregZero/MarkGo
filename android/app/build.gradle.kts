@@ -11,7 +11,12 @@ val appVersionCode: Int = appVersion.split(".").map { it.toInt() }.let { (major,
 
 android {
     namespace = "com.gregzero.markgo"
-    compileSdk = 36
+    // Compose (BOM 2026.12) exige de compiler contre l'API 37.1 ; la cible reste 36.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.gregzero.markgo"
