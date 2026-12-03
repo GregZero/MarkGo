@@ -4,6 +4,15 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.3.0] - 2026-12-03
+
+### Ajouté
+- Page web pour PC, en lecture seule, à ouvrir dans Chrome ou Edge sans serveur : choix du dossier MarkGo (mémorisé pour le lancement suivant), cartes avec recherche et fiche détaillée (photos comprises), magasins, listes de courses (en cours et archivées).
+- Alertes web : conflits Syncthing, fichiers illisibles, dossier créé par une version plus récente. Message clair sur Firefox et Safari.
+- Tests du lecteur web sur `samples/`, avec les mêmes résultats attendus qu'Android ; CI web.
+- La release contient aussi la page web : `MarkGo-web-<version>.zip`.
+- Conversion de l'export Loyalty Card Keychain dans le module Android `core` (menu d'import prévu en 0.4.0), voir `docs/IMPORT.md`.
+
 ## [0.2.1] - 2026-12-03
 
 ### Ajouté
@@ -37,7 +46,8 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 - Spécification du format de données, schéma version 1 (`docs/DATA_FORMAT.md`) et `.stignore` d'exemple.
 - Jeu d'exemples `samples/` avec les résultats attendus (`expected.json`) pour les tests Android et web.
 
-[Non publié]: https://github.com/GregZero/MarkGo/compare/v0.2.1...HEAD
+[Non publié]: https://github.com/GregZero/MarkGo/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/GregZero/MarkGo/releases/tag/v0.3.0
 [0.2.1]: https://github.com/GregZero/MarkGo/releases/tag/v0.2.1
 [0.2.0]: https://github.com/GregZero/MarkGo/releases/tag/v0.2.0
 [0.1.0]: https://github.com/GregZero/MarkGo/releases/tag/v0.1.0

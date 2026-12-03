@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MarkGo</title>
+  <link rel="icon" href="img/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="img/icon.svg" alt="" width="32" height="32"><span>MarkGo</span></div>
+    <div class="folder-name" id="folder-name"></div>
+    <div class="actions" id="top-actions" hidden>
+      <button type="button" id="btn-refresh">Actualiser</button>
+      <button type="button" id="btn-change">Changer de dossier</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Accueil : choix du dossier -->
+    <section id="start" class="start" hidden>
+      <h1>Vos cartes et vos listes, sur PC</h1>
+      <p>MarkGo lit le dossier synchronisé par Syncthing. Les données restent sur votre ordinateur : rien n'est envoyé sur Internet.</p>
+      <p class="hint">Cette version est en <strong>lecture seule</strong>. La modification arrivera dans une prochaine version.</p>
+      <div class="start-buttons">
+        <button type="button" class="primary" id="btn-reopen" hidden></button>
+        <button type="button" class="primary" id="btn-pick">Choisir le dossier MarkGo</button>
+      </div>
+      <p class="error" id="start-error" hidden></p>
+    </section>
+
+    <!-- Navigateur non compatible -->
+    <section id="unsupported" class="start" hidden>
+      <h1>Navigateur non compatible</h1>
+      <p>MarkGo a besoin de l'accès aux dossiers (File System Access API), disponible dans <strong>Chrome</strong>, <strong>Edge</strong> et les autres navigateurs basés sur Chromium.</p>
+      <p>Firefox et Safari ne le proposent pas : ouvrez cette page avec Chrome ou Edge.</p>
+    </section>
+
+    <!-- Contenu du dossier -->
+    <section id="content" hidden>
+      <div id="banners"></div>
+      <nav class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="cards" aria-selected="true">Cartes <span id="count-cards"></span></button>
+        <button type="button" role="tab" data-tab="stores" aria-selected="false">Magasins <span id="count-stores"></span></button>
+        <button type="button" role="tab" data-tab="lists" aria-selected="false">Listes <span id="count-lists"></span></button>
+      </nav>
+      <div id="tab-cards" class="tab">
+        <input type="search" id="card-search" placeholder="Rechercher une carte…" aria-label="Rechercher une carte">
+        <div id="cards" class="grid"></div>
+      </div>
+      <div id="tab-stores" class="tab" hidden><div id="stores" class="rows"></div></div>
+      <div id="tab-lists" class="tab" hidden><div id="lists"></div></div>
+    </section>
+  </main>
+
+  <dialog id="card-dialog">
+    <form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
+    <div id="card-detail"></div>
+  </dialog>
+
+  <footer>MarkGo <span id="version"></span> · lecture seule · aucune donnée ne quitte cet ordinateur</footer>
+
+  <script src="js/core.js"></script>
+  <script src="js/folder.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

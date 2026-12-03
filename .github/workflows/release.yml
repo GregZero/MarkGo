@@ -67,5 +67,7 @@ jobs:
           v="${{ steps.version.outputs.version }}"
           # Nom de l'APK publié : MarkGo-<version>.apk (demande de Greg, 3 décembre 2026).
           cp "android/app/build/outputs/apk/debug/MarkGo-$v-debug.apk" "MarkGo-$v.apk"
+          # Page web : le dossier web/ sans les tests, à ouvrir dans Chrome ou Edge.
+          (cd web && zip -qr "../MarkGo-web-$v.zip" index.html README.md css js img)
           gh release create "v$v" --target "$GITHUB_SHA" --title "MarkGo $v" \
-            --notes-file notes.md --prerelease "MarkGo-$v.apk"
+            --notes-file notes.md --prerelease "MarkGo-$v.apk" "MarkGo-web-$v.zip"

@@ -1,0 +1,28 @@
+# Tests de la page web sur samples/ et cohérence de la version.
+name: Web
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", "samples/**", "VERSION", ".github/workflows/web.yml"]
+  pull_request:
+    paths: ["web/**", "samples/**", "VERSION", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tests du lecteur web
+        run: node --test web/test/*.test.js
+
+      - name: Version de la page égale au fichier VERSION
+        run: |
+          v="$(tr -d '[:space:]' < VERSION)"
+          grep -q "const VERSION = \"$v\";" web/js/app.js || { echo "::error::web/js/app.js n'est pas en version $v"; exit 1; }
