@@ -12,7 +12,7 @@ MarkGo fusionne deux usages dans une seule application :
 Cibles :
 
 - **Android** : application complète (scan de codes-barres, photos).
-- **PC via navigateur web** : consultation et modification limitées, **sans scan**.
+- **PC via navigateur web** : consultation et modification de tout ce que permet l'application Android, **sauf le scan** par caméra.
 
 **Contrainte centrale** : toutes les données sont des fichiers dans un dossier choisi par l'utilisateur, synchronisé entre appareils par **Syncthing**. Aucun serveur, aucun cloud, aucun compte, aucune télémétrie. Le dossier est la source de vérité.
 
@@ -82,14 +82,15 @@ Bêta en 0.x. Chaque version : entrée dans `CHANGELOG.md` (en français), tag g
 |---|---|
 | 0.1.0 | Squelette du dépôt, spécification `docs/DATA_FORMAT.md`, exemples `samples/` |
 | 0.2.0 | Android socle : projet Compose, choix du dossier via SAF (permission persistante), lecture/écriture atomique, liste et fiche des cartes (saisie manuelle), tests sur `samples/`, **CI** GitHub Actions qui compile l'APK debug |
-| 0.3.0 | Web en lecture seule (cartes, magasins, listes) : vérifie le contrat de format |
-| 0.4.0 | Android cartes : scan (CameraX + ML Kit), code-barres plein écran, photos, **import des cartes depuis l'appli Loyalty Card** (format à étudier sur l'export fourni par Greg) |
-| 0.5.0 | Android courses : magasins, produits, listes, cocher, historique, suggestions |
-| 0.6.0 | Web : modification limitée (cartes, listes), sans scan |
-| 0.7.0 | Robustesse : écran des conflits Syncthing, schéma plus récent en lecture seule, tests complets |
+| 0.3.0 | Web en lecture seule (cartes, magasins, listes), publié sur GitHub Pages |
+| 0.4.0 | **Cartes complètes, Android et web** : scan (Android : CameraX + ML Kit), dessin des codes-barres (plein écran sur Android), photos (appareil photo sur Android, fichier sur le web), import Loyalty Card ; sur le web, création, modification et suppression des cartes et magasins |
+| 0.5.0 | **Courses, Android et web** : magasins, produits, listes, cocher, historique, suggestions |
+| 0.6.0 | Robustesse : écran des conflits Syncthing des deux côtés, schéma plus récent en lecture seule, tests complets |
 | 0.7.x–0.8.0 | **Plusieurs dossiers** (demande de Greg, 3 déc. 2026) : un dossier personnel et des dossiers partagés avec d'autres personnes, affichés ensemble ; copier ou déplacer cartes, magasins, listes d'un dossier à l'autre ; picto du dossier d'origine sur chaque entrée. À spécifier dans DATA_FORMAT.md avant de coder (déplacement = copie + `deletedAt` sur l'original ; référence vers un magasin d'un autre dossier ; nom et couleur du dossier dans `markgo.json`). Partage par Syncthing ; Google Drive seulement côté PC (son fournisseur Android ne permet pas de choisir un dossier entier) |
-| 0.8.x–0.9.x | Retours d'usage, finitions |
+| 0.9.x | Retours d'usage, finitions |
 | 1.0.0 | Utilisation quotidienne sans souci |
+
+**Parité web / Android** (décision de Greg, 3 déc. 2026) : la page web permet de modifier tout ce que permet l'APK, sauf ce qui exige le matériel du téléphone (scan par la caméra). Chaque fonction arrive sur les deux plateformes dans la même version (proposition en attente de confirmation de Greg).
 
 Les données de démonstration (menu, champ `demo`) doivent être complétées à chaque nouvelle fonction (demande de Greg).
 
