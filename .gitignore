@@ -1,0 +1,30 @@
+# Système
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Éditeurs
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Android / Gradle
+.gradle/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Web
+node_modules/
+dist/
+
+# Fichiers temporaires d'écriture atomique et conflits Syncthing
+*.tmp
+*.sync-conflict-*
