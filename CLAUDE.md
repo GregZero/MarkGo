@@ -74,18 +74,23 @@ Règles communes :
 
 Champs minimaux d'une carte : `id`, `name`, `storeId?`, `barcode { value, format }?`, `cardNumber?`, `account { login?, notes? }?`, `photoFront?`, `photoBack?`, `notes?`, horodatages.
 
-## 5. Plan de travail
+## 5. Plan de travail et versions
 
-1. **Squelette du dépôt** : `README.md`, `LICENSE`, `.gitignore`, `docs/`, `samples/`, `android/`, `web/`.
-2. **Spécification** : écrire `docs/DATA_FORMAT.md` et un jeu d'exemples dans `samples/` (quelques cartes, magasins, listes, historique).
-3. **Android, socle** : projet Compose, choix du dossier via SAF (permission persistante), lecture/écriture atomique des fichiers, liste et fiche des cartes.
-4. **Android, cartes** : scan (CameraX + ML Kit), affichage du code-barres plein écran, photos.
-5. **Android, courses** : magasins, produits, listes, cocher les articles, historique, suggestions par fréquence.
-6. **Web** : d'abord lecture seule des mêmes fichiers (vérifie le contrat de format), puis modification limitée.
-7. **Robustesse** : suppression logique, détection des conflits Syncthing, version du schéma, tests unitaires (sérialisation, fusion, calcul des suggestions) partagés avec `samples/`.
-8. **CI** (en dernier) : GitHub Actions qui compile l'APK debug à partir du projet qui marche déjà en local.
+Bêta en 0.x. Chaque version : entrée dans `CHANGELOG.md` (en français), tag git `vX.Y.Z`, release GitHub (APK debug à partir de 0.2.0). Les 0.N.x sont des corrections sans nouvelle fonction. Android : `versionName` = version, `versionCode` = MAJEUR×10000 + MINEUR×100 + CORRECTIF. La version du schéma de données (`schemaVersion`) est indépendante.
 
-Chaque étape doit compiler et se tester sur appareil ou émulateur avant de passer à la suivante.
+| Version | Contenu |
+|---|---|
+| 0.1.0 | Squelette du dépôt, spécification `docs/DATA_FORMAT.md`, exemples `samples/` |
+| 0.2.0 | Android socle : projet Compose, choix du dossier via SAF (permission persistante), lecture/écriture atomique, liste et fiche des cartes (saisie manuelle), tests sur `samples/`, **CI** GitHub Actions qui compile l'APK debug |
+| 0.3.0 | Web en lecture seule (cartes, magasins, listes) : vérifie le contrat de format |
+| 0.4.0 | Android cartes : scan (CameraX + ML Kit), code-barres plein écran, photos |
+| 0.5.0 | Android courses : magasins, produits, listes, cocher, historique, suggestions |
+| 0.6.0 | Web : modification limitée (cartes, listes), sans scan |
+| 0.7.0 | Robustesse : écran des conflits Syncthing, schéma plus récent en lecture seule, tests complets |
+| 0.8.x–0.9.x | Retours d'usage, finitions |
+| 1.0.0 | Utilisation quotidienne sans souci |
+
+La CI arrive dès 0.2.0, mais seulement une fois que le projet Android compile (décision du 3 décembre 2026). Chaque étape doit compiler et se tester sur appareil ou émulateur avant de passer à la suivante.
 
 ## 6. Décisions validées (3 décembre 2026)
 
