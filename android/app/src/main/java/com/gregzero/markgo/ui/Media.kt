@@ -1,0 +1,132 @@
+package com.gregzero.markgo.ui
+
+import android.app.Activity
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.gregzero.markgo.R
+import com.gregzero.markgo.core.Barcode
+import com.gregzero.markgo.core.Card
+import com.gregzero.markgo.media.BarcodeRenderer
+
+/** Chargeur de photo du dossier, fourni par le ViewModel. */
+typealias PhotoLoader = suspend (hash: String) -> ImageBitmap?
+
+/** Code-barres dessiné noir sur fond blanc (lisible en caisse même en thème sombre), ou sa valeur en texte. */
+@Composable
+fun BarcodeImage(barcode: Barcode, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.background(Color.White, RoundedCornerShape(12.dp)).padding(12.dp)) {
+        val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }.coerceIn(200, 1200)
+        val bitmap = remember(barcode, widthPx) { BarcodeRenderer.render(barcode, widthPx)?.asImageBitmap() }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = stringResource(R.string.card_barcode),
+                    filterQuality = FilterQuality.None,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(bitmap.width.toFloat() / bitmap.height),
+                )
+            } else {
+                Text(
+                    stringResource(R.string.card_barcode_not_drawable, barcode.format),
+                    color = Color.DarkGray,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Text(
+                barcode.value,
+                color = Color.Black,
+                fontFamily = FontFamily.Monospace,
+                fontSize = if (bitmap == null) 26.sp else 16.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+/** Affichage pour la caisse : fond blanc, luminosité au maximum, écran maintenu allumé. Toucher pour fermer. */
+@Composable
+fun BarcodeFullscreen(card: Card, onClose: () -> Unit) {
+    val barcode = card.barcode ?: return
+    val activity = LocalContext.current as? Activity
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val before = window?.attributes?.screenBrightness
+        window?.let {
+            it.attributes = it.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL }
+            it.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.let {
+                it.attributes = it.attributes.apply {
+                    screenBrightness = before ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                }
+                it.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+    }
+    BackHandler(onBack = onClose)
+    Box(
+        Modifier.fillMaxSize().background(Color.White).clickable(onClick = onClose).safeDrawingPadding().padding(16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(card.name, color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 22.sp, textAlign = TextAlign.Center)
+            BarcodeImage(barcode, Modifier.fillMaxWidth())
+            card.cardNumber?.let { Text(it, color = Color.Black, fontSize = 18.sp) }
+            Text(stringResource(R.string.fullscreen_close_hint), color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** Photo du dossier (empreinte SHA-256) ; emplacement vide si elle est absente (§ 7). */
+@Composable
+fun PhotoThumb(hash: String, load: PhotoLoader, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    val image by produceState<ImageBitmap?>(null, hash) { value = load(hash) }
+    Surface(
+        modifier = modifier.aspectRatio(1.586f).clip(RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+    }
+}

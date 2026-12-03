@@ -39,7 +39,35 @@
 
     <!-- Fiche d'une carte -->
     <string name="card_barcode">Code-barres</string>
-    <string name="card_barcode_unknown_format">Format inconnu (%1$s) : code affiché en texte.</string>
+    <string name="card_barcode_not_drawable">Code %1$s impossible à dessiner : valeur affichée en texte.</string>
+    <string name="fullscreen_close_hint">Touchez l\'écran pour fermer</string>
+    <string name="fullscreen_open">Afficher en grand pour la caisse</string>
+    <string name="card_photos">Photos</string>
+    <string name="photo_front">Recto</string>
+    <string name="photo_back">Verso</string>
+    <string name="photo_take">Prendre une photo</string>
+    <string name="photo_pick">Choisir une image</string>
+    <string name="photo_remove">Retirer</string>
+    <string name="scan_action">Scanner</string>
+    <string name="scan_hint">Placez le code-barres dans le cadre</string>
+    <string name="scan_permission_denied">MarkGo a besoin de la caméra pour scanner. Autorisez-la, ou saisissez le code à la main.</string>
+    <string name="scan_retry">Autoriser la caméra</string>
+    <string name="camera_permission_denied">Autorisation de la caméra refusée.</string>
+    <string name="import_loyalty">Importer depuis Loyalty Card…</string>
+    <string name="import_not_loyalty">Ce fichier n\'est pas un export CSV de Loyalty Card.</string>
+    <plurals name="import_result_imported">
+        <item quantity="one">%d carte importée.</item>
+        <item quantity="other">%d cartes importées.</item>
+    </plurals>
+    <plurals name="import_result_duplicates">
+        <item quantity="one">%d déjà présente, ignorée.</item>
+        <item quantity="other">%d déjà présentes, ignorées.</item>
+    </plurals>
+    <plurals name="import_result_invalid">
+        <item quantity="one">%d ligne sans nom ou sans numéro ignorée.</item>
+        <item quantity="other">%d lignes sans nom ou sans numéro ignorées.</item>
+    </plurals>
+    <string name="import_title">Import terminé</string>
     <string name="card_number">Numéro de carte</string>
     <string name="card_store">Magasin</string>
     <string name="card_account">Compte en ligne</string>
@@ -63,7 +91,7 @@
     <string name="edit_name_required">Le nom est obligatoire.</string>
     <string name="edit_barcode_value">Valeur du code-barres</string>
     <string name="edit_barcode_format">Format du code-barres</string>
-    <string name="edit_barcode_hint">Le scan arrivera dans une prochaine version. Recopiez pour l\'instant le numéro sous le code-barres.</string>
+    <string name="edit_barcode_hint">Touchez « Scanner » ou recopiez le numéro sous le code-barres.</string>
     <string name="edit_no_store">Aucun magasin</string>
     <string name="edit_new_store">Nouveau magasin…</string>
     <string name="store_name">Nom du magasin</string>

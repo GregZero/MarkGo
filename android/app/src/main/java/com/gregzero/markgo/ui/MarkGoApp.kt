@@ -71,6 +71,15 @@ fun MarkGoApp(vm: AppViewModel = viewModel()) {
         }
     }
 
+    state.info?.let { (title, message) ->
+        AlertDialog(
+            onDismissRequest = vm::clearInfo,
+            title = { Text(title) },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = vm::clearInfo) { Text("OK") } },
+        )
+    }
+
     state.error?.let { message ->
         AlertDialog(
             onDismissRequest = vm::clearError,
@@ -83,6 +92,9 @@ fun MarkGoApp(vm: AppViewModel = viewModel()) {
 @Composable
 private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.Ready, pickFolder: () -> Unit) {
     val snapshot = folder.snapshot
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) vm.importLoyaltyCard(uri)
+    }
     when (val screen = state.screen) {
         Screen.Cards -> CardListScreen(
             snapshot = snapshot,
@@ -94,6 +106,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onChangeFolder = pickFolder,
             onAddDemo = vm::addDemoData,
             onRemoveDemo = vm::removeDemoData,
+            onImportLoyalty = { importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
         )
         is Screen.CardDetail -> {
             val stored = snapshot.cards[screen.id]?.takeUnless { it.value.isDeleted }
@@ -108,6 +121,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onEdit = { vm.navigate(Screen.CardEdit(screen.id)) },
                     onToggleFavorite = { vm.toggleFavorite(stored) },
                     onDelete = { vm.deleteCard(stored) },
+                    loadPhoto = vm::loadPhoto,
                 )
             }
         }
@@ -117,6 +131,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onBack = { vm.back() },
             onSave = vm::saveCard,
             onCreateStore = vm::createStore,
+            onAddPhoto = vm::addPhoto,
+            loadPhoto = vm::loadPhoto,
         )
     }
 }

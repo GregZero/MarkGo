@@ -1,6 +1,8 @@
 package com.gregzero.markgo.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,7 +33,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gregzero.markgo.R
-import com.gregzero.markgo.core.BarcodeFormats
 import com.gregzero.markgo.core.Card
 import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.Stored
@@ -46,9 +47,15 @@ fun CardDetailScreen(
     onEdit: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
+    loadPhoto: PhotoLoader,
 ) {
     val card = stored.value
     var confirmDelete by remember { mutableStateOf(false) }
+    var fullscreen by remember { mutableStateOf(false) }
+    if (fullscreen && card.barcode != null) {
+        BarcodeFullscreen(card) { fullscreen = false }
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -88,26 +95,9 @@ fun CardDetailScreen(
             }
 
             card.barcode?.let { barcode ->
-                // Le rendu graphique du code-barres (ZXing) arrive en 0.4.0 ; en attendant, la valeur en grand.
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(R.string.card_barcode), style = MaterialTheme.typography.labelLarge)
-                        SelectionContainer {
-                            Text(
-                                barcode.value,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 26.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
-                        Text(
-                            if (BarcodeFormats.isKnown(barcode.format)) barcode.format
-                            else stringResource(R.string.card_barcode_unknown_format, barcode.format),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BarcodeImage(barcode, Modifier.fillMaxWidth().clickable { fullscreen = true })
+                    TextButton(onClick = { fullscreen = true }) { Text(stringResource(R.string.fullscreen_open)) }
                 }
             }
 
@@ -119,6 +109,15 @@ fun CardDetailScreen(
                 Field(stringResource(R.string.card_account_notes), account.notes)
             }
             Field(stringResource(R.string.card_notes), card.notes)
+
+            val photos = listOfNotNull(card.photoFront, card.photoBack)
+            if (photos.isNotEmpty()) {
+                Text(stringResource(R.string.card_photos), style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    photos.forEach { PhotoThumb(it, loadPhoto, Modifier.weight(1f)) }
+                    if (photos.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 

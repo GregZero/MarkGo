@@ -10,6 +10,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregzero.markgo.core.Card
 import com.gregzero.markgo.core.DemoData
+import com.gregzero.markgo.core.LoyaltyCardImport
+import com.gregzero.markgo.R
+import com.gregzero.markgo.media.PhotoProcessor
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import java.io.IOException
 import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.FolderStatus
 import com.gregzero.markgo.core.MarkGoFolder
@@ -47,8 +53,10 @@ sealed interface FolderState {
 data class UiState(
     val folder: FolderState = FolderState.Loading,
     val screen: Screen = Screen.Cards,
-    /** Message d'erreur ponctuel, affiché dans une barre en bas. */
+    /** Message d'erreur ponctuel, affiché dans une boîte de dialogue. */
     val error: String? = null,
+    /** Message d'information ponctuel (titre, texte). */
+    val info: Pair<String, String>? = null,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -146,6 +154,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         return store.id
     }
+
+    /** Import d'un export CSV de Loyalty Card Keychain (docs/IMPORT.md). */
+    fun importLoyaltyCard(uri: Uri) = io {
+        val app = getApplication<Application>()
+        val text = app.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            ?: throw IOException(app.getString(R.string.import_not_loyalty))
+        if (!LoyaltyCardImport.accepts(text)) throw IOException(app.getString(R.string.import_not_loyalty))
+        val result = LoyaltyCardImport.import(folder!!, text)
+        loadNow()
+        val res = app.resources
+        val message = buildList {
+            add(res.getQuantityString(R.plurals.import_result_imported, result.imported, result.imported))
+            if (result.duplicates > 0) add(res.getQuantityString(R.plurals.import_result_duplicates, result.duplicates, result.duplicates))
+            if (result.invalid > 0) add(res.getQuantityString(R.plurals.import_result_invalid, result.invalid, result.invalid))
+        }.joinToString("\n")
+        _state.update { it.copy(info = app.getString(R.string.import_title) to message) }
+    }
+
+    /** Prépare (réduction, sans EXIF) et enregistre une photo, puis renvoie son empreinte sur le fil principal. */
+    fun addPhoto(uri: Uri, onSaved: (String) -> Unit) = io {
+        val jpeg = PhotoProcessor.prepare(getApplication<Application>().contentResolver, uri)
+        val hash = folder!!.savePhoto(jpeg)
+        withContext(Dispatchers.Main) { onSaved(hash) }
+    }
+
+    private val photoCache = object : LinkedHashMap<String, ImageBitmap>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 24
+    }
+
+    suspend fun loadPhoto(hash: String): ImageBitmap? {
+        synchronized(photoCache) { photoCache[hash] }?.let { return it }
+        val f = folder ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching { f.readPhoto(hash)?.let { PhotoProcessor.decode(it, 1280)?.asImageBitmap() } }.getOrNull()
+        }?.also { synchronized(photoCache) { photoCache[hash] = it } }
+    }
+
+    fun clearInfo() = _state.update { it.copy(info = null) }
 
     fun clearError() = _state.update { it.copy(error = null) }
 

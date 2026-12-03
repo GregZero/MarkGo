@@ -1,0 +1,67 @@
+package com.gregzero.markgo.media
+
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import kotlin.math.max
+
+/**
+ * Prépare une photo avant enregistrement (DATA_FORMAT.md § 7) : orientation appliquée,
+ * côté long réduit à 1280 px, JPEG qualité 80. Le réencodage supprime toutes les métadonnées EXIF (GPS compris).
+ */
+object PhotoProcessor {
+    private const val MAX_SIDE = 1280
+    private const val QUALITY = 80
+
+    fun prepare(resolver: ContentResolver, uri: Uri): ByteArray {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("image illisible")
+
+        // Sous-échantillonnage grossier au décodage pour limiter la mémoire, puis mise à l'échelle exacte.
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+        val decoded = resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: throw IOException("image illisible")
+
+        val rotation = resolver.openInputStream(uri)?.use { stream ->
+            when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+        } ?: 0f
+
+        val scale = minOf(1f, MAX_SIDE.toFloat() / max(decoded.width, decoded.height))
+        val matrix = Matrix().apply {
+            postScale(scale, scale)
+            postRotate(rotation)
+        }
+        val result = if (scale < 1f || rotation != 0f) {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+        } else {
+            decoded
+        }
+        return ByteArrayOutputStream().use { out ->
+            result.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
+            out.toByteArray()
+        }
+    }
+
+    /** Miniature pour l'affichage, à partir d'un JPEG du dossier. */
+    fun decode(jpeg: ByteArray, maxSide: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        return BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+}

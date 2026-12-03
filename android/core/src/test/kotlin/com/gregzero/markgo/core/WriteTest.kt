@@ -74,6 +74,27 @@ class WriteTest {
     }
 
     @Test
+    fun photosAreStoredOnceByHash() {
+        val dir = Files.createTempDirectory("markgo")
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        folder.initialize()
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 0xFF.toByte(), 0xD9.toByte())
+        val hash = folder.savePhoto(jpeg)
+        assertEquals(MarkGoFolder.sha256(jpeg), hash)
+        assertEquals(hash, folder.savePhoto(jpeg))
+        assertEquals(listOf("$hash.jpg"), dir.resolve("photos").listDirectoryEntries().map { it.name })
+        assertTrue(folder.readPhoto(hash)!!.contentEquals(jpeg))
+        assertTrue(hash in folder.load().photos)
+    }
+
+    @Test
+    fun samplePhotoNamesMatchTheirHash() {
+        val photos = samples.resolve("photos").listDirectoryEntries()
+        assertTrue(photos.isNotEmpty())
+        for (p in photos) assertEquals(p.name.removeSuffix(".jpg"), MarkGoFolder.sha256(Files.readAllBytes(p)))
+    }
+
+    @Test
     fun newerSchemaIsReadOnly() {
         val dir = Files.createTempDirectory("markgo")
         dir.resolve("markgo.json").writeText("""{ "schemaVersion": ${SCHEMA_VERSION + 1} }""")

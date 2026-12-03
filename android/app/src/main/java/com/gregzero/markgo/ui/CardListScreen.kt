@@ -45,6 +45,7 @@ fun CardListScreen(
     onChangeFolder: () -> Unit,
     onAddDemo: () -> Unit,
     onRemoveDemo: () -> Unit,
+    onImportLoyalty: () -> Unit,
 ) {
     // Épinglées d'abord, puis par nom.
     val cards = remember(snapshot) {
@@ -66,6 +67,10 @@ fun CardListScreen(
                                 onClick = { menu = false; onChangeFolder() },
                             )
                             if (!readOnly) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.import_loyalty)) },
+                                    onClick = { menu = false; onImportLoyalty() },
+                                )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.demo_add)) },
                                     onClick = { menu = false; onAddDemo() },

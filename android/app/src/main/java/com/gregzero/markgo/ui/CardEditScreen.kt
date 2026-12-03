@@ -1,5 +1,20 @@
 package com.gregzero.markgo.ui
 
+import android.Manifest
+import android.content.Context
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import java.io.File
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -56,10 +71,15 @@ fun CardEditScreen(
     onBack: () -> Unit,
     onSave: (Card, Stored<Card>?) -> Unit,
     onCreateStore: (String) -> String,
+    onAddPhoto: (Uri, (String) -> Unit) -> Unit,
+    loadPhoto: PhotoLoader,
 ) {
     val card = original?.value
     var name by rememberSaveable { mutableStateOf(card?.name ?: "") }
     var storeId by rememberSaveable { mutableStateOf(card?.storeId) }
+    var photoFront by rememberSaveable { mutableStateOf(card?.photoFront) }
+    var photoBack by rememberSaveable { mutableStateOf(card?.photoBack) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
     var barcodeValue by rememberSaveable { mutableStateOf(card?.barcode?.value ?: "") }
     var barcodeFormat by rememberSaveable { mutableStateOf(card?.barcode?.format ?: "EAN_13") }
     var cardNumber by rememberSaveable { mutableStateOf(card?.cardNumber ?: "") }
@@ -90,11 +110,25 @@ fun CardEditScreen(
                 // Garde les champs du compte que cette version ne connaît pas (via raw) et remplace les autres.
                 account = account,
                 color = color,
+                photoFront = photoFront,
+                photoBack = photoBack,
                 notes = notes.clean(),
                 favorite = favorite,
             ),
             original,
         )
+    }
+
+    if (scanning) {
+        ScanScreen(
+            onResult = { code ->
+                barcodeValue = code.value
+                barcodeFormat = code.format
+                scanning = false
+            },
+            onCancel = { scanning = false },
+        )
+        return
     }
 
     Scaffold(
@@ -137,14 +171,19 @@ fun CardEditScreen(
                 onSelect = { if (it == NEW_STORE) newStoreDialog = true else storeId = it },
             )
 
-            OutlinedTextField(
-                value = barcodeValue,
-                onValueChange = { barcodeValue = it },
-                label = { Text(stringResource(R.string.edit_barcode_value)) },
-                supportingText = { Text(stringResource(R.string.edit_barcode_hint)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Row(verticalAlignment = Alignment.Top) {
+                OutlinedTextField(
+                    value = barcodeValue,
+                    onValueChange = { barcodeValue = it },
+                    label = { Text(stringResource(R.string.edit_barcode_value)) },
+                    supportingText = { Text(stringResource(R.string.edit_barcode_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                FilledTonalButton(onClick = { scanning = true }, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) {
+                    Text(stringResource(R.string.scan_action))
+                }
+            }
             Picker(
                 label = stringResource(R.string.edit_barcode_format),
                 selected = barcodeFormat,
@@ -159,6 +198,12 @@ fun CardEditScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            Text(stringResource(R.string.card_photos), style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PhotoSlot(stringResource(R.string.photo_front), photoFront, loadPhoto, onAddPhoto, Modifier.weight(1f)) { photoFront = it }
+                PhotoSlot(stringResource(R.string.photo_back), photoBack, loadPhoto, onAddPhoto, Modifier.weight(1f)) { photoBack = it }
+            }
 
             Text(stringResource(R.string.edit_color), style = MaterialTheme.typography.titleSmall)
             ColorRow(color) { color = it }
@@ -244,12 +289,78 @@ private fun NewStoreDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     )
 }
 
+/** Emplacement de photo : prise de vue ou choix d'une image, et retrait. */
+@Composable
+private fun PhotoSlot(
+    label: String,
+    hash: String?,
+    loadPhoto: PhotoLoader,
+    onAddPhoto: (Uri, (String) -> Unit) -> Unit,
+    modifier: Modifier,
+    onChange: (String?) -> Unit,
+) {
+    val context = LocalContext.current
+    var pendingUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uri = pendingUri
+        if (ok && uri != null) onAddPhoto(uri) { onChange(it) }
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) pendingUri = newCaptureUri(context).also { take.launch(it) }
+        else Toast.makeText(context, R.string.camera_permission_denied, Toast.LENGTH_SHORT).show()
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onAddPhoto(uri) { onChange(it) }
+    }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box {
+            if (hash != null) {
+                PhotoThumb(hash, loadPhoto, Modifier.fillMaxWidth()) { menu = true }
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1.586f).clickable { menu = true },
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Box(contentAlignment = Alignment.Center) { IconRes(R.drawable.ic_add, label) }
+                }
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.photo_take)) }, onClick = {
+                    menu = false
+                    cameraPermission.launch(Manifest.permission.CAMERA)
+                })
+                DropdownMenuItem(text = { Text(stringResource(R.string.photo_pick)) }, onClick = {
+                    menu = false
+                    pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                })
+                if (hash != null) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.photo_remove)) }, onClick = {
+                        menu = false
+                        onChange(null)
+                    })
+                }
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Fichier temporaire du cache pour la prise de vue (partagé par le FileProvider déclaré dans le manifeste). */
+private fun newCaptureUri(context: Context): Uri {
+    val dir = File(context.cacheDir, "photos").apply { mkdirs() }
+    dir.listFiles()?.forEach { it.delete() }
+    val file = File(dir, "capture-${System.currentTimeMillis()}.jpg")
+    return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+}
+
 private fun String.clean(): String? = trim().takeIf { it.isNotEmpty() }
 
 /** Champ en lecture seule qui ouvre un menu de choix. */
 @Composable
 private fun <T> Picker(label: String, selected: String, options: List<Pair<T, String>>, onSelect: (T) -> Unit) {
-    var open by androidx.compose.runtime.remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(
             value = selected,

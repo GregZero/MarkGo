@@ -37,10 +37,10 @@ class SafFolderStore(
         }
     }
 
-    override fun readText(path: String): String? {
+    override fun readBytes(path: String): ByteArray? {
         val id = findId(path) ?: return null
         return try {
-            resolver.openInputStream(docUri(id))?.use { it.readBytes().toString(Charsets.UTF_8) }
+            resolver.openInputStream(docUri(id))?.use { it.readBytes() }
         } catch (_: FileNotFoundException) {
             ids.remove(path)
             null
@@ -54,8 +54,7 @@ class SafFolderStore(
      *   fichier en mode troncature, en une seule écriture. On ne supprime jamais puis recrée :
      *   Syncthing verrait une suppression et la propagerait.
      */
-    override fun writeTextAtomic(path: String, text: String) {
-        val bytes = text.toByteArray(Charsets.UTF_8)
+    override fun writeBytesAtomic(path: String, bytes: ByteArray) {
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val parentId = ensureDir(parentPath)

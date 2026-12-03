@@ -18,11 +18,16 @@ interface FolderStore {
     /** Contenu d'un dossier ; liste vide s'il n'existe pas. `""` désigne la racine. */
     fun list(dir: String): List<FolderEntry>
 
-    /** Contenu d'un fichier texte, ou `null` s'il n'existe pas. */
-    fun readText(path: String): String?
+    /** Contenu d'un fichier, ou `null` s'il n'existe pas. */
+    fun readBytes(path: String): ByteArray?
 
     /** Écrit un fichier sans qu'un lecteur puisse voir un contenu partiel (DATA_FORMAT.md § 6.1). Crée les dossiers parents. */
-    fun writeTextAtomic(path: String, text: String)
+    fun writeBytesAtomic(path: String, bytes: ByteArray)
+
+    /** Contenu d'un fichier texte UTF-8, ou `null` s'il n'existe pas. */
+    fun readText(path: String): String? = readBytes(path)?.toString(Charsets.UTF_8)
+
+    fun writeTextAtomic(path: String, text: String) = writeBytesAtomic(path, text.toByteArray(Charsets.UTF_8))
 }
 
 class LocalFolderStore(private val root: Path) : FolderStore {
@@ -34,17 +39,17 @@ class LocalFolderStore(private val root: Path) : FolderStore {
         }
     }
 
-    override fun readText(path: String): String? {
+    override fun readBytes(path: String): ByteArray? {
         val file = resolve(path)
-        return if (Files.isRegularFile(file)) Files.readString(file) else null
+        return if (Files.isRegularFile(file)) Files.readAllBytes(file) else null
     }
 
-    override fun writeTextAtomic(path: String, text: String) {
+    override fun writeBytesAtomic(path: String, bytes: ByteArray) {
         val target = resolve(path)
         Files.createDirectories(target.parent)
         val tmp = target.resolveSibling(".${target.name}.${UUID.randomUUID().toString().take(8)}.tmp")
         try {
-            Files.writeString(tmp, text)
+            Files.write(tmp, bytes)
             try {
                 Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             } catch (_: AtomicMoveNotSupportedException) {

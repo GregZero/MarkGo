@@ -130,6 +130,21 @@ class MarkGoFolder(private val store: FolderStore) {
     fun saveStore(value: Store, raw: JsonObject? = null) =
         save("$STORES/${value.id}.json", Store.serializer(), value, raw)
 
+    /**
+     * Enregistre une photo déjà préparée (JPEG réduit, sans EXIF, § 7) sous `photos/<sha256>.jpg`.
+     * Renvoie l'empreinte à mettre dans la carte. Une photo identique n'est écrite qu'une fois.
+     */
+    fun savePhoto(jpeg: ByteArray): String {
+        check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
+        val hash = sha256(jpeg)
+        val path = "$PHOTOS/$hash.jpg"
+        if (store.readBytes(path) == null) store.writeBytesAtomic(path, jpeg)
+        return hash
+    }
+
+    fun readPhoto(hash: String): ByteArray? =
+        if (PHOTO_RE.matches("$hash.jpg")) store.readBytes("$PHOTOS/$hash.jpg") else null
+
     /** Suppression logique (DATA_FORMAT.md § 5). */
     fun deleteCard(stored: Stored<Card>, now: Instant = Timestamps.now()) =
         saveCard(stored.value.copy(deletedAt = now, updatedAt = now), stored.raw)
@@ -196,6 +211,9 @@ class MarkGoFolder(private val store: FolderStore) {
     }
 
     companion object {
+        fun sha256(bytes: ByteArray): String =
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
         const val MARKGO_JSON = "markgo.json"
         const val CARDS = "cards"
         const val STORES = "stores"
