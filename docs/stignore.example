@@ -1,0 +1,10 @@
+// .stignore à copier à la racine du dossier MarkGo sur chaque appareil.
+// Syncthing ne synchronise pas ce fichier : il faut l'installer partout.
+
+// Fichiers temporaires de l'écriture atomique (docs/DATA_FORMAT.md § 6.1)
+(?d)*.tmp
+
+// Fichiers système
+(?d).DS_Store
+(?d)Thumbs.db
+(?d)desktop.ini

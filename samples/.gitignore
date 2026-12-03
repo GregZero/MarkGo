@@ -1,0 +1,3 @@
+# Les exemples contiennent volontairement un fichier temporaire et un conflit Syncthing.
+!*.tmp
+!*.sync-conflict-*

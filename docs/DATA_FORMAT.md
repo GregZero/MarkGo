@@ -1,0 +1,263 @@
+# Format des données MarkGo
+
+Version du schéma : **1**
+
+Ce document est le contrat entre l'application Android et la page web. Toute modification du format doit mettre à jour ce fichier, les exemples de `samples/` et les deux implémentations.
+
+Les mots **doit**, **ne doit pas** et **peut** ont leur sens habituel de spécification.
+
+## 1. Principes
+
+- Le dossier MarkGo, choisi par l'utilisateur et synchronisé par Syncthing, est la **seule source de vérité**. Aucune donnée n'est stockée ailleurs, à l'exception de l'identifiant d'appareil (§ 2.3) et d'éventuels caches locaux reconstruits à partir du dossier.
+- **Un fichier par objet** : deux appareils qui modifient des objets différents n'écrivent jamais le même fichier.
+- **Journaux en ajout seul par appareil** : l'historique d'achat d'un appareil n'est écrit que par cet appareil.
+- Aucune donnée dérivée (suggestions, statistiques, index) n'est écrite dans le dossier.
+
+## 2. Arborescence
+
+```
+<dossier-markgo>/
+├── markgo.json                    # métadonnées du dossier
+├── cards/<id>.json                # carte ou compte de fidélité
+├── stores/<id>.json               # magasin
+├── products/<id>.json             # produit du catalogue
+├── lists/<listId>/_list.json      # métadonnées d'une liste de courses
+├── lists/<listId>/<itemId>.json   # article d'une liste
+├── history/<deviceId>.jsonl       # événements d'achat d'un appareil, ajout seul
+└── photos/<sha256>.jpg            # photos, nommées par leur empreinte
+```
+
+### 2.1 Noms de fichiers
+
+- Les identifiants (`id`, `listId`, `itemId`, `deviceId`) sont des **UUID** en minuscules avec tirets (`3f2b8c1e-…`). Un nouvel objet reçoit un UUID version 4 ; un lecteur accepte toute version d'UUID.
+- Le nom d'un fichier d'objet est exactement `<id>.json`, et le champ `id` qu'il contient doit être égal à ce nom. En cas de désaccord, le lecteur ignore le fichier et le signale.
+- Un lecteur **ignore** les fichiers et dossiers qu'il ne connaît pas, en particulier les fichiers temporaires (`*.tmp`), les fichiers cachés (commençant par `.`) et les fichiers propres à Syncthing (`.stfolder`, `.stignore`, `.stversions/`).
+- Les fichiers de conflit Syncthing (`*.sync-conflict-*`) sont traités au § 6.
+
+### 2.2 `markgo.json`
+
+```json
+{ "schemaVersion": 1 }
+```
+
+- Si le dossier choisi est vide, l'application crée `markgo.json` avec la version qu'elle gère.
+- Si le dossier n'est pas vide et ne contient pas `markgo.json`, l'application demande confirmation avant de l'initialiser.
+- Si `schemaVersion` est **supérieure** à celle que l'application gère, l'application passe en **lecture seule** et prévient l'utilisateur qu'une mise à jour est nécessaire. Elle n'écrit plus aucun fichier.
+- Si `schemaVersion` est inférieure, l'application applique les migrations prévues puis met à jour le champ. (Aucune migration n'existe en version 1.)
+
+### 2.3 Identifiant d'appareil
+
+Chaque installation (application Android, ou navigateur pour la page web) génère un UUID au premier lancement et le conserve **localement**, hors du dossier synchronisé (préférences Android, IndexedDB côté web). Il sert uniquement à nommer son journal `history/<deviceId>.jsonl`.
+
+## 3. Règles communes aux fichiers JSON
+
+- Encodage **UTF-8** sans BOM, fin de ligne `\n`. L'écriture est indentée sur 2 espaces pour rester lisible ; un lecteur accepte n'importe quelle mise en forme JSON valide.
+- Les noms de champs sont en anglais, en `camelCase`.
+- Un champ optionnel absent et un champ à `null` ont le même sens. Un écrivain **omet** les champs vides plutôt que d'écrire `null`.
+- **Champs inconnus** : un lecteur ne doit pas échouer sur un champ qu'il ne connaît pas, et un écrivain qui réécrit un fichier **doit conserver** les champs inconnus tels quels. Cela permet d'ajouter des champs sans casser une version plus ancienne.
+- **Horodatages** : chaînes ISO 8601 en UTC, avec millisecondes et suffixe `Z`, par exemple `2026-12-03T14:02:01.123Z`. Un lecteur accepte aussi l'absence de millisecondes.
+
+### 3.1 Champs présents sur tout objet
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `id` | UUID | oui | Égal au nom du fichier |
+| `createdAt` | horodatage | oui | Date de création, jamais modifiée |
+| `updatedAt` | horodatage | oui | Date de la dernière modification, y compris une suppression |
+| `deletedAt` | horodatage | non | Présent si l'objet est supprimé (§ 5) |
+
+### 3.2 Code-barres
+
+Objet utilisé par les cartes et les produits :
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `value` | chaîne | oui | Contenu brut du code, tel que lu par le scanner |
+| `format` | chaîne | oui | Un des formats ci-dessous |
+
+Formats (noms de ZXing, les correspondances avec ML Kit sont directes) : `QR_CODE`, `EAN_13`, `EAN_8`, `UPC_A`, `UPC_E`, `CODE_128`, `CODE_39`, `CODE_93`, `CODABAR`, `ITF`, `DATA_MATRIX`, `PDF_417`, `AZTEC`.
+
+Un lecteur qui rencontre un format inconnu affiche la valeur en texte au lieu du code-barres.
+
+### 3.3 Référence de photo
+
+Une photo est référencée par l'empreinte **SHA-256** de son fichier, en hexadécimal minuscule (64 caractères). Le fichier correspondant est `photos/<sha256>.jpg`. Voir § 7.
+
+## 4. Objets
+
+### 4.1 Carte (`cards/<id>.json`)
+
+Une carte de fidélité ou un compte client.
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `name` | chaîne | oui | Nom affiché (ex. « Carte Supermarché du Centre ») |
+| `storeId` | UUID | non | Magasin associé |
+| `barcode` | code-barres | non | Code à présenter en caisse |
+| `cardNumber` | chaîne | non | Numéro imprimé sur la carte, s'il diffère du code-barres |
+| `account` | objet | non | Compte en ligne associé, voir ci-dessous |
+| `photoFront` | empreinte | non | Photo du recto |
+| `photoBack` | empreinte | non | Photo du verso |
+| `color` | chaîne | non | Couleur d'affichage, `#RRGGBB` |
+| `notes` | chaîne | non | Notes libres |
+| `favorite` | booléen | non | Carte épinglée en tête de liste |
+
+Objet `account` :
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `login` | chaîne | non | Identifiant ou adresse e-mail du compte |
+| `url` | chaîne | non | Adresse du site ou de l'espace client |
+| `notes` | chaîne | non | Notes sur le compte |
+
+**Pas de mot de passe.** La version 1 ne stocke aucun mot de passe : le dossier est synchronisé en clair. Un champ chiffré pourra être ajouté dans une version ultérieure.
+
+### 4.2 Magasin (`stores/<id>.json`)
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `name` | chaîne | oui | Nom du magasin |
+| `address` | chaîne | non | Adresse libre |
+| `color` | chaîne | non | Couleur d'affichage, `#RRGGBB` |
+| `notes` | chaîne | non | Notes libres (horaires, rayons…) |
+
+### 4.3 Produit (`products/<id>.json`)
+
+Catalogue des produits achetés régulièrement.
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `name` | chaîne | oui | Nom du produit |
+| `barcode` | code-barres | non | Code-barres du produit (EAN le plus souvent) |
+| `photo` | empreinte | non | Photo du produit |
+| `category` | chaîne | non | Rayon ou catégorie, texte libre (ex. « Crèmerie ») |
+| `defaultUnit` | chaîne | non | Unité proposée par défaut (ex. « kg », « paquet ») |
+| `notes` | chaîne | non | Notes libres |
+
+### 4.4 Liste de courses (`lists/<listId>/_list.json`)
+
+Une liste est un dossier. `_list.json` porte ses métadonnées ; chaque article est un fichier à côté.
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `name` | chaîne | oui | Nom de la liste |
+| `storeId` | UUID | non | Magasin visé |
+| `archived` | booléen | non | Liste terminée, masquée par défaut |
+
+Un dossier de liste sans `_list.json` (par exemple pendant une synchronisation partielle) est ignoré jusqu'à l'arrivée du fichier. Supprimer une liste revient à poser `deletedAt` dans `_list.json` ; ses articles sont alors ignorés.
+
+### 4.5 Article (`lists/<listId>/<itemId>.json`)
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `productId` | UUID | non | Produit du catalogue |
+| `name` | chaîne | non | Texte libre, pour un article hors catalogue |
+| `quantity` | nombre | non | Quantité, 1 si absente |
+| `unit` | chaîne | non | Unité (ex. « kg ») |
+| `checked` | booléen | non | Article pris, `false` si absent |
+| `checkedAt` | horodatage | non | Moment où l'article a été coché |
+| `notes` | chaîne | non | Précision (marque, taille…) |
+
+Au moins un des champs `productId` ou `name` doit être présent. Si les deux le sont, `productId` sert au calcul des suggestions et `name` remplace le nom du produit à l'affichage.
+
+L'ordre d'affichage est celui de `createdAt` ; l'application peut regrouper par `category` du produit.
+
+## 5. Suppression logique
+
+Un objet n'est **jamais effacé** du dossier. Pour le supprimer, l'application pose `deletedAt` et met à jour `updatedAt`. Sans cela, un appareil resté hors ligne qui possède encore le fichier le recréerait à la synchronisation suivante.
+
+Les objets supprimés sont masqués partout. Une référence vers un objet supprimé ou absent (`storeId`, `productId`…) est traitée comme vide, sans erreur.
+
+Une purge des objets supprimés depuis longtemps pourra être ajoutée plus tard ; elle n'existe pas en version 1.
+
+## 6. Écriture et conflits
+
+### 6.1 Écriture atomique
+
+Pour écrire `x.json`, l'application :
+
+1. écrit le contenu complet dans `.x.json.<aléatoire>.tmp`, dans le même dossier ;
+2. renomme ce fichier en `x.json` (en remplaçant l'ancien) ;
+3. si le renommage échoue, supprime le fichier temporaire et signale l'erreur.
+
+Le fichier `docs/stignore.example` donne un `.stignore` à installer sur chaque appareil pour que Syncthing ignore les fichiers temporaires.
+
+### 6.2 Fusion
+
+Comme chaque objet est un fichier, la fusion se fait **fichier par fichier** : la version qui a le `updatedAt` le plus récent l'emporte. C'est Syncthing qui transporte les fichiers ; l'application n'a rien à fusionner tant qu'il n'y a pas de conflit.
+
+### 6.3 Conflits Syncthing
+
+Quand deux appareils modifient le même fichier entre deux synchronisations, Syncthing garde une version sous le nom d'origine et renomme l'autre en :
+
+```
+<nom>.sync-conflict-<AAAAMMJJ>-<HHMMSS>-<appareil>.<extension>
+```
+
+par exemple `cards/3f2b….sync-conflict-20261203-101500-ABCDEFG.json`.
+
+L'application :
+
+- détecte ces fichiers dans tous les dossiers ;
+- lit l'objet de chaque copie et retient, pour l'affichage, la version dont le `updatedAt` est le plus récent (copie de conflit comprise) ;
+- **signale** le conflit à l'utilisateur, qui choisit la version à garder ; la version choisie est réécrite sous le nom d'origine avec un nouveau `updatedAt` ;
+- ne **supprime jamais** automatiquement un fichier de conflit. Elle peut proposer de le supprimer une fois le conflit résolu, sur action de l'utilisateur.
+
+Pour un journal `history/*.jsonl`, un conflit ne devrait pas arriver (un seul écrivain par fichier). S'il arrive, les deux fichiers sont lus et leurs événements réunis, sans doublon d'`id`.
+
+## 7. Photos
+
+- Format **JPEG**, côté le plus long réduit à **1280 px** au maximum, qualité 80 environ.
+- Les métadonnées EXIF sont **supprimées** (notamment la position GPS), après avoir appliqué l'orientation à l'image.
+- Le nom du fichier est l'empreinte SHA-256 des octets enregistrés : deux photos identiques ne sont stockées qu'une fois, et un fichier photo n'est jamais modifié.
+- Une photo référencée mais absente (synchronisation en cours) s'affiche comme un emplacement vide, sans erreur.
+- Une photo qui n'est plus référencée reste dans le dossier en version 1 (pas de nettoyage automatique).
+
+## 8. Historique d'achat (`history/<deviceId>.jsonl`)
+
+Un fichier par appareil, écrit uniquement par cet appareil, **en ajout seul** : une ligne n'est jamais modifiée ni supprimée. Chaque ligne est un objet JSON complet suivi de `\n`.
+
+Un lecteur ignore une ligne illisible (par exemple une dernière ligne incomplète pendant une synchronisation) et ignore un type d'événement inconnu.
+
+### 8.1 Événement `purchase`
+
+Écrit quand un article est coché.
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `id` | UUID | oui | Identifiant de l'événement |
+| `type` | chaîne | oui | `"purchase"` |
+| `at` | horodatage | oui | Moment de l'achat |
+| `productId` | UUID | non | Produit acheté |
+| `name` | chaîne | non | Nom de l'article, conservé même si le produit est supprimé |
+| `quantity` | nombre | non | Quantité, 1 si absente |
+| `storeId` | UUID | non | Magasin |
+| `listId` | UUID | non | Liste d'origine |
+| `itemId` | UUID | non | Article d'origine |
+
+### 8.2 Événement `cancel`
+
+Écrit quand un article coché par erreur est décoché. Il annule un achat précédent, quel que soit l'appareil qui l'a écrit.
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `id` | UUID | oui | Identifiant de l'événement |
+| `type` | chaîne | oui | `"cancel"` |
+| `at` | horodatage | oui | Moment de l'annulation |
+| `ref` | UUID | oui | `id` de l'événement `purchase` annulé |
+
+## 9. Suggestions (calcul local)
+
+Les suggestions sont recalculées à chaque chargement à partir de tous les fichiers `history/*.jsonl`. Rien n'est écrit dans le dossier. Les deux implémentations suivent le même calcul, vérifié par `samples/expected.json` :
+
+1. Réunir les événements de tous les journaux ; retirer les `purchase` annulés par un `cancel` et les `purchase` sans `productId`.
+2. Ignorer les produits supprimés ou absents du catalogue.
+3. Pour chaque produit, trier ses achats par `at` et ne garder qu'un achat par jour calendaire UTC.
+4. Ne retenir que les produits ayant **au moins 2 achats**. Calculer l'**intervalle médian** entre deux achats consécutifs, en jours (nombre décimal).
+5. Calculer `ratio = (maintenant − dernier achat) / intervalle médian`, en jours.
+6. Suggérer les produits dont `ratio ≥ 0,8`, triés par `ratio` décroissant, puis par nom.
+7. Ne pas suggérer un produit déjà présent, non coché et non supprimé, dans la liste affichée.
+
+## 10. Exemples
+
+Le dossier `samples/` est un dossier MarkGo complet et valide, utilisé par les tests des deux côtés. `samples/expected.json` donne les résultats attendus de leur lecture. Voir `samples/README.md`.

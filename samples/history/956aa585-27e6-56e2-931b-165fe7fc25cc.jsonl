@@ -1,0 +1,10 @@
+{"id":"dfeedd02-72a3-5b07-b870-782fec4a96ed","type":"purchase","at":"2026-10-01T09:00:00.000Z","productId":"265d3006-0ff8-5589-be64-b5acd23729c5","name":"Café moulu"}
+{"id":"6559b5c3-48fd-5cc7-abfc-865b32d361cd","type":"purchase","at":"2026-11-02T09:00:00.000Z","productId":"265d3006-0ff8-5589-be64-b5acd23729c5","name":"Café moulu"}
+{"id":"bd010bcf-fae0-5885-a44d-7b2d59dc3b4b","type":"purchase","at":"2026-11-10T10:00:00.000Z","productId":"21fb3658-1a18-5d96-bd7a-55df13ecc9b7","name":"Yaourts nature"}
+{"id":"b60159e1-e05d-5542-af84-7e31f060e6cd","type":"purchase","at":"2026-11-17T10:00:00.000Z","productId":"21fb3658-1a18-5d96-bd7a-55df13ecc9b7","name":"Yaourts nature"}
+{"id":"5dc11dd0-9dc5-5fc2-bb2e-f8cfcc5f79e9","type":"purchase","at":"2026-11-24T08:00:00.000Z","productId":"8b9129cc-c3f5-5b8e-870b-e27addc73274","name":"Pain de mie","storeId":"f9d77c8b-df26-53f3-a7c5-43b4394ee9c3"}
+{"id":"0a6633e6-80e2-55a7-9b21-69e495ad25ea","type":"purchase","at":"2026-11-24T10:00:00.000Z","productId":"21fb3658-1a18-5d96-bd7a-55df13ecc9b7","name":"Yaourts nature"}
+{"id":"fead4e41-6144-5876-98c2-963bcd341d32","type":"purchase","at":"2026-11-30T11:00:00.000Z","name":"Fleurs"}
+{"id":"c5a02c09-5b7a-5baf-9df2-21f2a819a55e","type":"price-note","at":"2026-11-30T11:01:00.000Z","note":"type inconnu, à ignorer"}
+{"id":"d4cbbb70-e887-5f10-9947-1a455291136b","type":"cancel","at":"2026-12-01T12:00:00.000Z","ref":"ca97b367-833b-529a-a515-1118ab385b5f"}
+{"id":"incomplet","type":"purch

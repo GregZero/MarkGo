@@ -1,0 +1,11 @@
+{
+  "id": "6884e099-1ce4-56f3-803f-c42e03b5f44f",
+  "name": "Médiathèque",
+  "barcode": {
+    "value": "https://example.org/m/88213",
+    "format": "QR_CODE"
+  },
+  "notes": "Prêt de 10 documents",
+  "createdAt": "2026-10-15T15:30:00Z",
+  "updatedAt": "2026-10-15T15:30:00Z"
+}

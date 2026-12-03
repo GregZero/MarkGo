@@ -1,0 +1,12 @@
+{
+  "id": "48f5d6d7-776d-56e6-972c-0327ade42da3",
+  "name": "Brico Plus",
+  "storeId": "1b1ddcb1-282f-5eda-9d9b-d2cbcc523a52",
+  "barcode": {
+    "value": "BP-0042-7781",
+    "format": "CODE_128"
+  },
+  "createdAt": "2026-10-01T08:00:00.000Z",
+  "updatedAt": "2026-10-01T08:00:00.000Z",
+  "loyaltyTier": "gold"
+}

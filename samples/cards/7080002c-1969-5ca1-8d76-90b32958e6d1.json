@@ -1,0 +1,11 @@
+{
+  "id": "7080002c-1969-5ca1-8d76-90b32958e6d1",
+  "name": "Ancienne carte essence",
+  "barcode": {
+    "value": "12345670",
+    "format": "EAN_8"
+  },
+  "createdAt": "2026-10-01T08:00:00.000Z",
+  "updatedAt": "2026-11-20T18:00:00.000Z",
+  "deletedAt": "2026-11-20T18:00:00.000Z"
+}

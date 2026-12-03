@@ -1,0 +1,108 @@
+{
+  "_comment": "Résultats attendus de la lecture de samples/, pour les tests Android et web. Voir docs/DATA_FORMAT.md.",
+  "schemaVersion": 1,
+  "cards": {
+    "active": [
+      "48f5d6d7-776d-56e6-972c-0327ade42da3",
+      "6884e099-1ce4-56f3-803f-c42e03b5f44f",
+      "b8e6caba-4d20-5ef6-8f2d-cf7a5d507e3b",
+      "d923744d-ed0a-5777-9cd6-a5b4c12afb85"
+    ],
+    "deleted": [
+      "7080002c-1969-5ca1-8d76-90b32958e6d1"
+    ],
+    "favorites": [
+      "d923744d-ed0a-5777-9cd6-a5b4c12afb85"
+    ]
+  },
+  "stores": {
+    "active": [
+      "0a8dd64f-b1fe-538c-951f-86aeaa218bd2",
+      "1b1ddcb1-282f-5eda-9d9b-d2cbcc523a52",
+      "f9d77c8b-df26-53f3-a7c5-43b4394ee9c3"
+    ],
+    "deleted": [
+      "d720b8c3-dbde-580c-8631-290eeb765a10"
+    ]
+  },
+  "products": {
+    "active": [
+      "265d3006-0ff8-5589-be64-b5acd23729c5",
+      "4a44bb4d-76ea-5922-aaaa-d8b5dce22aaf",
+      "6e3b4fcf-7684-5ded-a8a6-a7287aeb2556",
+      "8b9129cc-c3f5-5b8e-870b-e27addc73274",
+      "9eda9cc7-c374-596e-a0f4-b388e7400657",
+      "fac45367-02ae-5ecf-af0f-6c77132ccf1d"
+    ],
+    "deleted": [
+      "21fb3658-1a18-5d96-bd7a-55df13ecc9b7"
+    ],
+    "missingPhotos": [
+      "9eda9cc7-c374-596e-a0f4-b388e7400657"
+    ]
+  },
+  "lists": {
+    "active": [
+      "be91b6ea-8fed-5261-91f7-c443ca8505d3"
+    ],
+    "archived": [
+      "c885b96f-fb76-556d-9751-bd18a5a219bb"
+    ],
+    "deleted": [
+      "1d0d8725-efcc-575a-8ab3-9dbd9abc2ebf"
+    ],
+    "ignoredFolders": [
+      "e0929a59-cf9f-5e73-8563-10694bc3edf7"
+    ],
+    "items": {
+      "be91b6ea-8fed-5261-91f7-c443ca8505d3": {
+        "active": [
+          "6c62b703-4bd1-5425-bf3b-b896b63d3196",
+          "78874d2f-e6eb-5228-9274-b646431fc905",
+          "f6dd9769-2d05-59bf-8346-3a99256d4263",
+          "fd271824-461c-53e5-969a-e8394018dff1"
+        ],
+        "checked": [
+          "fd271824-461c-53e5-969a-e8394018dff1"
+        ],
+        "deleted": [
+          "dbe9ff1b-d085-5d45-b827-bc8da806f640"
+        ]
+      }
+    }
+  },
+  "conflicts": [
+    {
+      "original": "cards/b8e6caba-4d20-5ef6-8f2d-cf7a5d507e3b.json",
+      "copy": "cards/b8e6caba-4d20-5ef6-8f2d-cf7a5d507e3b.sync-conflict-20261201-091500-ABCDEFG.json",
+      "newest": "copy"
+    }
+  ],
+  "history": {
+    "parsedLines": 20,
+    "ignoredLines": 1,
+    "cancelledPurchases": [
+      "ca97b367-833b-529a-a515-1118ab385b5f"
+    ]
+  },
+  "suggestions": {
+    "now": "2026-12-03T12:00:00.000Z",
+    "ratios": {
+      "8b9129cc-c3f5-5b8e-870b-e27addc73274": 1.2917,
+      "4a44bb4d-76ea-5922-aaaa-d8b5dce22aaf": 1.0119,
+      "265d3006-0ff8-5589-be64-b5acd23729c5": 0.9727
+    },
+    "order": [
+      "8b9129cc-c3f5-5b8e-870b-e27addc73274",
+      "4a44bb4d-76ea-5922-aaaa-d8b5dce22aaf",
+      "265d3006-0ff8-5589-be64-b5acd23729c5"
+    ],
+    "forList": {
+      "listId": "be91b6ea-8fed-5261-91f7-c443ca8505d3",
+      "order": [
+        "8b9129cc-c3f5-5b8e-870b-e27addc73274",
+        "265d3006-0ff8-5589-be64-b5acd23729c5"
+      ]
+    }
+  }
+}

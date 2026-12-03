@@ -1,0 +1,12 @@
+{
+  "id": "4a44bb4d-76ea-5922-aaaa-d8b5dce22aaf",
+  "name": "Lait demi-écrémé",
+  "barcode": {
+    "value": "3270000000011",
+    "format": "EAN_13"
+  },
+  "category": "Crèmerie",
+  "defaultUnit": "bouteille",
+  "createdAt": "2026-10-01T08:00:00.000Z",
+  "updatedAt": "2026-10-01T08:00:00.000Z"
+}

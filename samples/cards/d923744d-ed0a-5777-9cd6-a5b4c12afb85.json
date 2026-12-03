@@ -1,0 +1,22 @@
+{
+  "id": "d923744d-ed0a-5777-9cd6-a5b4c12afb85",
+  "name": "Carte Supermarché du Centre",
+  "storeId": "0a8dd64f-b1fe-538c-951f-86aeaa218bd2",
+  "barcode": {
+    "value": "2901234567896",
+    "format": "EAN_13"
+  },
+  "cardNumber": "2901 2345 6789",
+  "account": {
+    "login": "greg@example.org",
+    "url": "https://example.org/compte",
+    "notes": "Points cumulés visibles en ligne"
+  },
+  "photoFront": "466deaedae003cf81e6185a34f0681dab86f779e48eed1c2454e41fc5a2c2fd3",
+  "photoBack": "038a5449e867357915da4e9aaf204dbe89280bbfdac6d8ddeb710dc0b578bf2a",
+  "color": "#D32F2F",
+  "favorite": true,
+  "notes": "Bon de réduction tous les 500 points",
+  "createdAt": "2026-10-01T08:00:00.000Z",
+  "updatedAt": "2026-11-02T10:00:00.000Z"
+}
