@@ -97,7 +97,6 @@ fun CardListScreen(
                 ListItem(
                     modifier = Modifier.clickable { onOpen(card.id) },
                     leadingContent = { CardBadge(card.name, card.color) },
-                    headlineContent = { Text(card.name) },
                     supportingContent = {
                         val store = snapshot.store(card.storeId)?.name
                         val code = card.cardNumber ?: card.barcode?.value
@@ -106,7 +105,9 @@ fun CardListScreen(
                     trailingContent = if (card.favorite) {
                         { IconRes(R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
                     } else null,
-                )
+                ) {
+                    Text(card.name)
+                }
                 HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
             }
         }

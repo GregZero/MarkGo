@@ -4,6 +4,8 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.2.0] - 2026-12-03
+
 ### Ajouté
 - Projet Android (Kotlin, Jetpack Compose, Gradle avec catalogue de versions), identifiant `com.gregzero.markgo`, Android 8 minimum.
 - Module `core` : modèle des données, lecture du dossier MarkGo, écriture atomique, suppression logique, conservation des champs inconnus, détection des conflits Syncthing, lecture seule si le schéma est plus récent. Tests sur `samples/`.
@@ -24,5 +26,6 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 - Spécification du format de données, schéma version 1 (`docs/DATA_FORMAT.md`) et `.stignore` d'exemple.
 - Jeu d'exemples `samples/` avec les résultats attendus (`expected.json`) pour les tests Android et web.
 
-[Non publié]: https://github.com/GregZero/MarkGo/compare/v0.1.0...HEAD
+[Non publié]: https://github.com/GregZero/MarkGo/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/GregZero/MarkGo/releases/tag/v0.2.0
 [0.1.0]: https://github.com/GregZero/MarkGo/releases/tag/v0.1.0
