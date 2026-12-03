@@ -28,3 +28,6 @@ dist/
 # Fichiers temporaires d'écriture atomique et conflits Syncthing
 *.tmp
 *.sync-conflict-*
+
+# Clé de debug commune, volontairement versionnée (voir android/app/build.gradle.kts)
+!android/app/debug.keystore

@@ -1,0 +1,185 @@
+package com.gregzero.markgo.ui
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.gregzero.markgo.R
+
+@Composable
+fun MarkGoApp(vm: AppViewModel = viewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) vm.onFolderPicked(uri)
+    }
+    val pickFolder = { picker.launch(null) }
+
+    // Syncthing a pu modifier le dossier pendant que l'application était en arrière-plan.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.reload() }
+
+    BackHandler(enabled = state.screen != Screen.Cards) { vm.back() }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        when (val folder = state.folder) {
+            FolderState.Loading -> Centered { CircularProgressIndicator() }
+            FolderState.None -> FolderScreen(null, pickFolder)
+            FolderState.PermissionLost -> FolderScreen(stringResource(R.string.folder_permission_lost), pickFolder)
+            is FolderState.Invalid -> FolderScreen(stringResource(R.string.folder_invalid, folder.message), pickFolder)
+            FolderState.NeedsConfirmation -> {
+                FolderScreen(null, pickFolder)
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = { Text(stringResource(R.string.folder_confirm_title)) },
+                    text = { Text(stringResource(R.string.folder_confirm_text)) },
+                    confirmButton = {
+                        TextButton(onClick = vm::confirmInitialize) { Text(stringResource(R.string.folder_confirm_ok)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = pickFolder) { Text(stringResource(R.string.folder_change)) }
+                    },
+                )
+            }
+            is FolderState.Ready -> ReadyContent(vm, state, folder, pickFolder)
+        }
+    }
+
+    state.error?.let { message ->
+        AlertDialog(
+            onDismissRequest = vm::clearError,
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = vm::clearError) { Text("OK") } },
+        )
+    }
+}
+
+@Composable
+private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.Ready, pickFolder: () -> Unit) {
+    val snapshot = folder.snapshot
+    when (val screen = state.screen) {
+        Screen.Cards -> CardListScreen(
+            snapshot = snapshot,
+            readOnly = folder.readOnly,
+            banners = { Banners(folder) },
+            onOpen = { vm.navigate(Screen.CardDetail(it)) },
+            onAdd = { vm.navigate(Screen.CardEdit(null)) },
+            onRefresh = vm::reload,
+            onChangeFolder = pickFolder,
+        )
+        is Screen.CardDetail -> {
+            val stored = snapshot.cards[screen.id]?.takeUnless { it.value.isDeleted }
+            if (stored == null) {
+                LaunchedEffect(screen.id) { vm.navigate(Screen.Cards) }
+            } else {
+                CardDetailScreen(
+                    stored = stored,
+                    store = snapshot.store(stored.value.storeId),
+                    readOnly = folder.readOnly,
+                    onBack = { vm.back() },
+                    onEdit = { vm.navigate(Screen.CardEdit(screen.id)) },
+                    onToggleFavorite = { vm.toggleFavorite(stored) },
+                    onDelete = { vm.deleteCard(stored) },
+                )
+            }
+        }
+        is Screen.CardEdit -> CardEditScreen(
+            original = screen.id?.let { snapshot.cards[it] },
+            stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
+            onBack = { vm.back() },
+            onSave = vm::saveCard,
+        )
+    }
+}
+
+@Composable
+private fun Banners(folder: FolderState.Ready) {
+    val snapshot = folder.snapshot
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (folder.readOnly) Banner(stringResource(R.string.banner_read_only))
+        if (snapshot.conflicts.isNotEmpty()) {
+            Banner(pluralStringResource(R.plurals.banner_conflicts, snapshot.conflicts.size, snapshot.conflicts.size))
+        }
+        if (snapshot.problems.isNotEmpty()) {
+            Banner(pluralStringResource(R.plurals.banner_problems, snapshot.problems.size, snapshot.problems.size))
+        }
+    }
+}
+
+@Composable
+private fun Banner(text: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconRes(R.drawable.ic_warning, null, MaterialTheme.colorScheme.onErrorContainer)
+            Text(text, modifier = Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun FolderScreen(message: String?, onPick: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CardBadge("M", "#2E7D32", size = 96.dp)
+        Text(
+            stringResource(R.string.folder_title),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(top = 24.dp),
+        )
+        Text(
+            stringResource(R.string.folder_explanation),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        if (message != null) {
+            Text(
+                message,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
+        Button(onClick = onPick, modifier = Modifier.padding(top = 32.dp)) {
+            Text(stringResource(R.string.folder_choose))
+        }
+    }
+}
+
+@Composable
+private fun Centered(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+}

@@ -1,0 +1,98 @@
+package com.gregzero.markgo.core
+
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.time.Instant
+import kotlin.io.path.copyToRecursively
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class WriteTest {
+    private val samples: Path = Paths.get(System.getProperty("markgo.samples"))
+
+    private fun copyOfSamples(): Path {
+        val dir = Files.createTempDirectory("markgo")
+        @OptIn(kotlin.io.path.ExperimentalPathApi::class)
+        samples.copyToRecursively(dir, followLinks = false, overwrite = true)
+        return dir
+    }
+
+    @Test
+    fun unknownFieldsAreKeptOnRewrite() {
+        val dir = copyOfSamples()
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        val stored = folder.load().cards.values.single { it.raw?.containsKey("loyaltyTier") == true }
+        val now = Instant.parse("2026-12-04T10:00:00Z")
+        folder.saveCard(stored.value.copy(name = "Brico Plus (pro)", updatedAt = now), stored.raw)
+
+        val raw = Codec.parseObject(dir.resolve("cards/${stored.value.id}.json").readText())
+        assertEquals("gold", raw["loyaltyTier"]!!.jsonPrimitive.content)
+        assertEquals("Brico Plus (pro)", raw["name"]!!.jsonPrimitive.content)
+        assertEquals("2026-12-04T10:00:00.000Z", raw["updatedAt"]!!.jsonPrimitive.content)
+        assertEquals("CODE_128", raw["barcode"]!!.jsonObject["format"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun clearedFieldsAreRemoved() {
+        val dir = copyOfSamples()
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        val stored = folder.load().cards.values.single { it.value.account != null }
+        folder.saveCard(stored.value.copy(account = null, notes = null), stored.raw)
+        val raw = Codec.parseObject(dir.resolve("cards/${stored.value.id}.json").readText())
+        assertTrue("account" !in raw && "notes" !in raw)
+    }
+
+    @Test
+    fun createAndSoftDelete() {
+        val dir = Files.createTempDirectory("markgo")
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        assertEquals(FolderStatus.Empty, folder.status())
+        folder.initialize()
+        assertEquals(FolderStatus.Ready(SCHEMA_VERSION, false), folder.status())
+
+        val card = Card.create("Carte test").copy(barcode = Barcode("1234", "CODE_128"))
+        folder.saveCard(card)
+        val stored = folder.load().cards.getValue(card.id)
+        assertEquals(card, stored.value)
+
+        folder.deleteCard(stored)
+        val after = folder.load()
+        assertNotNull(after.cards.getValue(card.id).value.deletedAt)
+        assertTrue(after.activeCards().isEmpty())
+        // Aucun fichier temporaire ne reste.
+        assertEquals(listOf("${card.id}.json"), dir.resolve("cards").listDirectoryEntries().map { it.name })
+    }
+
+    @Test
+    fun newerSchemaIsReadOnly() {
+        val dir = Files.createTempDirectory("markgo")
+        dir.resolve("markgo.json").writeText("""{ "schemaVersion": ${SCHEMA_VERSION + 1} }""")
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        assertEquals(FolderStatus.Ready(SCHEMA_VERSION + 1, readOnly = true), folder.status())
+        assertFailsWith<IllegalStateException> { folder.saveCard(Card.create("x")) }
+    }
+
+    @Test
+    fun nonEmptyFolderNeedsConfirmation() {
+        val dir = Files.createTempDirectory("markgo")
+        dir.resolve("notes.txt").writeText("autre chose")
+        Files.createDirectory(dir.resolve(".stfolder"))
+        assertEquals(FolderStatus.NotMarkGo, MarkGoFolder(LocalFolderStore(dir)).status())
+    }
+
+    @Test
+    fun timestampsWithoutMillisAreAccepted() {
+        assertEquals(Instant.parse("2026-10-15T15:30:00Z"), Timestamps.parse("2026-10-15T15:30:00Z"))
+        assertEquals("2026-10-15T15:30:00.000Z", Timestamps.format(Instant.parse("2026-10-15T15:30:00Z")))
+    }
+}

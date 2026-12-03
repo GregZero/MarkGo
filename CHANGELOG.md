@@ -4,6 +4,18 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+### Ajouté
+- Projet Android (Kotlin, Jetpack Compose, Gradle avec catalogue de versions), identifiant `com.gregzero.markgo`, Android 8 minimum.
+- Module `core` : modèle des données, lecture du dossier MarkGo, écriture atomique, suppression logique, conservation des champs inconnus, détection des conflits Syncthing, lecture seule si le schéma est plus récent. Tests sur `samples/`.
+- Choix du dossier par le Storage Access Framework, avec permission persistante ; initialisation d'un dossier vide, confirmation pour un dossier non vide.
+- Liste des cartes (épinglées en tête), fiche d'une carte, création, modification et suppression. Le code-barres est saisi à la main et affiché en texte en attendant le scan et le rendu graphique (0.4.0).
+- Bandeaux d'alerte : conflits de synchronisation, fichiers illisibles, lecture seule.
+- Relecture du dossier au retour dans l'application, pour voir les changements apportés par Syncthing.
+- CI GitHub Actions : tests du cœur et APK debug à chaque push ; release automatique avec l'APK quand `VERSION` change.
+
+### Modifié
+- `docs/DATA_FORMAT.md` § 6.1 : précision sur l'écriture d'un fichier existant avec le Storage Access Framework.
+
 ## [0.1.0] - 2026-12-03
 
 ### Ajouté

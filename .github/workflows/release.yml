@@ -1,5 +1,5 @@
 # Crée le tag vX.Y.Z et la release GitHub quand le fichier VERSION change sur main.
-# Les notes de version viennent de la section correspondante de CHANGELOG.md.
+# Les notes de version viennent de la section correspondante de CHANGELOG.md ; l'APK debug est joint.
 name: Release
 
 on:
@@ -45,6 +45,20 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/setup-java@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.version.outputs.exists == 'false'
+
+      - name: Compiler l'APK debug
+        if: steps.version.outputs.exists == 'false'
+        working-directory: android
+        run: ./gradlew :core:test :app:assembleDebug
+
       - name: Créer le tag et la release
         if: steps.version.outputs.exists == 'false'
         env:
@@ -52,4 +66,5 @@ jobs:
         run: |
           v="${{ steps.version.outputs.version }}"
           gh release create "v$v" --target "$GITHUB_SHA" --title "MarkGo $v" \
-            --notes-file notes.md --prerelease
+            --notes-file notes.md --prerelease \
+            android/app/build/outputs/apk/debug/MarkGo-$v-debug.apk

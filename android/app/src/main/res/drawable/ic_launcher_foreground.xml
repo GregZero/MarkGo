@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Carte de fidélité stylisée avec un code-barres, dans la zone sûre de 66 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,36h48a4,4 0,0 1,4 4v28a4,4 0,0 1,-4 4h-48a4,4 0,0 1,-4 -4v-28a4,4 0,0 1,4 -4z" />
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M34,46h2v18h-2zM38,46h4v18h-4zM44,46h2v18h-2zM48,46h2v18h-2zM52,46h4v18h-4zM58,46h2v18h-2zM62,46h4v18h-4zM68,46h2v18h-2zM72,46h2v18h-2z" />
+</vector>

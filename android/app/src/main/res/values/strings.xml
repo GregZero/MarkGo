@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MarkGo</string>
+
+    <!-- Choix du dossier -->
+    <string name="folder_title">Bienvenue dans MarkGo</string>
+    <string name="folder_explanation">MarkGo enregistre vos cartes et vos listes dans un dossier de votre choix, que Syncthing peut synchroniser avec vos autres appareils. Aucune donnée ne quitte vos appareils.</string>
+    <string name="folder_choose">Choisir le dossier MarkGo</string>
+    <string name="folder_change">Changer de dossier</string>
+    <string name="folder_permission_lost">L\'accès au dossier a été perdu. Choisissez-le à nouveau.</string>
+    <string name="folder_confirm_title">Utiliser ce dossier ?</string>
+    <string name="folder_confirm_text">Ce dossier contient déjà des fichiers mais n\'est pas un dossier MarkGo. MarkGo y ajoutera ses fichiers sans toucher aux autres.</string>
+    <string name="folder_confirm_ok">Utiliser ce dossier</string>
+    <string name="folder_invalid">Le fichier markgo.json est illisible : %1$s</string>
+    <string name="loading">Chargement…</string>
+
+    <!-- Bandeaux -->
+    <string name="banner_read_only">Ce dossier a été créé par une version plus récente de MarkGo. Lecture seule : mettez l\'application à jour pour modifier.</string>
+    <plurals name="banner_conflicts">
+        <item quantity="one">%d conflit de synchronisation détecté. Les fichiers de conflit sont conservés.</item>
+        <item quantity="other">%d conflits de synchronisation détectés. Les fichiers de conflit sont conservés.</item>
+    </plurals>
+    <plurals name="banner_problems">
+        <item quantity="one">%d fichier illisible ignoré.</item>
+        <item quantity="other">%d fichiers illisibles ignorés.</item>
+    </plurals>
+
+    <!-- Liste des cartes -->
+    <string name="cards_title">Mes cartes</string>
+    <string name="cards_empty">Aucune carte pour l\'instant. Touchez + pour en ajouter une.</string>
+    <string name="action_add_card">Ajouter une carte</string>
+    <string name="action_refresh">Actualiser</string>
+    <string name="action_more">Plus d\'options</string>
+    <string name="action_back">Retour</string>
+    <string name="about_version">Version %1$s</string>
+
+    <!-- Fiche d'une carte -->
+    <string name="card_barcode">Code-barres</string>
+    <string name="card_barcode_unknown_format">Format inconnu (%1$s) : code affiché en texte.</string>
+    <string name="card_number">Numéro de carte</string>
+    <string name="card_store">Magasin</string>
+    <string name="card_account">Compte en ligne</string>
+    <string name="card_login">Identifiant</string>
+    <string name="card_url">Adresse du site</string>
+    <string name="card_account_notes">Notes sur le compte</string>
+    <string name="card_notes">Notes</string>
+    <string name="card_favorite">Épinglée en tête de liste</string>
+    <string name="action_edit">Modifier</string>
+    <string name="action_delete">Supprimer</string>
+    <string name="action_favorite">Épingler</string>
+    <string name="delete_title">Supprimer cette carte ?</string>
+    <string name="delete_text">La carte « %1$s » sera supprimée sur tous vos appareils synchronisés.</string>
+    <string name="cancel">Annuler</string>
+
+    <!-- Édition -->
+    <string name="edit_new_title">Nouvelle carte</string>
+    <string name="edit_title">Modifier la carte</string>
+    <string name="edit_name">Nom de la carte</string>
+    <string name="edit_name_required">Le nom est obligatoire.</string>
+    <string name="edit_barcode_value">Valeur du code-barres</string>
+    <string name="edit_barcode_format">Format du code-barres</string>
+    <string name="edit_barcode_hint">Le scan arrivera dans une prochaine version. Recopiez pour l\'instant le numéro sous le code-barres.</string>
+    <string name="edit_no_store">Aucun magasin</string>
+    <string name="edit_color">Couleur</string>
+    <string name="edit_no_color">Aucune</string>
+    <string name="save">Enregistrer</string>
+
+</resources>

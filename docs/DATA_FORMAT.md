@@ -180,6 +180,8 @@ Pour écrire `x.json`, l'application :
 2. renomme ce fichier en `x.json` (en remplaçant l'ancien) ;
 3. si le renommage échoue, supprime le fichier temporaire et signale l'erreur.
 
+**Android (Storage Access Framework).** Le SAF ne sait pas renommer un fichier par-dessus un fichier existant. L'application applique donc la procédure ci-dessus pour un **nouveau** fichier, et réécrit un fichier **existant** en mode troncature, en une seule écriture. Elle ne doit jamais supprimer puis recréer un fichier : Syncthing verrait une suppression et la propagerait. (Côté web, `createWritable()` de la File System Access API écrit dans un fichier d'échange et le remplace à la fermeture, ce qui est atomique.)
+
 Le fichier `docs/stignore.example` donne un `.stignore` à installer sur chaque appareil pour que Syncthing ignore les fichiers temporaires.
 
 ### 6.2 Fusion
