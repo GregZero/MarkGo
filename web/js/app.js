@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.4.1";
+  const VERSION = "0.4.2";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -66,20 +66,46 @@
     return typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex) ? hex : null;
   }
 
-  function textOn(hex) {
-    const n = parseInt(hex.slice(1), 16);
-    const lum = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
-    return lum > 0.6 ? "#000" : "#fff";
-  }
+  // Icônes en contour (0.4.2), même dessin qu'Android (Icons.kt) : repère de 80 de haut, trait de 4.
+  const SVG = "http://www.w3.org/2000/svg";
+  const ICON_SHAPES = {
+    card: { width: 100, letterY: 49, paths: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z", "M0 18 H100"] },
+    store: { width: 100, letterY: 51, paths: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22"] },
+    list: { width: 82, letterY: 54, paths: ["M0 0 H62 L82 20 V80 H0 Z", "M62 0 V20 H82", "M10 16 l5 5 l10 -10", "M32 16 H50"] },
+  };
 
-  function badge(name, hex, big) {
-    const b = el("div", { class: big ? "badge big" : "badge", "aria-hidden": "true" }, (name.trim()[0] || "?").toUpperCase());
-    const c = color(hex);
-    if (c) {
-      b.style.background = c;
-      b.style.color = textOn(c);
+  /** Icône en contour : trait de la couleur de l'élément, initiale centrée de sa couleur de lettre (par défaut celle du trait). */
+  function icon(kind, name, hex, textHex, height) {
+    const shape = ICON_SHAPES[kind];
+    const h = height || 40;
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", `-2 -2 ${shape.width + 4} 84`);
+    svg.setAttribute("width", String(Math.round((h * (shape.width + 4)) / 84)));
+    svg.setAttribute("height", String(h));
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const stroke = color(hex) || "currentColor";
+    for (const d of shape.paths) {
+      const path = document.createElementNS(SVG, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", stroke);
+      path.setAttribute("stroke-width", "4");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("stroke-linejoin", "round");
+      svg.append(path);
     }
-    return b;
+    const text = document.createElementNS(SVG, "text");
+    text.setAttribute("x", String(shape.width / 2));
+    text.setAttribute("y", String(shape.letterY));
+    text.setAttribute("text-anchor", "middle");
+    text.setAttribute("dominant-baseline", "central");
+    text.setAttribute("font-size", "34");
+    text.setAttribute("font-weight", "700");
+    text.setAttribute("fill", color(textHex) || stroke);
+    text.textContent = ((name || "").trim()[0] || "?").toUpperCase();
+    svg.append(text);
+    return svg;
   }
 
   /** Message bref en bas de l'écran (résultat d'import, erreur…). */
@@ -289,7 +315,7 @@
         el(
           "button",
           { type: "button", class: "tile", onclick: () => openCard(card.id) },
-          badge(card.name, card.color),
+          icon("card", card.name, card.color, card.textColor),
           el(
             "div",
             { class: "info" },
@@ -330,7 +356,7 @@
       el(
         "div",
         { class: "detail-head" },
-        badge(card.name, card.color, true),
+        icon("card", card.name, card.color, card.textColor, 56),
         el("div", {}, el("h2", {}, card.name), store && el("div", { class: "sub" }, store.name)),
       ),
       card.barcode && barcodeBox(card.barcode),
@@ -407,13 +433,13 @@
     ];
   }
 
-  function colorPicker(current, onChange) {
+  function colorPicker(current, onChange, noneTitle) {
     let selected = color(current);
     const row = el("div", { class: "swatches" });
     const paint = () => {
       for (const b of row.children) b.classList.toggle("selected", (b.dataset.color || null) === selected);
     };
-    row.append(el("button", { type: "button", class: "swatch none", "data-color": "", title: "Aucune couleur", onclick: () => ((selected = null), paint(), onChange(null)) }, "∅"));
+    row.append(el("button", { type: "button", class: "swatch none", "data-color": "", title: noneTitle || "Aucune couleur", onclick: () => ((selected = null), paint(), onChange(null)) }, "∅"));
     for (const c of CARD_COLORS) {
       const b = el("button", { type: "button", class: "swatch", "data-color": c, title: c, onclick: () => ((selected = c), paint(), onChange(c)) });
       b.style.background = c;
@@ -421,6 +447,23 @@
     }
     paint();
     return row;
+  }
+
+  /** Aperçu de l'icône et choix des couleurs du contour et de la lettre ; met à jour draft.color et draft.textColor. */
+  function iconColors(kind, draft, form) {
+    const preview = el("div", { class: "icon-preview" });
+    const paint = () => {
+      const input = form.elements.namedItem("name");
+      preview.replaceChildren(icon(kind, (input && input.value) || draft.name || "?", draft.color, draft.textColor, 48));
+    };
+    form.addEventListener("input", paint);
+    paint();
+    return [
+      el("div", { class: "icon-row" }, preview, el("div", { class: "label" }, "Couleur du contour")),
+      colorPicker(draft.color, (c) => ((draft.color = c), paint())),
+      el("div", { class: "label" }, "Couleur de la lettre (∅ : comme le contour)"),
+      colorPicker(draft.textColor, (c) => ((draft.textColor = c), paint()), "Comme le contour"),
+    ];
   }
 
   function photoSlot(label, hash, onChange) {
@@ -482,8 +525,7 @@
       ),
       el("p", { class: "hint" }, "Recopiez le numéro sous le code-barres. Le scan se fait depuis l'application Android."),
       input("Numéro de carte", "cardNumber", draft.cardNumber),
-      el("div", { class: "label" }, "Couleur"),
-      colorPicker(draft.color, (c) => (draft.color = c)),
+      ...iconColors("card", draft, form),
       el(
         "label",
         { class: "check" },
@@ -530,6 +572,7 @@
           barcode: barcodeValue ? { ...(draft.barcode || {}), value: barcodeValue, format: value("barcodeFormat") } : null,
           cardNumber: value("cardNumber"),
           color: draft.color || null,
+          textColor: draft.textColor || null,
           favorite: f.get("favorite") === "on",
           photoFront: draft.photoFront || null,
           photoBack: draft.photoBack || null,
@@ -562,7 +605,7 @@
         el(
           "button",
           { type: "button", class: "row tile", onclick: () => !readOnly && editStore(s) },
-          badge(s.name, s.color),
+          icon("store", s.name, s.color, s.textColor),
           el(
             "div",
             { class: "info" },
@@ -598,8 +641,7 @@
       el("h2", {}, isNew ? "Nouveau magasin" : "Modifier le magasin"),
       input("Nom du magasin", "name", draft.name, { required: true, autofocus: true }),
       input("Adresse", "address", draft.address),
-      el("div", { class: "label" }, "Couleur"),
-      colorPicker(draft.color, (c) => (draft.color = c)),
+      ...iconColors("store", draft, form),
       textarea("Notes (horaires, rayons…)", "notes", draft.notes),
       el(
         "div",
@@ -616,7 +658,7 @@
       if (!value("name")) return;
       $("edit-dialog").close();
       await write(async () => {
-        const fields = { name: value("name"), address: value("address"), color: draft.color || null, notes: value("notes") };
+        const fields = { name: value("name"), address: value("address"), color: draft.color || null, textColor: draft.textColor || null, notes: value("notes") };
         await core.save(folder, "stores", isNew ? core.create(fields) : { ...store, ...fields });
       });
     });
@@ -642,7 +684,7 @@
     return el(
       "div",
       { class: "list" },
-      el("h3", {}, meta.name),
+      el("div", { class: "list-head" }, icon("list", meta.name, null, null, 32), el("h3", {}, meta.name)),
       el("div", { class: "sub" }, [store && store.name, `${done} / ${items.length} pris`].filter(Boolean).join(" · ")),
       items.length
         ? el(

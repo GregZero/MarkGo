@@ -4,6 +4,15 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.4.2] - 2026-12-03
+
+### Modifié
+- Nouvelles icônes en contour, sur Android et sur le web : carte (rectangle avec bande), magasin (boutique avec toit), liste (page au coin corné). Toutes ont la même hauteur, avec l'initiale centrée.
+
+### Ajouté
+- Couleur de la lettre, réglable dans la fiche d'une carte et d'un magasin ; par défaut, celle du contour. Aperçu de l'icône pendant la modification.
+- Format : champ optionnel `textColor` pour les cartes et les magasins (`docs/DATA_FORMAT.md` § 4.1 et 4.2). Le schéma reste en version 1 : les versions précédentes conservent ce champ sans l'afficher.
+
 ## [0.4.1] - 2026-12-03
 
 Android rattrape la page web (règle de parité).

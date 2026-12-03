@@ -85,12 +85,11 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
 .tile .info { min-width: 0; }
 .tile .name { font-weight: 600; display: flex; gap: 6px; align-items: center; }
 .tile .sub { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.badge {
-  flex: none; width: 44px; height: 44px; border-radius: 10px;
-  display: grid; place-items: center; font-weight: 700; font-size: 20px;
-  background: var(--line); color: var(--text);
-}
-.badge.big { width: 64px; height: 64px; font-size: 28px; border-radius: 14px; }
+.icon { flex: none; color: var(--muted); overflow: visible; }
+.icon text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.icon-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.icon-row .label { margin: 0; }
+.list-head { display: flex; align-items: center; gap: 10px; }
 .star { color: var(--primary); }
 .tag {
   font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
