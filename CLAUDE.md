@@ -83,12 +83,14 @@ Bêta en 0.x. Chaque version : entrée dans `CHANGELOG.md` (en français), tag g
 | 0.1.0 | Squelette du dépôt, spécification `docs/DATA_FORMAT.md`, exemples `samples/` |
 | 0.2.0 | Android socle : projet Compose, choix du dossier via SAF (permission persistante), lecture/écriture atomique, liste et fiche des cartes (saisie manuelle), tests sur `samples/`, **CI** GitHub Actions qui compile l'APK debug |
 | 0.3.0 | Web en lecture seule (cartes, magasins, listes) : vérifie le contrat de format |
-| 0.4.0 | Android cartes : scan (CameraX + ML Kit), code-barres plein écran, photos |
+| 0.4.0 | Android cartes : scan (CameraX + ML Kit), code-barres plein écran, photos, **import des cartes depuis l'appli Loyalty Card** (format à étudier sur l'export fourni par Greg) |
 | 0.5.0 | Android courses : magasins, produits, listes, cocher, historique, suggestions |
 | 0.6.0 | Web : modification limitée (cartes, listes), sans scan |
 | 0.7.0 | Robustesse : écran des conflits Syncthing, schéma plus récent en lecture seule, tests complets |
 | 0.8.x–0.9.x | Retours d'usage, finitions |
 | 1.0.0 | Utilisation quotidienne sans souci |
+
+Les données de démonstration (menu, champ `demo`) doivent être complétées à chaque nouvelle fonction (demande de Greg).
 
 La CI arrive dès 0.2.0, mais seulement une fois que le projet Android compile (décision du 3 décembre 2026). Chaque étape doit compiler et se tester sur appareil ou émulateur avant de passer à la suivante.
 

@@ -4,6 +4,8 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.2.1] - 2026-12-03
+
 ### Ajouté
 - Données de démonstration : le menu permet d'ajouter 5 cartes et 3 magasins fictifs, puis de les retirer d'un coup. Ils portent la mention « Démo ».
 - Création d'un magasin directement depuis la fiche d'une carte (« Nouveau magasin… »).
@@ -11,7 +13,7 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ### Modifié
 - « Épingler » devient « Favori » dans la fiche et l'édition d'une carte.
-- L'APK publié s'appelle désormais `MarkGo-<version>.apk` (par exemple `MarkGo-0.3.0.apk`).
+- L'APK publié s'appelle désormais `MarkGo-<version>.apk` (par exemple `MarkGo-0.2.1.apk`).
 
 ## [0.2.0] - 2026-12-03
 
@@ -35,6 +37,7 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 - Spécification du format de données, schéma version 1 (`docs/DATA_FORMAT.md`) et `.stignore` d'exemple.
 - Jeu d'exemples `samples/` avec les résultats attendus (`expected.json`) pour les tests Android et web.
 
-[Non publié]: https://github.com/GregZero/MarkGo/compare/v0.2.0...HEAD
+[Non publié]: https://github.com/GregZero/MarkGo/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/GregZero/MarkGo/releases/tag/v0.2.1
 [0.2.0]: https://github.com/GregZero/MarkGo/releases/tag/v0.2.0
 [0.1.0]: https://github.com/GregZero/MarkGo/releases/tag/v0.1.0
