@@ -1,23 +1,10 @@
 package com.gregzero.markgo.ui
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /** Couleurs proposées pour une carte (`#RRGGBB`). */
 val CARD_COLORS = listOf(
@@ -36,26 +23,6 @@ fun IconRes(@DrawableRes id: Int, contentDescription: String?, tint: Color = Col
         Icon(painterResource(id), contentDescription)
     } else {
         Icon(painterResource(id), contentDescription, tint = tint)
-    }
-}
-
-/** Pastille de couleur avec l'initiale du nom. */
-@Composable
-fun CardBadge(name: String, color: String?, size: Dp = 48.dp) {
-    val bg = parseColor(color) ?: MaterialTheme.colorScheme.secondaryContainer
-    val fg = if (parseColor(color) == null) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else if (bg.luminance() > 0.5f) Color.Black else Color.White
-    Box(
-        modifier = Modifier.size(size).background(bg, RoundedCornerShape(size / 5)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = name.trim().take(1).uppercase(),
-            color = fg,
-            fontWeight = FontWeight.Bold,
-            fontSize = (size.value * 0.45f).sp,
-        )
     }
 }
 

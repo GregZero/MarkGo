@@ -12,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -47,6 +46,7 @@ fun StoreEditScreen(
     var address by rememberSaveable { mutableStateOf(store?.address ?: "") }
     var notes by rememberSaveable { mutableStateOf(store?.notes ?: "") }
     var color by rememberSaveable { mutableStateOf(store?.color) }
+    var textColor by rememberSaveable { mutableStateOf(store?.textColor) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
@@ -63,6 +63,7 @@ fun StoreEditScreen(
                 address = address.trim().ifEmpty { null },
                 notes = notes.trim().ifEmpty { null },
                 color = color,
+                textColor = textColor,
             ),
             original,
         )
@@ -109,8 +110,7 @@ fun StoreEditScreen(
                 label = { Text(stringResource(R.string.store_address)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text(stringResource(R.string.store_color), style = MaterialTheme.typography.labelLarge)
-            ColorRow(color) { color = it }
+            IconColors(IconShape.Store, name, color, textColor, { color = it }, { textColor = it })
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },

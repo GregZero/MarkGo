@@ -52,6 +52,8 @@ data class Card(
     val photoFront: String? = null,
     val photoBack: String? = null,
     val color: String? = null,
+    /** Couleur de l'initiale dans l'icône ; nulle : celle de [color]. */
+    val textColor: String? = null,
     val notes: String? = null,
     val favorite: Boolean = false,
     override val createdAt: Instant,
@@ -71,6 +73,8 @@ data class Store(
     val name: String,
     val address: String? = null,
     val color: String? = null,
+    /** Couleur de l'initiale dans l'icône ; nulle : celle de [color]. */
+    val textColor: String? = null,
     val notes: String? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,

@@ -88,6 +88,7 @@ fun CardEditScreen(
     var accountNotes by rememberSaveable { mutableStateOf(card?.account?.notes ?: "") }
     var notes by rememberSaveable { mutableStateOf(card?.notes ?: "") }
     var color by rememberSaveable { mutableStateOf(card?.color) }
+    var textColor by rememberSaveable { mutableStateOf(card?.textColor) }
     var favorite by rememberSaveable { mutableStateOf(card?.favorite ?: false) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var newStoreDialog by rememberSaveable { mutableStateOf(false) }
@@ -110,6 +111,7 @@ fun CardEditScreen(
                 // Garde les champs du compte que cette version ne connaît pas (via raw) et remplace les autres.
                 account = account,
                 color = color,
+                textColor = textColor,
                 photoFront = photoFront,
                 photoBack = photoBack,
                 notes = notes.clean(),
@@ -205,8 +207,7 @@ fun CardEditScreen(
                 PhotoSlot(stringResource(R.string.photo_back), photoBack, loadPhoto, onAddPhoto, Modifier.weight(1f)) { photoBack = it }
             }
 
-            Text(stringResource(R.string.edit_color), style = MaterialTheme.typography.titleSmall)
-            ColorRow(color) { color = it }
+            IconColors(IconShape.Card, name, color, textColor, { color = it }, { textColor = it })
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -381,13 +382,13 @@ private fun <T> Picker(label: String, selected: String, options: List<Pair<T, St
 }
 
 @Composable
-internal fun ColorRow(selected: String?, onSelect: (String?) -> Unit) {
+internal fun ColorRow(selected: String?, noneLabel: Int = R.string.edit_no_color, onSelect: (String?) -> Unit) {
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = { onSelect(null) }) { Text(stringResource(R.string.edit_no_color)) }
+        TextButton(onClick = { onSelect(null) }) { Text(stringResource(noneLabel)) }
         CARD_COLORS.forEach { hex ->
             val isSelected = hex.equals(selected, ignoreCase = true)
             Box(
@@ -401,4 +402,23 @@ internal fun ColorRow(selected: String?, onSelect: (String?) -> Unit) {
             )
         }
     }
+}
+
+/** Aperçu de l'icône, puis choix de la couleur du contour et de celle de l'initiale. */
+@Composable
+internal fun IconColors(
+    shape: IconShape,
+    name: String,
+    color: String?,
+    textColor: String?,
+    onColor: (String?) -> Unit,
+    onTextColor: (String?) -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        OutlineIcon(shape, name.ifBlank { "?" }, color, textColor, height = 48.dp)
+        Text(stringResource(R.string.edit_color), style = MaterialTheme.typography.titleSmall)
+    }
+    ColorRow(color, onSelect = onColor)
+    Text(stringResource(R.string.edit_text_color), style = MaterialTheme.typography.titleSmall)
+    ColorRow(textColor, noneLabel = R.string.edit_text_color_same, onSelect = onTextColor)
 }

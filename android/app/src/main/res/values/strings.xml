@@ -98,6 +98,8 @@
     <string name="create">Créer</string>
     <string name="edit_color">Couleur</string>
     <string name="edit_no_color">Aucune</string>
+    <string name="edit_text_color">Couleur de la lettre</string>
+    <string name="edit_text_color_same">Comme le contour</string>
     <string name="save">Enregistrer</string>
 
 
@@ -111,7 +113,6 @@
     <string name="store_edit_title">Modifier le magasin</string>
     <string name="store_address">Adresse</string>
     <string name="store_notes">Notes (horaires, rayons…)</string>
-    <string name="store_color">Couleur</string>
     <string name="store_delete_title">Supprimer ce magasin ?</string>
     <string name="store_delete_text">Le magasin « %1$s » sera supprimé sur tous vos appareils synchronisés. Les cartes associées sont conservées, sans magasin.</string>
     <plurals name="store_cards">

@@ -192,7 +192,7 @@ private fun FolderScreen(message: String?, onPick: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CardBadge("M", "#2E7D32", size = 96.dp)
+        OutlineIcon(IconShape.Card, "M", "#2E7D32", height = 80.dp)
         Text(
             stringResource(R.string.folder_title),
             style = MaterialTheme.typography.headlineSmall,

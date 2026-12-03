@@ -87,7 +87,7 @@ fun CardDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CardBadge(card.name, card.color, size = 64.dp)
+                OutlineIcon(IconShape.Card, card.name, card.color, card.textColor, height = 56.dp)
                 Column(Modifier.padding(start = 16.dp)) {
                     Text(card.name, style = MaterialTheme.typography.headlineSmall)
                     store?.let { Text(it.name, style = MaterialTheme.typography.bodyLarge) }

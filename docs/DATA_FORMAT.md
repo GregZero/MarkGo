@@ -100,6 +100,7 @@ Une carte de fidélité ou un compte client.
 | `photoFront` | empreinte | non | Photo du recto |
 | `photoBack` | empreinte | non | Photo du verso |
 | `color` | chaîne | non | Couleur d'affichage, `#RRGGBB` |
+| `textColor` | chaîne | non | Couleur de l'initiale dans l'icône, `#RRGGBB` ; absente : même couleur que `color` (depuis 0.4.2) |
 | `notes` | chaîne | non | Notes libres |
 | `favorite` | booléen | non | Carte favorite, affichée en tête de liste |
 
@@ -120,6 +121,7 @@ Objet `account` :
 | `name` | chaîne | oui | Nom du magasin |
 | `address` | chaîne | non | Adresse libre |
 | `color` | chaîne | non | Couleur d'affichage, `#RRGGBB` |
+| `textColor` | chaîne | non | Couleur de l'initiale dans l'icône, `#RRGGBB` ; absente : même couleur que `color` (depuis 0.4.2) |
 | `notes` | chaîne | non | Notes libres (horaires, rayons…) |
 
 ### 4.3 Produit (`products/<id>.json`)

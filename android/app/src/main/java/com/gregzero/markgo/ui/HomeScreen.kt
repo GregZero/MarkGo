@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -172,7 +173,7 @@ private fun LazyListScope.cards(snapshot: Snapshot, onOpen: (String) -> Unit) {
     items(cards, key = { it.id }) { card ->
         ListItem(
             modifier = Modifier.clickable { onOpen(card.id) },
-            leadingContent = { CardBadge(card.name, card.color) },
+            leadingContent = { OutlineIcon(IconShape.Card, card.name, card.color, card.textColor) },
             supportingContent = {
                 val store = snapshot.store(card.storeId)?.name
                 val code = card.cardNumber ?: card.barcode?.value
@@ -197,7 +198,7 @@ private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, onOpen: 
         val count = cardsByStore[store.id] ?: 0
         ListItem(
             modifier = if (readOnly) Modifier else Modifier.clickable { onOpen(store.id) },
-            leadingContent = { CardBadge(store.name, store.color) },
+            leadingContent = { OutlineIcon(IconShape.Store, store.name, store.color, store.textColor) },
             supportingContent = {
                 val demo = if (store.demo) stringResource(R.string.demo_label) else null
                 val cards = if (count > 0) pluralStringResource(R.plurals.store_cards, count, count) else null
@@ -245,7 +246,10 @@ private fun ListBlock(snapshot: Snapshot, list: ShoppingList) {
     val store = snapshot.store(list.storeId)?.name
     Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text(list.name, style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlineIcon(IconShape.List, list.name, null, height = 32.dp)
+                Text(list.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp))
+            }
             val progress = stringResource(R.string.list_progress, items.count { it.checked }, items.size)
             Text(
                 listOfNotNull(store, progress).joinToString(" · "),
