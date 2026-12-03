@@ -90,7 +90,7 @@ Bêta en 0.x. Chaque version : entrée dans `CHANGELOG.md` (en français), tag g
 | 0.9.x | Retours d'usage, finitions |
 | 1.0.0 | Utilisation quotidienne sans souci |
 
-**Parité web / Android** (décision de Greg, 3 déc. 2026) : la page web permet de modifier tout ce que permet l'APK, sauf ce qui exige le matériel du téléphone (scan par la caméra). Chaque fonction arrive sur les deux plateformes dans la même version (proposition en attente de confirmation de Greg).
+**Parité web / Android** (décision de Greg, 3 déc. 2026) : la page web permet de modifier tout ce que permet l'APK, sauf ce qui exige le matériel du téléphone (scan par la caméra). Chaque fonction arrive sur les deux plateformes dans la même version (confirmé par Greg le 3 déc. 2026).
 
 Les données de démonstration (menu, champ `demo`) doivent être complétées à chaque nouvelle fonction (demande de Greg).
 
