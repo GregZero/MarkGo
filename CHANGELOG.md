@@ -4,6 +4,15 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.4.1] - 2026-12-03
+
+Android rattrape la page web (règle de parité).
+
+### Ajouté
+- Android : titre MarkGo et barre d'onglets en bas : Cartes, Magasins, Listes.
+- Android : onglet Magasins avec la liste des magasins (adresse, nombre de cartes), ajout, modification (nom, adresse, couleur, notes) et suppression.
+- Android : onglet Listes, en lecture seule comme sur le web jusqu'à la 0.5.0.
+
 ## [0.4.0] - 2026-12-03
 
 Cartes complètes, sur Android et sur le web.
