@@ -1,6 +1,6 @@
 # Web
 
-Page statique pour PC, publiée sur GitHub Pages à chaque modification de `web/` sur `main`. Sans serveur, sans framework ni CDN. Version 0.3 : **lecture seule**.
+Page statique pour PC, publiée sur GitHub Pages à chaque modification de `web/` sur `main`. Sans serveur, sans framework ni CDN. Depuis la 0.4 : création, modification et suppression des cartes et des magasins, codes-barres dessinés, photos depuis un fichier, import Loyalty Card, données de démo. Les listes de courses sont en lecture seule jusqu'à la 0.5.
 
 ## Utiliser
 
@@ -13,9 +13,11 @@ Firefox et Safari ne proposent pas l'accès aux dossiers (File System Access API
 
 | Fichier | Rôle |
 |---|---|
-| `js/core.js` | Lecture du dossier selon `docs/DATA_FORMAT.md` (mêmes règles que le module Android `core`) |
+| `js/core.js` | Lecture et écriture du dossier selon `docs/DATA_FORMAT.md` (mêmes règles que le module Android `core`) |
+| `js/tools.js` | Import Loyalty Card et données de démo |
 | `js/folder.js` | Accès au dossier (File System Access API), mémorisation dans IndexedDB |
 | `js/app.js` | Interface |
+| `vendor/bwip-js/` | Dessin des codes-barres ([bwip-js](https://github.com/metafloor/bwip-js) 4.11.4, licence MIT), embarqué sans CDN |
 | `test/core.test.js` | Tests sur `samples/`, comparés à `samples/expected.json` |
 
 Les scripts sont des scripts classiques, pas des modules ES : Chrome refuse de charger des modules depuis une page ouverte en `file://`.

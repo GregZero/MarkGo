@@ -1,21 +1,34 @@
 /*
- * MarkGo — page web (lecture seule en 0.3).
+ * MarkGo — page web.
  * Construit le DOM avec textContent uniquement : aucune donnée du dossier n'est interprétée comme du HTML.
  */
 (function () {
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.3.0";
+  const VERSION = "0.4.0";
 
   const core = window.MarkGoCore;
+  const tools = window.MarkGoTools;
   const fsa = window.MarkGoFolder;
   const $ = (id) => document.getElementById(id);
 
   let folder = null; // adaptateur du dossier courant
   let snapshot = null;
-  let readOnlySchema = false;
-  const photoUrls = [];
+  let readOnly = false;
+  const photoUrls = new Map(); // empreinte -> URL d'objet
+
+  const CARD_COLORS = [
+    "#D32F2F", "#C2185B", "#7B1FA2", "#303F9F", "#1976D2", "#0097A7",
+    "#388E3C", "#AFB42B", "#F57C00", "#5D4037", "#455A64", "#212121",
+  ];
+
+  // Noms bwip-js des formats MarkGo (ZXing).
+  const BWIP = {
+    QR_CODE: "qrcode", EAN_13: "ean13", EAN_8: "ean8", UPC_A: "upca", UPC_E: "upce",
+    CODE_128: "code128", CODE_39: "code39", CODE_93: "code93", CODABAR: "rationalizedCodabar",
+    ITF: "interleaved2of5", DATA_MATRIX: "datamatrix", PDF_417: "pdf417", AZTEC: "azteccode",
+  };
 
   // --- Petits utilitaires DOM ---
 
@@ -25,6 +38,7 @@
       if (v == null || v === false) continue;
       if (k === "class") node.className = v;
       else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+      else if (k === "value") node.value = v;
       else node.setAttribute(k, v === true ? "" : v);
     }
     for (const child of children.flat()) {
@@ -32,6 +46,11 @@
       node.append(child instanceof Node ? child : document.createTextNode(String(child)));
     }
     return node;
+  }
+
+  /** Remplace le contenu d'un nœud en ignorant les enfants vides (null, false, ""). */
+  function fill(node, ...children) {
+    node.replaceChildren(...children.filter((c) => c != null && c !== false && c !== ""));
   }
 
   function show(id) {
@@ -43,7 +62,6 @@
     return `${n} ${n > 1 ? many : one}`;
   }
 
-  /** Couleur `#RRGGBB` valide, ou null. */
   function color(hex) {
     return typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex) ? hex : null;
   }
@@ -62,6 +80,83 @@
       b.style.color = textOn(c);
     }
     return b;
+  }
+
+  /** Message bref en bas de l'écran (résultat d'import, erreur…). */
+  function toast(message, isError) {
+    const t = $("toast");
+    t.textContent = message;
+    t.className = isError ? "toast error" : "toast";
+    t.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => (t.hidden = true), isError ? 8000 : 5000);
+  }
+
+  /** Exécute une écriture, signale l'erreur éventuelle, puis relit le dossier. */
+  async function write(action) {
+    try {
+      await action();
+    } catch (e) {
+      toast(`Impossible d'enregistrer : ${e.message}`, true);
+    }
+    await refresh();
+  }
+
+  // --- Codes-barres et photos ---
+
+  /** Code dessiné par bwip-js sur fond blanc, ou null si impossible (format inconnu, valeur invalide). */
+  function barcodeCanvas(barcode) {
+    const bcid = BWIP[barcode.format];
+    if (!bcid || !window.bwipjs) return null;
+    const canvas = document.createElement("canvas");
+    const twoD = ["qrcode", "datamatrix", "azteccode"].includes(bcid);
+    try {
+      window.bwipjs.toCanvas(canvas, {
+        bcid,
+        text: barcode.value,
+        scale: 3,
+        height: twoD ? undefined : 18,
+        paddingwidth: 8,
+        paddingheight: 8,
+        backgroundcolor: "FFFFFF",
+      });
+      return canvas;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function barcodeBox(barcode) {
+    const canvas = barcodeCanvas(barcode);
+    return el(
+      "div",
+      { class: "barcode-box" },
+      canvas || el("div", { class: "sub" }, `Code ${barcode.format} impossible à dessiner : valeur affichée en texte.`),
+      el("div", { class: canvas ? "value small" : "value" }, barcode.value),
+      canvas && el("div", { class: "sub" }, barcode.format),
+    );
+  }
+
+  async function photoUrl(hash) {
+    if (!hash || !snapshot.photos.has(hash)) return null;
+    if (photoUrls.has(hash)) return photoUrls.get(hash);
+    const blob = await folder.readBlob(`photos/${hash}.jpg`);
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    photoUrls.set(hash, url);
+    return url;
+  }
+
+  /** Prépare une photo (DATA_FORMAT.md § 7) : orientation appliquée, 1280 px max, JPEG 80, sans EXIF. */
+  async function preparePhoto(file) {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+    return new Uint8Array(await blob.arrayBuffer());
   }
 
   // --- Ouverture du dossier ---
@@ -103,24 +198,32 @@
 
   /** Point d'entrée commun, aussi utilisé par les tests de la page avec un dossier simulé. */
   async function useFolder(adapter) {
-    const status = await core.folderStatus(adapter);
-    if (status.kind === "empty" || status.kind === "notMarkGo") {
+    let status = await core.folderStatus(adapter);
+    if (status.kind === "empty") {
+      await core.initialize(adapter);
+      status = await core.folderStatus(adapter);
+    }
+    if (status.kind === "notMarkGo") {
       show("start");
-      return startError(`« ${adapter.name} » n'est pas un dossier MarkGo (markgo.json absent). Choisissez le dossier synchronisé avec votre téléphone.`);
+      return startError(
+        `« ${adapter.name} » n'est pas un dossier MarkGo (markgo.json absent). Choisissez le dossier synchronisé avec votre téléphone, ou un dossier vide pour commencer.`,
+      );
     }
     if (status.kind === "invalid") {
       show("start");
       return startError(status.message);
     }
     folder = adapter;
-    readOnlySchema = status.readOnly;
+    readOnly = status.readOnly;
+    document.body.classList.toggle("readonly", readOnly);
     $("folder-name").textContent = adapter.name;
     await refresh();
   }
 
   async function refresh() {
     snapshot = await core.load(folder);
-    photoUrls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+    photoUrls.forEach((u) => URL.revokeObjectURL(u));
+    photoUrls.clear();
     render();
     show("content");
   }
@@ -132,13 +235,14 @@
     renderCards();
     renderStores();
     renderLists();
+    $("menu-demo-remove").hidden = !tools.hasDemoData(snapshot);
   }
 
   function renderBanners() {
     const box = $("banners");
     box.replaceChildren();
-    if (readOnlySchema) {
-      box.append(el("div", { class: "banner" }, "Ce dossier a été créé par une version plus récente de MarkGo. Certaines informations peuvent manquer : mettez la page à jour."));
+    if (readOnly) {
+      box.append(el("div", { class: "banner" }, "Ce dossier a été créé par une version plus récente de MarkGo. Lecture seule : mettez la page à jour pour modifier."));
     }
     if (snapshot.conflicts.length) {
       box.append(
@@ -164,7 +268,7 @@
 
   function cardSubtitle(card) {
     const store = core.ref(snapshot.stores, card.storeId);
-    return [store && store.name, card.cardNumber || (card.barcode && card.barcode.value)].filter(Boolean).join(" · ");
+    return [card.demo && "Démo", store && store.name, card.cardNumber || (card.barcode && card.barcode.value)].filter(Boolean).join(" · ");
   }
 
   function renderCards() {
@@ -184,18 +288,12 @@
       box.append(
         el(
           "button",
-          { type: "button", class: "tile", onclick: () => openCard(card) },
+          { type: "button", class: "tile", onclick: () => openCard(card.id) },
           badge(card.name, card.color),
           el(
             "div",
             { class: "info" },
-            el(
-              "div",
-              { class: "name" },
-              card.name,
-              card.favorite && el("span", { class: "star", title: "Favori" }, "★"),
-              card.demo && el("span", { class: "tag" }, "Démo"),
-            ),
+            el("div", { class: "name" }, card.name, card.favorite && el("span", { class: "star", title: "Favori" }, "★")),
             el("div", { class: "sub" }, cardSubtitle(card)),
           ),
         ),
@@ -208,46 +306,245 @@
     return el("div", { class: "field" }, el("div", { class: "label" }, label), el("div", { class: "value" }, value));
   }
 
-  async function photo(hash, alt) {
-    if (!hash || !snapshot.photos.has(hash) || !folder.readBlob) return null;
-    const blob = await folder.readBlob(`photos/${hash}.jpg`);
-    if (!blob) return null;
-    const url = URL.createObjectURL(blob);
-    photoUrls.push(url);
-    return el("img", { src: url, alt });
-  }
+  // --- Fiche d'une carte ---
 
-  async function openCard(card) {
+  async function openCard(id) {
+    const card = snapshot.cards.get(id);
+    if (!card || core.isDeleted(card)) return;
     const store = core.ref(snapshot.stores, card.storeId);
     const account = card.account || {};
-    const known = card.barcode && core.BARCODE_FORMATS.includes(card.barcode.format);
     const detail = $("card-detail");
-    detail.replaceChildren(
+    let confirmDelete = false;
+    const deleteBtn = el("button", { type: "button", class: "danger edit-only" }, "Supprimer");
+    deleteBtn.addEventListener("click", async () => {
+      if (!confirmDelete) {
+        confirmDelete = true;
+        deleteBtn.textContent = "Confirmer la suppression";
+        return;
+      }
+      $("card-dialog").close();
+      await write(() => core.remove(folder, "cards", card));
+    });
+    fill(
+      detail,
       el(
         "div",
         { class: "detail-head" },
         badge(card.name, card.color, true),
         el("div", {}, el("h2", {}, card.name), store && el("div", { class: "sub" }, store.name)),
       ),
-      card.barcode &&
-        el(
-          "div",
-          { class: "barcode-box" },
-          el("div", { class: "label" }, "Code-barres"),
-          el("div", { class: "value" }, card.barcode.value),
-          el("div", { class: "sub" }, known ? card.barcode.format : `Format inconnu (${card.barcode.format})`),
-        ),
+      card.barcode && barcodeBox(card.barcode),
+      card.barcode && el("button", { type: "button", class: "wide", onclick: () => fullscreenBarcode(card) }, "Afficher en grand pour la caisse"),
       field("Numéro de carte", card.cardNumber),
       field("Identifiant du compte", account.login),
       field("Adresse du site", account.url),
       field("Notes sur le compte", account.notes),
       field("Notes", card.notes),
-      field("Favori", card.favorite ? "Oui" : null),
+      el("div", { class: "photos", id: "detail-photos" }),
+      el(
+        "div",
+        { class: "dialog-actions edit-only" },
+        el(
+          "button",
+          {
+            type: "button",
+            onclick: async () => {
+              $("card-dialog").close();
+              await write(() => core.save(folder, "cards", { ...card, favorite: !card.favorite }));
+            },
+          },
+          card.favorite ? "★ Retirer des favoris" : "☆ Ajouter aux favoris",
+        ),
+        el("button", { type: "button", class: "primary", onclick: () => ($("card-dialog").close(), editCard(card)) }, "Modifier"),
+        deleteBtn,
+      ),
     );
     $("card-dialog").showModal();
-    const imgs = (await Promise.all([photo(card.photoFront, "Recto"), photo(card.photoBack, "Verso")])).filter(Boolean);
-    if (imgs.length) detail.append(el("div", { class: "photos" }, imgs));
+    for (const [hash, alt] of [[card.photoFront, "Recto"], [card.photoBack, "Verso"]]) {
+      const url = await photoUrl(hash);
+      if (url) $("detail-photos").append(el("img", { src: url, alt }));
+    }
   }
+
+  function fullscreenBarcode(card) {
+    // Le dialogue modal passe au-dessus de tout : on le ferme pendant l'affichage plein écran.
+    $("card-dialog").close();
+    const box = $("fullscreen");
+    fill(
+      box,
+      el("div", { class: "fs-name" }, card.name),
+      barcodeBox(card.barcode),
+      card.cardNumber && el("div", { class: "fs-number" }, card.cardNumber),
+      el("div", { class: "sub" }, "Cliquez ou appuyez sur Échap pour fermer"),
+    );
+    box.hidden = false;
+    const close = () => {
+      box.hidden = true;
+      document.removeEventListener("keydown", onKey);
+      openCard(card.id);
+    };
+    const onKey = (e) => e.key === "Escape" && close();
+    box.onclick = close;
+    document.addEventListener("keydown", onKey);
+  }
+
+  // --- Édition d'une carte ---
+
+  function input(label, name, value, attrs) {
+    return el("label", { class: "input" }, el("span", {}, label), el("input", { name, value: value || "", ...attrs }));
+  }
+
+  function textarea(label, name, value) {
+    return el("label", { class: "input" }, el("span", {}, label), el("textarea", { name, rows: 3 }, value || ""));
+  }
+
+  function storeOptions(selectedId) {
+    const stores = core.active(snapshot.stores).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    return [
+      el("option", { value: "" }, "Aucun magasin"),
+      ...stores.map((s) => el("option", { value: s.id, selected: s.id === selectedId }, s.name)),
+      el("option", { value: "__new__" }, "Nouveau magasin…"),
+    ];
+  }
+
+  function colorPicker(current, onChange) {
+    let selected = color(current);
+    const row = el("div", { class: "swatches" });
+    const paint = () => {
+      for (const b of row.children) b.classList.toggle("selected", (b.dataset.color || null) === selected);
+    };
+    row.append(el("button", { type: "button", class: "swatch none", "data-color": "", title: "Aucune couleur", onclick: () => ((selected = null), paint(), onChange(null)) }, "∅"));
+    for (const c of CARD_COLORS) {
+      const b = el("button", { type: "button", class: "swatch", "data-color": c, title: c, onclick: () => ((selected = c), paint(), onChange(c)) });
+      b.style.background = c;
+      row.append(b);
+    }
+    paint();
+    return row;
+  }
+
+  function photoSlot(label, hash, onChange) {
+    const preview = el("div", { class: "photo-slot" }, "+");
+    const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
+    const removeBtn = el("button", { type: "button", class: "link", hidden: !hash }, "Retirer");
+    const paint = async (h) => {
+      preview.replaceChildren();
+      const url = h && (await photoUrl(h));
+      if (url) preview.append(el("img", { src: url, alt: label }));
+      else preview.append("+");
+      removeBtn.hidden = !h;
+    };
+    preview.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+      try {
+        const newHash = await core.savePhoto(folder, await preparePhoto(file));
+        snapshot.photos.add(newHash);
+        onChange(newHash);
+        await paint(newHash);
+      } catch (e) {
+        toast(`Photo illisible : ${e.message}`, true);
+      }
+    });
+    removeBtn.addEventListener("click", () => (onChange(null), paint(null)));
+    paint(hash);
+    return el("div", { class: "photo-field" }, el("div", { class: "label" }, label), preview, fileInput, removeBtn);
+  }
+
+  function editCard(card) {
+    const isNew = !card;
+    const draft = card ? { ...card } : { favorite: false };
+    const form = el("form", { method: "dialog", class: "editor" });
+    const formats = [...new Set([...core.BARCODE_FORMATS, ...(draft.barcode ? [draft.barcode.format] : [])])];
+    const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId));
+    const newStore = el("input", { name: "newStore", placeholder: "Nom du nouveau magasin", hidden: true });
+    storeSelect.addEventListener("change", () => {
+      newStore.hidden = storeSelect.value !== "__new__";
+      if (!newStore.hidden) newStore.focus();
+    });
+    const error = el("p", { class: "error", hidden: true }, "Le nom est obligatoire.");
+    form.append(
+      el("h2", {}, isNew ? "Nouvelle carte" : "Modifier la carte"),
+      input("Nom de la carte", "name", draft.name, { required: true, autofocus: true }),
+      el("label", { class: "input" }, el("span", {}, "Magasin"), storeSelect),
+      newStore,
+      el(
+        "div",
+        { class: "two" },
+        input("Valeur du code-barres", "barcodeValue", draft.barcode && draft.barcode.value),
+        el(
+          "label",
+          { class: "input" },
+          el("span", {}, "Format"),
+          el("select", { name: "barcodeFormat" }, formats.map((f) => el("option", { value: f, selected: (draft.barcode ? draft.barcode.format : "EAN_13") === f }, f))),
+        ),
+      ),
+      el("p", { class: "hint" }, "Recopiez le numéro sous le code-barres. Le scan se fait depuis l'application Android."),
+      input("Numéro de carte", "cardNumber", draft.cardNumber),
+      el("div", { class: "label" }, "Couleur"),
+      colorPicker(draft.color, (c) => (draft.color = c)),
+      el(
+        "label",
+        { class: "check" },
+        el("input", { type: "checkbox", name: "favorite", checked: draft.favorite === true }),
+        " Favori (affiché en tête de liste)",
+      ),
+      el(
+        "div",
+        { class: "two" },
+        photoSlot("Recto", draft.photoFront, (h) => (draft.photoFront = h)),
+        photoSlot("Verso", draft.photoBack, (h) => (draft.photoBack = h)),
+      ),
+      el("h3", {}, "Compte en ligne"),
+      input("Identifiant", "login", draft.account && draft.account.login, { type: "email" }),
+      input("Adresse du site", "url", draft.account && draft.account.url, { type: "url" }),
+      textarea("Notes sur le compte", "accountNotes", draft.account && draft.account.notes),
+      textarea("Notes", "notes", draft.notes),
+      error,
+      el(
+        "div",
+        { class: "dialog-actions" },
+        el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
+        el("button", { type: "submit", class: "primary" }, "Enregistrer"),
+      ),
+    );
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const value = (k) => (f.get(k) || "").toString().trim() || null;
+      if (!value("name")) {
+        error.hidden = false;
+        return;
+      }
+      $("edit-dialog").close();
+      await write(async () => {
+        let storeId = value("storeId");
+        if (storeId === "__new__") {
+          storeId = value("newStore") ? (await core.save(folder, "stores", core.create({ name: value("newStore") }))).id : null;
+        }
+        const barcodeValue = value("barcodeValue");
+        const fields = {
+          name: value("name"),
+          storeId,
+          barcode: barcodeValue ? { ...(draft.barcode || {}), value: barcodeValue, format: value("barcodeFormat") } : null,
+          cardNumber: value("cardNumber"),
+          color: draft.color || null,
+          favorite: f.get("favorite") === "on",
+          photoFront: draft.photoFront || null,
+          photoBack: draft.photoBack || null,
+          account: { ...(draft.account || {}), login: value("login"), url: value("url"), notes: value("accountNotes") },
+          notes: value("notes"),
+        };
+        const saved = await core.save(folder, "cards", isNew ? core.create(fields) : { ...card, ...fields });
+        toast(isNew ? `Carte « ${saved.name} » créée.` : `Carte « ${saved.name} » enregistrée.`);
+      });
+    });
+    $("edit-dialog").replaceChildren(form);
+    $("edit-dialog").showModal();
+  }
+
+  // --- Magasins ---
 
   function renderStores() {
     const stores = core.active(snapshot.stores).sort((a, b) => a.name.localeCompare(b.name, "fr"));
@@ -263,15 +560,71 @@
       const n = cardsByStore.get(s.id) || 0;
       box.append(
         el(
-          "div",
-          { class: "row" },
-          el("div", { class: "name" }, s.name, s.demo && " ", s.demo && el("span", { class: "tag" }, "Démo")),
-          el("div", { class: "sub" }, [s.address, n ? plural(n, "carte", "cartes") : null].filter(Boolean).join(" · ")),
-          s.notes && el("div", { class: "sub" }, s.notes),
+          "button",
+          { type: "button", class: "row tile", onclick: () => !readOnly && editStore(s) },
+          badge(s.name, s.color),
+          el(
+            "div",
+            { class: "info" },
+            el("div", { class: "name" }, s.name),
+            el("div", { class: "sub" }, [s.demo && "Démo", s.address, n ? plural(n, "carte", "cartes") : null].filter(Boolean).join(" · ")),
+            s.notes && el("div", { class: "sub" }, s.notes),
+          ),
         ),
       );
     }
   }
+
+  function editStore(store) {
+    const isNew = !store;
+    const draft = store ? { ...store } : {};
+    const form = el("form", { method: "dialog", class: "editor" });
+    let confirmDelete = false;
+    const deleteBtn =
+      !isNew &&
+      el("button", { type: "button", class: "danger" }, "Supprimer");
+    if (deleteBtn) {
+      deleteBtn.addEventListener("click", async () => {
+        if (!confirmDelete) {
+          confirmDelete = true;
+          deleteBtn.textContent = "Confirmer la suppression";
+          return;
+        }
+        $("edit-dialog").close();
+        await write(() => core.remove(folder, "stores", store));
+      });
+    }
+    form.append(
+      el("h2", {}, isNew ? "Nouveau magasin" : "Modifier le magasin"),
+      input("Nom du magasin", "name", draft.name, { required: true, autofocus: true }),
+      input("Adresse", "address", draft.address),
+      el("div", { class: "label" }, "Couleur"),
+      colorPicker(draft.color, (c) => (draft.color = c)),
+      textarea("Notes (horaires, rayons…)", "notes", draft.notes),
+      el(
+        "div",
+        { class: "dialog-actions" },
+        deleteBtn,
+        el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
+        el("button", { type: "submit", class: "primary" }, "Enregistrer"),
+      ),
+    );
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const value = (k) => (f.get(k) || "").toString().trim() || null;
+      if (!value("name")) return;
+      $("edit-dialog").close();
+      await write(async () => {
+        const fields = { name: value("name"), address: value("address"), color: draft.color || null, notes: value("notes") };
+        await core.save(folder, "stores", isNew ? core.create(fields) : { ...store, ...fields });
+      });
+    });
+    $("edit-dialog").replaceChildren(form);
+    $("edit-dialog").showModal();
+  }
+
+  // --- Listes (lecture seule jusqu'à la 0.5.0) ---
 
   function quantity(item) {
     if (item.quantity == null && !item.unit) return null;
@@ -315,11 +668,28 @@
     const archived = core.archivedLists(snapshot);
     $("count-lists").textContent = `(${lists.length})`;
     const box = $("lists");
-    box.replaceChildren();
+    box.replaceChildren(el("p", { class: "hint" }, "La modification des listes arrive avec la version 0.5.0."));
     if (!lists.length) box.append(el("p", { class: "empty" }, "Aucune liste de courses en cours."));
     lists.forEach((l) => box.append(listBlock(l)));
     if (archived.length) {
       box.append(el("details", { class: "archived" }, el("summary", {}, `Listes archivées (${archived.length})`), archived.map(listBlock)));
+    }
+  }
+
+  // --- Menu ---
+
+  async function importLoyalty(file) {
+    const text = await file.text();
+    if (!tools.acceptsLoyaltyCard(text)) return toast("Ce fichier n'est pas un export CSV de Loyalty Card.", true);
+    let result;
+    await write(async () => {
+      result = await tools.importLoyaltyCard(folder, snapshot, text);
+    });
+    if (result) {
+      const parts = [plural(result.imported, "carte importée", "cartes importées")];
+      if (result.duplicates) parts.push(`${plural(result.duplicates, "déjà présente", "déjà présentes")}, ignorée${result.duplicates > 1 ? "s" : ""}`);
+      if (result.invalid) parts.push(`${plural(result.invalid, "ligne incomplète ignorée", "lignes incomplètes ignorées")}`);
+      toast(parts.join(" · "));
     }
   }
 
@@ -328,10 +698,23 @@
   $("btn-pick").addEventListener("click", pick);
   $("btn-change").addEventListener("click", pick);
   $("btn-refresh").addEventListener("click", () => refresh());
+  $("btn-new-card").addEventListener("click", () => editCard(null));
+  $("btn-new-store").addEventListener("click", () => editStore(null));
   $("card-search").addEventListener("input", renderCards);
+  $("menu-import").addEventListener("click", () => $("import-file").click());
+  $("import-file").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file) await importLoyalty(file);
+  });
+  $("menu-demo-add").addEventListener("click", () => write(() => tools.addDemoData(folder)));
+  $("menu-demo-remove").addEventListener("click", () => write(() => tools.removeDemoData(folder, snapshot)));
+  for (const item of document.querySelectorAll("#menu button")) {
+    item.addEventListener("click", () => $("menu").removeAttribute("open"));
+  }
   document.addEventListener("visibilitychange", () => {
     // Syncthing a pu modifier le dossier pendant que l'onglet était caché.
-    if (document.visibilityState === "visible" && folder) refresh();
+    if (document.visibilityState === "visible" && folder && !document.querySelector("dialog[open]")) refresh();
   });
   for (const tab of document.querySelectorAll(".tabs button")) {
     tab.addEventListener("click", () => {

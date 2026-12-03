@@ -1,0 +1,2 @@
+bwip-js 4.11.4 (https://github.com/metafloor/bwip-js), licence MIT.
+Fichier dist/bwip-js-min.js du paquet npm, copié sans modification.

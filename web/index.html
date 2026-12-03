@@ -13,7 +13,16 @@
     <div class="folder-name" id="folder-name"></div>
     <div class="actions" id="top-actions" hidden>
       <button type="button" id="btn-refresh">Actualiser</button>
-      <button type="button" id="btn-change">Changer de dossier</button>
+      <details class="menu" id="menu">
+        <summary aria-label="Menu">⋮</summary>
+        <div class="menu-items">
+          <button type="button" id="menu-import" class="edit-only">Importer depuis Loyalty Card…</button>
+          <button type="button" id="menu-demo-add" class="edit-only">Ajouter des données de démo</button>
+          <button type="button" id="menu-demo-remove" class="edit-only" hidden>Retirer les données de démo</button>
+          <button type="button" id="btn-change">Changer de dossier</button>
+        </div>
+      </details>
+      <input type="file" id="import-file" accept=".csv,text/csv,text/plain" hidden>
     </div>
   </header>
 
@@ -22,7 +31,7 @@
     <section id="start" class="start" hidden>
       <h1>Vos cartes et vos listes, sur PC</h1>
       <p>MarkGo lit le dossier synchronisé par Syncthing. Les données restent sur votre ordinateur : rien n'est envoyé sur Internet.</p>
-      <p class="hint">Cette version est en <strong>lecture seule</strong>. La modification arrivera dans une prochaine version.</p>
+      <p class="hint">Choisissez le dossier synchronisé avec votre téléphone, ou un dossier vide pour commencer.</p>
       <div class="start-buttons">
         <button type="button" class="primary" id="btn-reopen" hidden></button>
         <button type="button" class="primary" id="btn-pick">Choisir le dossier MarkGo</button>
@@ -46,10 +55,16 @@
         <button type="button" role="tab" data-tab="lists" aria-selected="false">Listes <span id="count-lists"></span></button>
       </nav>
       <div id="tab-cards" class="tab">
-        <input type="search" id="card-search" placeholder="Rechercher une carte…" aria-label="Rechercher une carte">
+        <div class="toolbar">
+          <input type="search" id="card-search" placeholder="Rechercher une carte…" aria-label="Rechercher une carte">
+          <button type="button" class="primary edit-only" id="btn-new-card">+ Nouvelle carte</button>
+        </div>
         <div id="cards" class="grid"></div>
       </div>
-      <div id="tab-stores" class="tab" hidden><div id="stores" class="rows"></div></div>
+      <div id="tab-stores" class="tab" hidden>
+        <div class="toolbar"><button type="button" class="primary edit-only" id="btn-new-store">+ Nouveau magasin</button></div>
+        <div id="stores" class="rows"></div>
+      </div>
       <div id="tab-lists" class="tab" hidden><div id="lists"></div></div>
     </section>
   </main>
@@ -58,10 +73,15 @@
     <form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
     <div id="card-detail"></div>
   </dialog>
+  <dialog id="edit-dialog"></dialog>
+  <div id="fullscreen" class="fullscreen" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
 
-  <footer>MarkGo <span id="version"></span> · lecture seule · aucune donnée ne quitte cet ordinateur</footer>
+  <footer>MarkGo <span id="version"></span> · aucune donnée ne quitte cet ordinateur</footer>
 
+  <script src="vendor/bwip-js/bwip-js-min.js"></script>
   <script src="js/core.js"></script>
+  <script src="js/tools.js"></script>
   <script src="js/folder.js"></script>
   <script src="js/app.js"></script>
 </body>

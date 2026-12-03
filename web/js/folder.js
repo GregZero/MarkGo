@@ -24,6 +24,12 @@
       return dir.getFileHandle(name);
     }
 
+    async function write(handle, data) {
+      const w = await handle.createWritable();
+      await w.write(data);
+      await w.close();
+    }
+
     const missing = (e) => e && (e.name === "NotFoundError" || e.name === "TypeMismatchError");
 
     return {
@@ -48,6 +54,41 @@
           if (missing(e)) return null;
           throw e;
         }
+      },
+      /**
+       * Écriture (DATA_FORMAT.md § 6.1). createWritable() écrit dans un fichier d'échange puis le remplace
+       * à la fermeture : atomique pour un fichier existant. Un nouveau fichier est d'abord écrit sous un nom
+       * temporaire puis renommé, pour que Syncthing ne voie jamais un fichier vide.
+       */
+      async writeBytes(path, data) {
+        const parts = path.split("/");
+        const name = parts.pop();
+        let dir = rootHandle;
+        for (const part of parts) dir = await dir.getDirectoryHandle(part, { create: true });
+        let existing = null;
+        try {
+          existing = await dir.getFileHandle(name);
+        } catch (e) {
+          if (!missing(e)) throw e;
+        }
+        if (existing) return write(existing, data);
+        const tmpName = `.${name}.${Math.random().toString(36).slice(2, 10)}.tmp`;
+        const tmp = await dir.getFileHandle(tmpName, { create: true });
+        if (typeof tmp.move !== "function") {
+          // Navigateur sans renommage : écrire directement le fichier final.
+          await dir.removeEntry(tmpName);
+          return write(await dir.getFileHandle(name, { create: true }), data);
+        }
+        try {
+          await write(tmp, data);
+          await tmp.move(name);
+        } catch (e) {
+          await dir.removeEntry(tmpName).catch(() => {});
+          throw e;
+        }
+      },
+      writeText(path, text) {
+        return this.writeBytes(path, new TextEncoder().encode(text));
       },
       async readBlob(path) {
         try {
@@ -84,16 +125,16 @@
   const saveHandle = (handle) => idb("readwrite", (s) => s.put(handle, "folder"));
   const savedHandle = () => idb("readonly", (s) => s.get("folder")).catch(() => null);
 
-  /** Ouvre le sélecteur de dossier. La version 0.3 ne fait que lire. */
+  /** Ouvre le sélecteur de dossier, en lecture et écriture. */
   async function pick() {
-    const handle = await root.showDirectoryPicker({ id: "markgo", mode: "read" });
+    const handle = await root.showDirectoryPicker({ id: "markgo", mode: "readwrite" });
     await saveHandle(handle);
     return handle;
   }
 
   /** Redemande l'accès au dossier mémorisé (doit suivre un clic de l'utilisateur). */
   async function reopen(handle) {
-    const opts = { mode: "read" };
+    const opts = { mode: "readwrite" };
     if ((await handle.queryPermission(opts)) === "granted") return true;
     return (await handle.requestPermission(opts)) === "granted";
   }

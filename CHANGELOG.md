@@ -4,8 +4,23 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.4.0] - 2026-12-03
+
+Cartes complètes, sur Android et sur le web.
+
 ### Ajouté
+- Android : scan du code-barres avec l'appareil photo (CameraX et ML Kit, sans connexion) depuis l'édition d'une carte.
+- Android : code-barres dessiné sur la fiche, et affichage plein écran pour la caisse avec la luminosité au maximum.
+- Android : photos recto et verso, prises avec l'appareil photo ou choisies dans la galerie, réduites à 1280 px sans données EXIF.
+- Android et web : import d'un export CSV de Loyalty Card Keychain (menu ⋮), sans doublon si on réimporte le même fichier. Voir `docs/IMPORT.md`.
+- Web : création, modification et suppression des cartes et des magasins, favoris, couleurs, photos ajoutées depuis un fichier.
+- Web : codes-barres dessinés (bwip-js embarqué dans le dépôt, sans CDN) et affichage plein écran.
+- Web : menu ⋮ avec import, ajout et retrait des données de démo, changement de dossier. Un dossier vide est initialisé.
 - Page web publiée automatiquement sur GitHub Pages : https://gregzero.github.io/MarkGo/
+- Tests web de l'écriture, des photos, de l'import et des données de démo.
+
+### Modifié
+- Les listes de courses restent en lecture seule sur le web jusqu'à la 0.5.0.
 
 ## [0.3.0] - 2026-12-03
 

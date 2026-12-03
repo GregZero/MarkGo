@@ -29,7 +29,7 @@ jobs:
       - name: Préparer le site
         run: |
           mkdir -p _site
-          cp -r web/index.html web/css web/js web/img _site/
+          cp -r web/index.html web/css web/js web/img web/vendor _site/
 
       - uses: actions/configure-pages@v5
 

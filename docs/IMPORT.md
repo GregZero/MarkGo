@@ -2,7 +2,7 @@
 
 ## Loyalty Card Keychain (CSV)
 
-Prévu dans l'application en 0.4.0. La conversion est dans `android/core/.../LoyaltyCardImport.kt`.
+Depuis la 0.4.0 : menu ⋮ > « Importer depuis Loyalty Card » dans l'application Android et sur la page web. Dans Loyalty Card Keychain, exporter les cartes en CSV, puis choisir ce fichier. La conversion est dans `android/core/.../LoyaltyCardImport.kt` et `web/js/tools.js`, testées avec les mêmes règles.
 
 Colonnes de l'export : `_id, store, note, cardid, headercolor, headertextcolor, barcodetype`.
 

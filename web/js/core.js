@@ -174,6 +174,77 @@
     return product ? product.name : "?";
   }
 
+  // --- Écriture (DATA_FORMAT.md § 3, § 5, § 7) ---
+  // Un objet lu est gardé tel quel (JSON d'origine) : modifier une copie avec {...obj, champ: valeur}
+  // conserve automatiquement les champs inconnus. Mettre un champ à null pour l'effacer.
+
+  /** Champs booléens dont la valeur par défaut est false : omis quand ils sont faux. */
+  const FALSE_DEFAULTS = new Set(["favorite", "demo", "archived", "checked"]);
+
+  /** Retire les champs vides (null, undefined, chaîne vide, objet vide, booléen faux par défaut), récursivement. */
+  function clean(obj) {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (v == null || v === "" || (v === false && FALSE_DEFAULTS.has(k))) continue;
+      if (typeof v === "object" && !Array.isArray(v)) {
+        const inner = clean(v);
+        if (Object.keys(inner).length) out[k] = inner;
+        continue;
+      }
+      out[k] = v;
+    }
+    return out;
+  }
+
+  function now() {
+    return new Date().toISOString(); // 2026-12-03T14:02:01.123Z
+  }
+
+  function newId() {
+    return crypto.randomUUID();
+  }
+
+  /** Nouvel objet avec id et horodatages (§ 3.1). */
+  function create(fields) {
+    const t = now();
+    return { id: newId(), ...fields, createdAt: t, updatedAt: t };
+  }
+
+  function encode(obj) {
+    return JSON.stringify(clean(obj), null, 2) + "\n";
+  }
+
+  /** Enregistre un objet dans `dir/<id>.json` en mettant à jour updatedAt. Renvoie l'objet écrit. */
+  async function save(folder, dir, obj) {
+    const written = clean({ ...obj, updatedAt: now() });
+    await folder.writeText(`${dir}/${written.id}.json`, encode(written));
+    return written;
+  }
+
+  /** Suppression logique (§ 5). */
+  async function remove(folder, dir, obj) {
+    const t = now();
+    return save(folder, dir, { ...obj, deletedAt: t });
+  }
+
+  async function sha256(bytes) {
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  /** Enregistre un JPEG déjà préparé (§ 7) sous photos/<sha256>.jpg ; renvoie l'empreinte. */
+  async function savePhoto(folder, bytes) {
+    const hash = await sha256(bytes);
+    const path = `photos/${hash}.jpg`;
+    if ((await folder.list("photos")).every((e) => e.name !== `${hash}.jpg`)) await folder.writeBytes(path, bytes);
+    return hash;
+  }
+
+  /** Crée markgo.json dans un dossier vide. */
+  async function initialize(folder) {
+    await folder.writeText("markgo.json", JSON.stringify({ schemaVersion: SCHEMA_VERSION }, null, 2) + "\n");
+  }
+
   const api = {
     SCHEMA_VERSION,
     BARCODE_FORMATS,
@@ -186,6 +257,15 @@
     ref,
     sortedCards,
     itemName,
+    clean,
+    encode,
+    create,
+    save,
+    remove,
+    sha256,
+    savePhoto,
+    initialize,
+    now,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;
