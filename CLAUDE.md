@@ -100,7 +100,7 @@ La CI arrive dès 0.2.0, mais seulement une fois que le projet Android compile (
 - **Licence** : GPL-3.0.
 - **Identifiant d'application** Android : `com.gregzero.markgo` ; version minimale : API 26 (Android 8).
 - **Mots de passe des comptes de fidélité** : non stockés en version 1 (identifiant, adresse et notes seulement) ; chiffrement optionnel plus tard.
-- **Page web** : ouverte en local pour l'instant ; publication statique (GitHub Pages) possible plus tard. Les données ne quittent jamais le navigateur.
+- **Page web** : publiée sur GitHub Pages (https://gregzero.github.io/MarkGo/, décision du 3 décembre 2026) et aussi en zip dans les releases pour un usage hors ligne. Les données ne quittent jamais le navigateur.
 
 ## 7. Façon de travailler
 

@@ -3,7 +3,7 @@
 Cartes de fidélité et aide aux courses, sans serveur ni compte.
 
 - **Android** : application complète (scan de codes-barres, photos, listes de courses).
-- **PC** : page web locale pour consulter et modifier les données, sans scan (Chrome ou Edge).
+- **PC** : page web [gregzero.github.io/MarkGo](https://gregzero.github.io/MarkGo/) pour consulter les données, sans scan (Chrome ou Edge). Les données restent sur l'ordinateur.
 
 Toutes les données sont des fichiers dans un dossier que vous choisissez, synchronisé entre vos appareils par [Syncthing](https://syncthing.net/). Aucun cloud, aucune télémétrie : le dossier est la source de vérité.
 

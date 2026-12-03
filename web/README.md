@@ -1,12 +1,11 @@
 # Web
 
-Page statique pour PC, sans serveur, sans framework ni CDN. Version 0.3 : **lecture seule**.
+Page statique pour PC, publiée sur GitHub Pages à chaque modification de `web/` sur `main`. Sans serveur, sans framework ni CDN. Version 0.3 : **lecture seule**.
 
 ## Utiliser
 
-1. Télécharger `MarkGo-web-<version>.zip` depuis la [dernière release](https://github.com/GregZero/MarkGo/releases) et le décompresser (ou utiliser ce dossier `web/` du dépôt).
-2. Ouvrir `index.html` dans **Chrome** ou **Edge** (double-clic).
-3. Choisir le dossier MarkGo synchronisé par Syncthing. Au lancement suivant, le bouton « Rouvrir » le retrouve.
+1. Ouvrir **https://gregzero.github.io/MarkGo/** dans **Chrome** ou **Edge**. Hors ligne : télécharger `MarkGo-web-<version>.zip` depuis la [dernière release](https://github.com/GregZero/MarkGo/releases), le décompresser et ouvrir `index.html`.
+2. Choisir le dossier MarkGo synchronisé par Syncthing. Au lancement suivant, le bouton « Rouvrir » le retrouve.
 
 Firefox et Safari ne proposent pas l'accès aux dossiers (File System Access API) : la page l'indique.
 
@@ -26,3 +25,7 @@ Les scripts sont des scripts classiques, pas des modules ES : Chrome refuse de c
 ```sh
 node --test web/test/*.test.js
 ```
+
+## Confidentialité
+
+La page publiée sur GitHub Pages ne contient que le code. Le dossier est lu par le navigateur, sur l'ordinateur : aucune donnée n'est envoyée à GitHub ni ailleurs.

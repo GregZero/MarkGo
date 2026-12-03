@@ -4,6 +4,9 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+### Ajouté
+- Page web publiée automatiquement sur GitHub Pages : https://gregzero.github.io/MarkGo/
+
 ## [0.3.0] - 2026-12-03
 
 ### Ajouté
