@@ -4,6 +4,9 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+### Modifié
+- L'APK publié s'appelle désormais `MarkGo-<version>.apk` (par exemple `MarkGo-0.3.0.apk`).
+
 ## [0.2.0] - 2026-12-03
 
 ### Ajouté

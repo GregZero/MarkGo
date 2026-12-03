@@ -39,7 +39,14 @@ jobs:
           name: core-test-report
           path: android/core/build/reports/tests/
 
+      - name: Nommer l'APK MarkGo-<version>
+        id: apk
+        run: |
+          v="$(tr -d '[:space:]' < ../VERSION)"
+          cp "app/build/outputs/apk/debug/MarkGo-$v-debug.apk" "../MarkGo-$v.apk"
+          echo "name=MarkGo-$v" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: apk-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: ${{ steps.apk.outputs.name }}
+          path: MarkGo-*.apk
