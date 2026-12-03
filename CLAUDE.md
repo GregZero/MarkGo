@@ -43,7 +43,9 @@ Ce projet repart de zéro. L'ancien dépôt `GregZero/GoMark` (JS + Capacitor 5)
 
 Le **format des fichiers** est le contrat entre Android et web. Il est documenté dans `docs/DATA_FORMAT.md` et testé des deux côtés avec le même jeu d'exemples (`samples/`).
 
-## 4. Format des données (proposition, à valider avec l'utilisateur)
+## 4. Format des données (résumé)
+
+La référence est `docs/DATA_FORMAT.md` ; ce résumé ne la remplace pas.
 
 Principe : **un fichier par objet**, plus des **journaux en ajout seul par appareil**, pour qu'aucun fichier ne soit écrit par deux appareils à la fois.
 
@@ -85,17 +87,17 @@ Champs minimaux d'une carte : `id`, `name`, `storeId?`, `barcode { value, format
 
 Chaque étape doit compiler et se tester sur appareil ou émulateur avant de passer à la suivante.
 
-## 6. À trancher avec l'utilisateur
+## 6. Décisions validées (3 décembre 2026)
 
-- **Licence** : GPL-3.0 comme GoMark, ou autre ?
-- **Identifiant d'application** Android (proposition : `com.gregzero.markgo`) et version minimale d'Android (proposition : API 26).
-- **Mots de passe des comptes de fidélité** : les stocker en clair dans le dossier synchronisé est risqué. Proposition : ne stocker que l'identifiant et des notes dans la première version, chiffrement optionnel plus tard.
-- **Hébergement de la page web** : ouverte en local, ou publiée en statique (par exemple GitHub Pages) ? Dans les deux cas les données ne quittent pas le navigateur.
+- **Licence** : GPL-3.0.
+- **Identifiant d'application** Android : `com.gregzero.markgo` ; version minimale : API 26 (Android 8).
+- **Mots de passe des comptes de fidélité** : non stockés en version 1 (identifiant, adresse et notes seulement) ; chiffrement optionnel plus tard.
+- **Page web** : ouverte en local pour l'instant ; publication statique (GitHub Pages) possible plus tard. Les données ne quittent jamais le navigateur.
 
 ## 7. Façon de travailler
 
 - Avant un gros chantier (refonte, génération en masse, ajout de dépendance lourde), résumer le plan en quelques lignes et demander confirmation.
 - Rester économe en tokens, mais jamais au détriment de la qualité du code.
-- Petits commits, messages clairs ; ne pas pousser sur GitHub sans demande.
+- Petits commits, messages clairs. Greg autorise le push direct sur `main`.
 - Ne pas modifier le format de données sans mettre à jour `docs/DATA_FORMAT.md`, `samples/` et les deux implémentations.
 - Aucune dépendance externe chargée à l'exécution (CDN, polices distantes, analytics).
