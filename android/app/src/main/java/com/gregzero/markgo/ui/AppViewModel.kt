@@ -17,6 +17,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.IOException
 import com.gregzero.markgo.core.Store
+import com.gregzero.markgo.core.Barcode
+import com.gregzero.markgo.core.History
+import com.gregzero.markgo.core.ListItem
+import com.gregzero.markgo.core.Product
+import com.gregzero.markgo.core.ShoppingList
+import com.gregzero.markgo.core.newId
+import android.widget.Toast
 import com.gregzero.markgo.core.FolderStatus
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.Snapshot
@@ -44,6 +51,13 @@ sealed interface Screen {
     /** [id] nul : nouveau magasin. */
     data class StoreEdit(val id: String?) : Screen
     data object Trash : Screen
+    /**
+     * Article du catalogue ; [id] nul : nouvel article, prérempli avec [barcode]. Après création, ajouté à la liste
+     * [addToList], coché si [check] (scan en magasin).
+     */
+    data class ProductEdit(val id: String?, val barcode: Barcode? = null, val addToList: String? = null, val check: Boolean = false) : Screen
+    data class ListView(val id: String) : Screen
+    data object History : Screen
 
     companion object {
         val Cards = Home(Tab.Cards)
@@ -56,7 +70,7 @@ sealed interface FolderState {
     data object Loading : FolderState
     data object NeedsConfirmation : FolderState
     data class Invalid(val message: String) : FolderState
-    data class Ready(val snapshot: Snapshot, val readOnly: Boolean) : FolderState
+    data class Ready(val snapshot: Snapshot, val readOnly: Boolean, val history: History = History.EMPTY) : FolderState
 }
 
 data class UiState(
@@ -119,7 +133,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.Home -> Screen.Cards
             is Screen.CardDetail -> Screen.Cards
             is Screen.StoreEdit -> Screen.Home(Tab.Stores)
-            Screen.Trash -> Screen.Cards
+            Screen.Trash, Screen.History -> Screen.Cards
+            is Screen.ProductEdit -> s.addToList?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Products)
+            is Screen.ListView -> Screen.Home(Tab.Lists)
             is Screen.CardEdit -> s.id?.let { Screen.CardDetail(it) } ?: Screen.Cards
         }
         navigate(target)
@@ -196,6 +212,146 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (result.invalid > 0) add(res.getQuantityString(R.plurals.import_result_invalid, result.invalid, result.invalid))
         }.joinToString("\n")
         _state.update { it.copy(info = app.getString(R.string.import_title) to message) }
+    }
+
+    // --- Articles et listes (0.5.0) ---
+
+    /** Identifiant de cet appareil, pour son journal d'achats (DATA_FORMAT.md § 2.3). */
+    private val deviceId: String by lazy {
+        prefs.getString(KEY_DEVICE, null) ?: newId().also { id -> prefs.edit { putString(KEY_DEVICE, id) } }
+    }
+
+    private fun ready(): FolderState.Ready = _state.value.folder as FolderState.Ready
+
+    fun saveProduct(product: Product, original: Stored<Product>?, photos: Map<String, String?>, addToList: String?, check: Boolean) = io {
+        val f = folder!!
+        f.saveProduct(product.copy(updatedAt = Timestamps.now()), original?.raw)
+        applyPhotos(MarkGoFolder.PRODUCTS, product.id, photos)
+        if (original == null && addToList != null) {
+            // Article créé depuis une liste : ajouté, et coché s'il vient d'un scan en magasin.
+            val now = Timestamps.now()
+            val item = ListItem(id = newId(), productId = product.id, unit = product.defaultUnit, createdAt = now, updatedAt = now)
+            f.saveItem(addToList, item)
+            if (check) {
+                val snapshot = f.load()
+                f.setChecked(deviceId, snapshot, f.loadHistory(), addToList, snapshot.lists[addToList]!!.items[item.id]!!, true)
+            }
+        }
+        loadNow()
+        _state.update { it.copy(screen = addToList?.let { id -> Screen.ListView(id) } ?: Screen.Home(Tab.Products)) }
+    }
+
+    fun deleteProduct(stored: Stored<Product>) = io {
+        folder!!.deleteProduct(stored)
+        loadNow()
+        _state.update { it.copy(screen = Screen.Home(Tab.Products)) }
+    }
+
+    fun restoreProduct(stored: Stored<Product>) = io {
+        folder!!.restoreProduct(stored)
+        loadNow()
+    }
+
+    /** Crée ([original] nul) ou modifie une liste, puis l'affiche. */
+    fun saveList(name: String, storeId: String?, original: Stored<ShoppingList>?) = io {
+        val now = Timestamps.now()
+        val list = original?.value?.copy(name = name.trim(), storeId = storeId, updatedAt = now)
+            ?: ShoppingList(id = newId(), name = name.trim(), storeId = storeId, createdAt = now, updatedAt = now)
+        folder!!.saveList(list, original?.raw)
+        loadNow()
+        _state.update { it.copy(screen = Screen.ListView(list.id)) }
+    }
+
+    fun setArchived(stored: Stored<ShoppingList>, archived: Boolean) = io {
+        folder!!.saveList(stored.value.copy(archived = archived, updatedAt = Timestamps.now()), stored.raw)
+        loadNow()
+    }
+
+    fun deleteList(stored: Stored<ShoppingList>) = io {
+        folder!!.deleteList(stored)
+        loadNow()
+        _state.update { it.copy(screen = Screen.Home(Tab.Lists)) }
+    }
+
+    fun restoreList(stored: Stored<ShoppingList>) = io {
+        folder!!.restoreList(stored)
+        loadNow()
+    }
+
+    /** « Refaire cette liste » : nouvelle liste, mêmes articles décochés. */
+    fun copyList(listId: String, name: String) = io {
+        val f = folder!!
+        val list = f.copyList(f.load(), listId, name)
+        loadNow()
+        _state.update { it.copy(screen = Screen.ListView(list.id)) }
+    }
+
+    /** Ajoute un article du catalogue ([product]) ou un texte libre ([name]). Un produit déjà présent non coché n'est pas doublé. */
+    fun addItem(listId: String, product: Product?, name: String?, quantity: Double?) = io {
+        val f = folder!!
+        val snapshot = ready().snapshot
+        if (product != null && snapshot.listItems(listId).any { !it.checked && it.productId == product.id }) {
+            toast(getApplication<Application>().getString(R.string.list_already, product.name))
+            return@io
+        }
+        val now = Timestamps.now()
+        f.saveItem(
+            listId,
+            ListItem(
+                id = newId(), productId = product?.id, name = if (product == null) name?.trim() else null,
+                quantity = quantity, unit = product?.defaultUnit, createdAt = now, updatedAt = now,
+            ),
+        )
+        loadNow()
+    }
+
+    fun saveItem(listId: String, item: ListItem, original: Stored<ListItem>) = io {
+        folder!!.saveItem(listId, item.copy(updatedAt = Timestamps.now()), original.raw)
+        loadNow()
+    }
+
+    fun deleteItem(listId: String, stored: Stored<ListItem>) = io {
+        folder!!.deleteItem(listId, stored)
+        loadNow()
+    }
+
+    /** Coche ou décoche, en écrivant l'achat ou son annulation dans l'historique (DATA_FORMAT.md § 8). */
+    fun setChecked(listId: String, itemId: String, checked: Boolean) = io {
+        val f = folder!!
+        val snapshot = f.load()
+        val stored = snapshot.lists[listId]?.items?.get(itemId) ?: return@io
+        f.setChecked(deviceId, snapshot, f.loadHistory(), listId, stored, checked)
+        loadNow()
+    }
+
+    /**
+     * Scan en magasin : coche l'article de la liste qui porte ce code-barres. Un article du catalogue absent de la
+     * liste y est ajouté coché ; un code inconnu ouvre la création d'un article.
+     */
+    fun scanInList(listId: String, code: Barcode) = io {
+        val f = folder!!
+        val app = getApplication<Application>()
+        val snapshot = f.load()
+        val product = snapshot.productByBarcode(code.value)
+        if (product == null) {
+            _state.update { it.copy(screen = Screen.ProductEdit(null, code, listId, check = true)) }
+            return@io
+        }
+        var item = snapshot.listItems(listId).firstOrNull { !it.checked && it.productId == product.id }
+        var current = snapshot
+        if (item == null) {
+            val now = Timestamps.now()
+            item = ListItem(id = newId(), productId = product.id, unit = product.defaultUnit, createdAt = now, updatedAt = now)
+            f.saveItem(listId, item)
+            current = f.load()
+        }
+        f.setChecked(deviceId, current, f.loadHistory(), listId, current.lists[listId]!!.items[item.id]!!, true)
+        loadNow()
+        toast(app.getString(R.string.scan_checked, product.name))
+    }
+
+    private suspend fun toast(text: String) = withContext(Dispatchers.Main) {
+        Toast.makeText(getApplication(), text, Toast.LENGTH_SHORT).show()
     }
 
     fun restoreCard(stored: Stored<Card>) = io {
@@ -303,7 +459,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             FolderStatus.NotMarkGo -> FolderState.NeedsConfirmation
             is FolderStatus.Invalid -> FolderState.Invalid(status.message)
-            is FolderStatus.Ready -> FolderState.Ready(f.load(), status.readOnly)
+            is FolderStatus.Ready -> FolderState.Ready(f.load(), status.readOnly, f.loadHistory())
         }
         _state.update { it.copy(folder = next) }
     }
@@ -328,6 +484,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val KEY_TREE = "treeUri"
+        const val KEY_DEVICE = "deviceId"
         const val PENDING = "pending:"
     }
 }

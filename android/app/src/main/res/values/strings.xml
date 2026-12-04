@@ -122,7 +122,6 @@
         <item quantity="other">%d cartes</item>
     </plurals>
     <string name="lists_empty">Aucune liste de courses en cours.</string>
-    <string name="lists_read_only">La modification des listes arrive avec la version 0.5.0.</string>
     <string name="list_progress">%1$d / %2$d pris</string>
     <string name="list_empty">Liste vide.</string>
     <string name="lists_archived">Listes archivées (%1$d)</string>
@@ -150,4 +149,52 @@
         <item quantity="one">%d élément effacé définitivement.</item>
         <item quantity="other">%d éléments effacés définitivement.</item>
     </plurals>
+    <!-- Articles et listes de courses (0.5.0) -->
+    <string name="tab_products">Articles</string>
+    <string name="action_add_product">Ajouter un article</string>
+    <string name="products_search">Rechercher un article…</string>
+    <string name="products_empty">Aucun article. Ajoutez ceux que vous achetez souvent.</string>
+    <string name="products_no_match">Aucun article ne correspond.</string>
+    <string name="product_new_title">Nouvel article</string>
+    <string name="product_edit_title">Modifier l\'article</string>
+    <string name="product_name">Nom de l\'article</string>
+    <string name="product_photo">Photo</string>
+    <string name="product_barcode">Code-barres</string>
+    <string name="product_category">Rayon ou catégorie</string>
+    <string name="product_unit">Unité par défaut</string>
+    <string name="product_unit_hint">kg, paquet…</string>
+    <string name="product_store">Magasin habituel</string>
+    <string name="product_no_store">Aucun magasin habituel</string>
+    <string name="product_notes">Notes (marque, taille…)</string>
+    <string name="product_from_scan">Code inconnu : une fois enregistré, l\'article sera ajouté à la liste.</string>
+    <string name="product_delete_title">Supprimer l\'article ?</string>
+    <string name="product_delete_text">« %1$s » ira dans la corbeille. Les listes qui le citent l\'afficheront encore par son nom tant qu\'il y est.</string>
+    <string name="list_new_title">Nouvelle liste</string>
+    <string name="list_name">Nom de la liste</string>
+    <string name="list_edit">Modifier la liste</string>
+    <string name="list_copy">Refaire cette liste</string>
+    <string name="list_archive">Archiver</string>
+    <string name="list_unarchive">Désarchiver</string>
+    <string name="list_archived_label">Archivée</string>
+    <string name="list_scan">Scanner un article</string>
+    <string name="list_suggestions">À racheter :</string>
+    <string name="list_empty_add">Liste vide. Ajoutez des articles ci-dessus.</string>
+    <string name="list_other">Autres</string>
+    <string name="list_basket">Dans le panier (%1$d)</string>
+    <string name="list_add_hint">Article ou code-barres</string>
+    <string name="list_qty">Qté</string>
+    <string name="list_unit">Unité</string>
+    <string name="list_add">Ajouter</string>
+    <string name="list_open_product">Fiche de l\'article</string>
+    <string name="list_item_notes">Précision (marque, taille…)</string>
+    <string name="list_remove_item">Retirer de la liste</string>
+    <string name="list_delete_title">Supprimer la liste ?</string>
+    <string name="list_delete_text">« %1$s » ira dans la corbeille.</string>
+    <string name="list_already">« %1$s » est déjà dans la liste.</string>
+    <string name="scan_checked">« %1$s » coché.</string>
+    <string name="history_title">Historique des achats</string>
+    <string name="history_hint">Chaque article coché est noté ici, sur tous vos appareils. Les suggestions « À racheter » en sont tirées.</string>
+    <string name="history_empty">Aucun achat pour l\'instant.</string>
+    <string name="trash_products">Articles (%1$d)</string>
+    <string name="trash_lists">Listes (%1$d)</string>
 </resources>

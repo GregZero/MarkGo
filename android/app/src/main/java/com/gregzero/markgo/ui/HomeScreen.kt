@@ -22,6 +22,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Card as MarkGoCard
 import com.gregzero.markgo.core.DemoData
-import com.gregzero.markgo.core.ListItem as MarkGoItem
+import com.gregzero.markgo.core.Product
 import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.PhotoSlot
@@ -52,6 +53,7 @@ import com.gregzero.markgo.core.Snapshot
 enum class Tab(val label: Int, val icon: Int) {
     Cards(R.string.tab_cards, R.drawable.ic_card),
     Stores(R.string.tab_stores, R.drawable.ic_store),
+    Products(R.string.tab_products, R.drawable.ic_product),
     Lists(R.string.tab_lists, R.drawable.ic_list),
 }
 
@@ -68,6 +70,11 @@ class HomeActions(
     val onRemoveDemo: () -> Unit,
     val onImportLoyalty: () -> Unit,
     val onOpenTrash: () -> Unit,
+    val onOpenProduct: (String) -> Unit,
+    val onAddProduct: () -> Unit,
+    val onOpenList: (String) -> Unit,
+    val onCreateList: (String, String?) -> Unit,
+    val onOpenHistory: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,6 +88,8 @@ fun HomeScreen(
     loadPhoto: PhotoLoader,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var newList by rememberSaveable { mutableStateOf(false) }
+    var productQuery by rememberSaveable { mutableStateOf("") }
 
     Scaffold(
         topBar = {
@@ -109,7 +118,9 @@ fun HomeScreen(
                             }
                             if (!readOnly) {
                                 val trash = snapshot.cards.values.count { it.value.isDeleted } +
-                                    snapshot.stores.values.count { it.value.isDeleted }
+                                    snapshot.stores.values.count { it.value.isDeleted } +
+                                    snapshot.products.values.count { it.value.isDeleted } +
+                                    snapshot.lists.values.count { it.list.value.isDeleted }
                                 DropdownMenuItem(
                                     text = {
                                         Text(if (trash > 0) stringResource(R.string.trash_menu_count, trash) else stringResource(R.string.trash_title))
@@ -117,6 +128,10 @@ fun HomeScreen(
                                     onClick = { menu = false; actions.onOpenTrash() },
                                 )
                             }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.history_title)) },
+                                onClick = { menu = false; actions.onOpenHistory() },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.folder_change)) },
                                 onClick = { menu = false; actions.onChangeFolder() },
@@ -152,7 +167,12 @@ fun HomeScreen(
                     Tab.Stores -> FloatingActionButton(onClick = actions.onAddStore) {
                         IconRes(R.drawable.ic_add, stringResource(R.string.action_add_store))
                     }
-                    Tab.Lists -> Unit // Création des listes en 0.5.0.
+                    Tab.Products -> FloatingActionButton(onClick = actions.onAddProduct) {
+                        IconRes(R.drawable.ic_add, stringResource(R.string.action_add_product))
+                    }
+                    Tab.Lists -> FloatingActionButton(onClick = { newList = true }) {
+                        IconRes(R.drawable.ic_add, stringResource(R.string.list_new_title))
+                    }
                 }
             }
         },
@@ -165,8 +185,27 @@ fun HomeScreen(
             when (tab) {
                 Tab.Cards -> cards(snapshot, loadPhoto, actions.onOpenCard)
                 Tab.Stores -> stores(snapshot, readOnly, loadPhoto, actions.onOpenStore)
-                Tab.Lists -> lists(snapshot)
+                Tab.Products -> {
+                    item {
+                        OutlinedTextField(
+                            value = productQuery,
+                            onValueChange = { productQuery = it },
+                            placeholder = { Text(stringResource(R.string.products_search)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                    products(snapshot, productQuery, readOnly, loadPhoto, actions.onOpenProduct)
+                }
+                Tab.Lists -> lists(snapshot, loadPhoto, actions.onOpenList)
             }
+        }
+    }
+
+    if (newList) {
+        ListEditDialog(null, snapshot.activeStores().sortedBy { it.name.lowercase() }, onDismiss = { newList = false }) { name, storeId ->
+            newList = false
+            actions.onCreateList(name, storeId)
         }
     }
 }
@@ -228,79 +267,56 @@ private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, loadPhot
     }
 }
 
-/** Listes de courses, en lecture seule jusqu'à la 0.5.0 (même affichage que le web). */
-private fun LazyListScope.lists(snapshot: Snapshot) {
-    val active = snapshot.activeLists().sortedBy { it.name.lowercase() }
-    val archived = snapshot.archivedLists().sortedBy { it.name.lowercase() }
-    item {
-        Text(
-            stringResource(R.string.lists_read_only),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
+private fun LazyListScope.products(snapshot: Snapshot, query: String, readOnly: Boolean, loadPhoto: PhotoLoader, onOpen: (String) -> Unit) {
+    val q = query.trim().lowercase()
+    val all = snapshot.activeProducts().sortedBy { it.name.lowercase() }
+    fun subtitle(p: Product) = listOfNotNull(p.category, snapshot.store(p.storeId)?.name, p.barcode?.value).joinToString(" · ")
+    val products = if (q.isEmpty()) all else all.filter { "${it.name} ${subtitle(it)} ${it.notes.orEmpty()}".lowercase().contains(q) }
+    if (products.isEmpty()) empty(if (q.isEmpty()) R.string.products_empty else R.string.products_no_match)
+    items(products, key = { it.id }) { p ->
+        ListItem(
+            modifier = if (readOnly) Modifier else Modifier.clickable { onOpen(p.id) },
+            leadingContent = { EntityIcon(IconShape.Product, p.name, null, null, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), loadPhoto) },
+            supportingContent = {
+                val demo = if (p.demo) stringResource(R.string.demo_label) else null
+                listOfNotNull(demo, subtitle(p).ifEmpty { null }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 1) }
+            },
+        ) {
+            Text(p.name)
+        }
+        HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
     }
+}
+
+/** Listes de courses en cours, puis les listes archivées (repliées). */
+private fun LazyListScope.lists(snapshot: Snapshot, loadPhoto: PhotoLoader, onOpen: (String) -> Unit) {
+    val active = snapshot.activeLists().sortedBy { it.name.lowercase() }
+    val archived = snapshot.archivedLists().sortedByDescending { it.updatedAt }
     if (active.isEmpty()) empty(R.string.lists_empty)
-    items(active, key = { it.id }) { ListBlock(snapshot, it) }
+    items(active, key = { it.id }) { ListRow(snapshot, it, onOpen) }
     if (archived.isNotEmpty()) {
         item(key = "archived") {
             var open by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { open = !open }, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text((if (open) "▾ " else "▸ ") + stringResource(R.string.lists_archived, archived.size))
             }
-            if (open) Column { archived.forEach { ListBlock(snapshot, it) } }
+            if (open) Column { archived.forEach { ListRow(snapshot, it, onOpen) } }
         }
     }
 }
 
 @Composable
-private fun ListBlock(snapshot: Snapshot, list: ShoppingList) {
-    val items = snapshot.lists[list.id]?.items?.values?.map { it.value }
-        ?.filter { !it.isDeleted }?.sortedBy { it.createdAt }.orEmpty()
+private fun ListRow(snapshot: Snapshot, list: ShoppingList, onOpen: (String) -> Unit) {
+    val items = snapshot.listItems(list.id)
     val store = snapshot.store(list.storeId)?.name
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlineIcon(IconShape.List, list.name, null, height = 32.dp)
-                Text(list.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp))
-            }
-            val progress = stringResource(R.string.list_progress, items.count { it.checked }, items.size)
-            Text(
-                listOfNotNull(store, progress).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (items.isEmpty()) Text(stringResource(R.string.list_empty), modifier = Modifier.padding(top = 8.dp))
-            items.forEach { item ->
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Row {
-                    Box(Modifier.padding(end = 10.dp)) {
-                        if (item.checked) IconRes(R.drawable.ic_check, null, MaterialTheme.colorScheme.primary)
-                        else Text("○", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Column {
-                        Text(
-                            itemName(snapshot, item),
-                            textDecoration = if (item.checked) TextDecoration.LineThrough else null,
-                            color = if (item.checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                        )
-                        listOfNotNull(quantity(item), item.notes).joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
+    val demo = if (list.demo) stringResource(R.string.demo_label) else null
+    val progress = stringResource(R.string.list_progress, items.count { it.checked }, items.size)
+    ListItem(
+        modifier = Modifier.clickable { onOpen(list.id) },
+        leadingContent = { OutlineIcon(IconShape.List, list.name, null) },
+        supportingContent = { Text(listOfNotNull(demo, store, progress).joinToString(" · "), maxLines = 1) },
+    ) {
+        Text(list.name)
     }
-}
-
-/** Nom libre de l'article, sinon celui du produit (DATA_FORMAT.md § 4.5). */
-private fun itemName(snapshot: Snapshot, item: MarkGoItem): String =
-    item.name ?: item.productId?.let { snapshot.products[it]?.value?.takeUnless { p -> p.isDeleted }?.name } ?: "?"
-
-private fun quantity(item: MarkGoItem): String? {
-    if (item.quantity == null && item.unit == null) return null
-    val q = item.quantity ?: 1.0
-    val number = if (q % 1.0 == 0.0) q.toLong().toString() else q.toString().replace('.', ',')
-    return listOfNotNull(number, item.unit).joinToString(" ")
+    HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
 }

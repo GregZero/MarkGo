@@ -44,7 +44,11 @@ enum class IconShape(val width: Float, val letterY: Float, val inner: Inner) {
     Store(100f, 51f, Inner(14f, 28f, 72f, 46f)),
     /** Page au coin corné, petite coche en haut, texte plus bas. */
     List(82f, 54f, Inner(8f, 27f, 66f, 46f)),
+    /** Sac de courses à anse, pour un article du catalogue (0.5.0). */
+    Product(76f, 53f, Inner(12f, 30f, 52f, 44f)),
 }
+
+private fun bagBody() = Path().apply { moveTo(4f, 24f); lineTo(72f, 24f); lineTo(68f, 80f); lineTo(8f, 80f); close() }
 
 private const val VIEW_HEIGHT = 80f
 private const val STROKE = 4f
@@ -64,6 +68,14 @@ private fun IconShape.paths(): kotlin.collections.List<Path> = when (this) {
         Path().apply { moveTo(10f, 16f); lineTo(15f, 21f); lineTo(25f, 11f) },
         Path().apply { moveTo(32f, 16f); lineTo(50f, 16f) },
     )
+    IconShape.Product -> listOf(
+        bagBody(),
+        Path().apply {
+            moveTo(24f, 24f); lineTo(24f, 16f)
+            arcTo(androidx.compose.ui.geometry.Rect(24f, 2f, 52f, 30f), 180f, 180f, false)
+            lineTo(52f, 24f)
+        },
+    )
 }
 
 /** Surfaces à remplir avec la couleur de fond. */
@@ -76,6 +88,7 @@ private fun IconShape.fills(): kotlin.collections.List<Path> = when (this) {
     IconShape.List -> listOf(
         Path().apply { moveTo(0f, 0f); lineTo(62f, 0f); lineTo(82f, 20f); lineTo(82f, 80f); lineTo(0f, 80f); close() },
     )
+    IconShape.Product -> listOf(bagBody())
 }
 
 /** Taille du texte dans le repère, pour qu'il tienne dans la largeur utile (même formule que le web). */

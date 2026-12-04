@@ -372,11 +372,11 @@ private fun newCaptureUri(context: Context): Uri {
     return FileProvider.getUriForFile(context, "${context.packageName}.files", file)
 }
 
-private fun String.clean(): String? = trim().takeIf { it.isNotEmpty() }
+internal fun String.clean(): String? = trim().takeIf { it.isNotEmpty() }
 
 /** Champ en lecture seule qui ouvre un menu de choix. */
 @Composable
-private fun <T> Picker(label: String, selected: String, options: List<Pair<T, String>>, onSelect: (T) -> Unit) {
+internal fun <T> Picker(label: String, selected: String, options: List<Pair<T, String>>, onSelect: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(

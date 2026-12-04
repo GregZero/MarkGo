@@ -115,6 +115,11 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onRemoveDemo = vm::removeDemoData,
                 onImportLoyalty = { importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
                 onOpenTrash = { vm.navigate(Screen.Trash) },
+                onOpenProduct = { vm.navigate(Screen.ProductEdit(it)) },
+                onAddProduct = { vm.navigate(Screen.ProductEdit(null)) },
+                onOpenList = { vm.navigate(Screen.ListView(it)) },
+                onCreateList = { name, storeId -> vm.saveList(name, storeId, null) },
+                onOpenHistory = { vm.navigate(Screen.History) },
             ),
             loadPhoto = vm::loadPhoto,
         )
@@ -124,8 +129,60 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onBack = { vm.back() },
             onRestoreCard = vm::restoreCard,
             onRestoreStore = vm::restoreStore,
+            onRestoreProduct = vm::restoreProduct,
+            onRestoreList = vm::restoreList,
             onEmpty = vm::emptyTrash,
         )
+        Screen.History -> HistoryScreen(snapshot, folder.history, onBack = { vm.back() })
+        is Screen.ProductEdit -> {
+            val stored = screen.id?.let { id -> snapshot.products[id]?.takeUnless { it.value.isDeleted } }
+            if (screen.id != null && stored == null) {
+                LaunchedEffect(screen.id) { vm.navigate(Screen.Home(Tab.Products)) }
+            } else {
+                ProductEditScreen(
+                    original = stored,
+                    preset = screen.barcode,
+                    stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
+                    categories = snapshot.activeProducts().mapNotNull { it.category }.distinct().sortedBy { it.lowercase() },
+                    photo = screen.id?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it, PhotoSlot.PHOTO) },
+                    onBack = { vm.back() },
+                    onSave = { product, original, photos -> vm.saveProduct(product, original, photos, screen.addToList, screen.check) },
+                    onDelete = vm::deleteProduct,
+                    onAddPhoto = vm::addPhoto,
+                    loadPhoto = vm::loadPhoto,
+                )
+            }
+        }
+        is Screen.ListView -> {
+            val listFolder = snapshot.lists[screen.id]?.takeUnless { it.list.value.isDeleted }
+            if (listFolder == null) {
+                LaunchedEffect(screen.id) { vm.navigate(Screen.Home(Tab.Lists)) }
+            } else {
+                val id = screen.id
+                ListScreen(
+                    folder = listFolder,
+                    snapshot = snapshot,
+                    history = folder.history,
+                    readOnly = folder.readOnly,
+                    stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
+                    loadPhoto = vm::loadPhoto,
+                    actions = ListActions(
+                        onBack = { vm.back() },
+                        onAdd = { product, name, qty -> vm.addItem(id, product, name, qty) },
+                        onUnknownBarcode = { vm.navigate(Screen.ProductEdit(null, it, id)) },
+                        onCheck = { itemId, checked -> vm.setChecked(id, itemId, checked) },
+                        onSaveItem = { item, stored -> vm.saveItem(id, item, stored) },
+                        onDeleteItem = { vm.deleteItem(id, it) },
+                        onOpenProduct = { vm.navigate(Screen.ProductEdit(it)) },
+                        onScanned = { vm.scanInList(id, it) },
+                        onSaveList = { name, storeId -> vm.saveList(name, storeId, listFolder.list) },
+                        onArchive = { vm.setArchived(listFolder.list, it) },
+                        onCopy = { vm.copyList(id, it) },
+                        onDelete = { vm.deleteList(listFolder.list) },
+                    ),
+                )
+            }
+        }
         is Screen.CardDetail -> {
             val stored = snapshot.cards[screen.id]?.takeUnless { it.value.isDeleted }
             if (stored == null) {

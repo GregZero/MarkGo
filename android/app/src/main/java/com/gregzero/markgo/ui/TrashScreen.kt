@@ -51,10 +51,15 @@ fun TrashScreen(
     onBack: () -> Unit,
     onRestoreCard: (Stored<Card>) -> Unit,
     onRestoreStore: (Stored<Store>) -> Unit,
+    onRestoreProduct: (Stored<com.gregzero.markgo.core.Product>) -> Unit,
+    onRestoreList: (Stored<com.gregzero.markgo.core.ShoppingList>) -> Unit,
     onEmpty: () -> Unit,
 ) {
     val cards = snapshot.cards.values.filter { it.value.isDeleted }.sortedByDescending { it.value.deletedAt }
     val stores = snapshot.stores.values.filter { it.value.isDeleted }.sortedByDescending { it.value.deletedAt }
+    val products = snapshot.products.values.filter { it.value.isDeleted }.sortedByDescending { it.value.deletedAt }
+    val lists = snapshot.lists.values.map { it.list }.filter { it.value.isDeleted }.sortedByDescending { it.value.deletedAt }
+    val isEmpty = cards.isEmpty() && stores.isEmpty() && products.isEmpty() && lists.isEmpty()
     var confirm by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
@@ -65,7 +70,7 @@ fun TrashScreen(
                     IconButton(onClick = onBack) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
                 },
                 actions = {
-                    if (cards.isNotEmpty() || stores.isNotEmpty()) {
+                    if (!isEmpty) {
                         TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.trash_empty)) }
                     }
                 },
@@ -81,7 +86,7 @@ fun TrashScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            if (cards.isEmpty() && stores.isEmpty()) {
+            if (isEmpty) {
                 item {
                     Text(
                         stringResource(R.string.trash_is_empty),
@@ -111,6 +116,30 @@ fun TrashScreen(
                         name = s.name,
                         date = day(s.deletedAt),
                         onRestore = { onRestoreStore(stored) },
+                    )
+                }
+            }
+            if (products.isNotEmpty()) {
+                item { Section(stringResource(R.string.trash_products, products.size)) }
+                items(products, key = { "p" + it.value.id }) { stored ->
+                    val p = stored.value
+                    TrashRow(
+                        icon = { EntityIcon(IconShape.Product, p.name, null, null, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), loadPhoto, height = 32.dp) },
+                        name = p.name,
+                        date = day(p.deletedAt),
+                        onRestore = { onRestoreProduct(stored) },
+                    )
+                }
+            }
+            if (lists.isNotEmpty()) {
+                item { Section(stringResource(R.string.trash_lists, lists.size)) }
+                items(lists, key = { "l" + it.value.id }) { stored ->
+                    val l = stored.value
+                    TrashRow(
+                        icon = { OutlineIcon(IconShape.List, l.name, null, height = 32.dp) },
+                        name = l.name,
+                        date = day(l.deletedAt),
+                        onRestore = { onRestoreList(stored) },
                     )
                 }
             }
