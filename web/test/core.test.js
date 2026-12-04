@@ -367,13 +367,14 @@ test("courses : cocher, décocher, scanner, refaire une liste, corbeille", async
 });
 
 test("Open Food Facts : nom, marque et photo, ou null", async () => {
-  const reply = (body, ok = true) => async (url) => {
+  const reply = (body, ok = true, status = ok ? 200 : 404) => async (url) => {
     assert.match(url, /^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/3000000000017\.json\?fields=/);
-    return { ok, json: async () => body };
+    return { ok, status, json: async () => body };
   };
   const found = await tools.lookupOpenFoodFacts("3000000000017", reply({ status: 1, product: { product_name: "Choco", product_name_fr: "Pâte à tartiner", brands: "Marque A, Marque B", image_front_url: "https://images.example/x.jpg" } }));
   assert.deepEqual(found, { name: "Pâte à tartiner", brand: "Marque A", imageUrl: "https://images.example/x.jpg" });
   assert.equal(await tools.lookupOpenFoodFacts("3000000000017", reply({ status: 0 })), null);
   assert.equal(await tools.lookupOpenFoodFacts("3000000000017", reply({}, false)), null);
   assert.equal(await tools.lookupOpenFoodFacts("BP-0042", reply({})), null);
+  await assert.rejects(tools.lookupOpenFoodFacts("3000000000017", reply({}, false, 503)), /HTTP 503/);
 });

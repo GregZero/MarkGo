@@ -219,7 +219,9 @@
     if (!/^\d{8,14}$/.test(value)) return null;
     const url = `https://world.openfoodfacts.org/api/v2/product/${value}.json?fields=product_name,product_name_fr,brands,image_front_url,image_url`;
     const res = await fetchFn(url);
-    if (!res.ok) return null;
+    // L'API répond 404 quand le code est inconnu : ce n'est pas une panne.
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const p = data && data.status === 1 && data.product;
     if (!p) return null;

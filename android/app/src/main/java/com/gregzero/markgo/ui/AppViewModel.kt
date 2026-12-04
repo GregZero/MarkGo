@@ -481,9 +481,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val url = OpenFoodFacts.url(code) ?: return@runCatching Triple<OffProduct?, String?, String?>(null, null, null)
-                    val product = OpenFoodFacts.parse(httpGet(url).toString(Charsets.UTF_8))
+                    // L'API répond 404 quand le code est inconnu : produit non trouvé, pas une erreur.
+                    val product = httpGet(url, notFoundIsNull = true)?.let { OpenFoodFacts.parse(it.toString(Charsets.UTF_8)) }
                     val photo = product?.imageUrl?.let { img ->
-                        runCatching { stage(PhotoProcessor.encode(PhotoProcessor.load(httpGet(img)), null, 1280)) }.getOrNull()
+                        runCatching { stage(PhotoProcessor.encode(PhotoProcessor.load(httpGet(img)!!), null, 1280)) }.getOrNull()
                     }
                     Triple(product, photo, null)
                 }.getOrElse { Triple(null, null, it.message ?: it.toString()) }
@@ -497,13 +498,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
     }
 
-    private fun httpGet(url: String): ByteArray {
+    /** Télécharge [url] ; avec [notFoundIsNull], un 404 donne null au lieu d'une erreur. */
+    private fun httpGet(url: String, notFoundIsNull: Boolean = false): ByteArray? {
         val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
         try {
             conn.connectTimeout = 8000
             conn.readTimeout = 10000
             // Open Food Facts demande un User-Agent qui nomme l'application.
             conn.setRequestProperty("User-Agent", "MarkGo/$versionName (https://github.com/GregZero/MarkGo)")
+            if (notFoundIsNull && conn.responseCode == 404) return null
             if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
             return conn.inputStream.use { it.readBytes() }
         } finally {

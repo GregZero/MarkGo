@@ -4,6 +4,11 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.5.2] - 2026-12-04
+
+### Corrigé
+- Open Food Facts : un code absent de la base affichait « erreur HTTP 404 » sur Android. Il est maintenant signalé comme produit inconnu, à compléter à la main. Sur le web, une vraie panne du serveur n'est plus confondue avec un produit inconnu.
+
 ## [0.5.1] - 2026-12-04
 
 ### Ajouté
