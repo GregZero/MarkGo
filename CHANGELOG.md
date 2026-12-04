@@ -4,6 +4,20 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.5.1] - 2026-12-04
+
+### Ajouté
+- **Marque** d'un article (facultative), affichée sous le nom et prise en compte dans la recherche.
+- **Recadrage des photos** juste après la prise ou le choix : carré pour une icône, format carte bancaire pour le recto et le verso d'une carte, libre pour un article. Même chose sur le web à l'import d'un fichier.
+- **Créer un article depuis une liste** : quand aucun article ne correspond au texte tapé, la ligne « Créer l'article "…" » ouvre un petit formulaire puis ajoute l'article à la liste.
+- **Ajouter à une liste** : appui long sur un article (clic droit ou bouton « + Liste » sur le web) et bouton dans la fiche ; la dernière liste utilisée est proposée en premier.
+- **Open Food Facts** : au scan d'un code inconnu, nom, marque et photo sont pré-remplis depuis la base libre Open Food Facts (sans compte, connexion internet nécessaire). Bouton « Chercher sur Open Food Facts » dans la fiche, aussi sur le web.
+- **Rechercher avec Google Lens** (Android) : envoie la photo de l'article à Google Lens.
+- Données de démo : marques, une liste archivée, un historique d'achats pour voir les suggestions.
+
+### Modifié
+- L'icône d'un article est un simple rectangle à contour, de même hauteur que les autres icônes.
+
 ## [0.5.0] - 2026-12-04
 
 ### Ajouté
