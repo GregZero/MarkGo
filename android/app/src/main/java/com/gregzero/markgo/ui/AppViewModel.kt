@@ -225,14 +225,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val pendingPhotos = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
 
-    /** Petite photo d'icône : côté long réduit à 256 px (DATA_FORMAT.md § 7). */
-    fun addIconPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, 256, onSaved)
+    /** Petite photo d'icône : PNG, côté long réduit à 256 px (DATA_FORMAT.md § 7). */
+    fun addIconPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, 256, onSaved, png = true)
 
     /** Prépare une photo (réduction, sans EXIF) et renvoie sa clé provisoire sur le fil principal. */
     fun addPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, 1280, onSaved)
 
-    private fun stagePhoto(uri: Uri, maxSide: Int, onSaved: (String) -> Unit) = io {
-        val jpeg = PhotoProcessor.prepare(getApplication<Application>().contentResolver, uri, maxSide)
+    private fun stagePhoto(uri: Uri, maxSide: Int, onSaved: (String) -> Unit, png: Boolean = false) = io {
+        val jpeg = PhotoProcessor.prepare(getApplication<Application>().contentResolver, uri, maxSide, png)
         val key = "$PENDING${java.util.UUID.randomUUID()}"
         pendingPhotos[key] = jpeg
         withContext(Dispatchers.Main) { onSaved(key) }

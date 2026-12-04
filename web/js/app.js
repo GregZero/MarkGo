@@ -15,6 +15,8 @@
 
   let folder = null; // adaptateur du dossier courant
   let snapshot = null;
+  let history = { purchases: [], cancelled: new Set() };
+  let openListId = null; // liste affichée dans l'onglet Listes, sinon la vue d'ensemble
   let readOnly = false;
   const photoUrls = new Map(); // chemin de photo (ou clé « pending: ») -> URL d'objet
   const pendingPhotos = new Map(); // clé « pending: » -> octets JPEG pas encore enregistrés
@@ -73,6 +75,7 @@
     card: { width: 100, letterY: 49, fills: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z"], paths: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z", "M0 18 H100"] },
     store: { width: 100, letterY: 51, fills: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22 Z"], paths: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22"] },
     list: { width: 82, letterY: 54, fills: ["M0 0 H62 L82 20 V80 H0 Z"], paths: ["M0 0 H62 L82 20 V80 H0 Z", "M62 0 V20 H82", "M10 16 l5 5 l10 -10", "M32 16 H50"] },
+    product: { width: 76, letterY: 53, fills: ["M4 24 H72 L68 80 H8 Z"], paths: ["M4 24 H72 L68 80 H8 Z", "M24 24 V16 A14 14 0 0 1 52 16 V24"] },
   };
 
   // Zone de la photo d'icône et largeur utile du texte, par forme (mêmes valeurs qu'Android, Icons.kt).
@@ -80,9 +83,11 @@
     card: { x: 8, y: 25, w: 84, h: 48 },
     store: { x: 14, y: 28, w: 72, h: 46 },
     list: { x: 8, y: 27, w: 66, h: 46 },
+    product: { x: 12, y: 30, w: 52, h: 44 },
   };
   let clipId = 0;
-  const ICON_DIRS = { card: "cards", store: "stores", list: "lists" };
+  const ICON_DIRS = { card: "cards", store: "stores", list: "lists", product: "products" };
+  const ICON_SLOTS = { product: "photo" }; // nom de la photo affichée dans l'icône, « icon » par défaut
 
   /** Taille de police selon la longueur du texte, pour qu'il tienne dans la largeur utile. */
   function iconFontSize(label, width) {
@@ -138,7 +143,7 @@
     text.textContent = label;
     svg.append(text);
     // Photo d'icône : celle du dossier (§ 7), ou obj.iconSrc pendant la modification (null : retirée).
-    const src = obj.iconSrc !== undefined ? obj.iconSrc : snapshot && obj.id ? core.photo(snapshot, ICON_DIRS[kind], obj.id, "icon") : null;
+    const src = obj.iconSrc !== undefined ? obj.iconSrc : snapshot && obj.id ? core.photo(snapshot, ICON_DIRS[kind], obj.id, ICON_SLOTS[kind] || "icon") : null;
     if (src) {
       // La photo remplace le texte une fois chargée.
       photoUrl(src).then((url) => {
@@ -229,10 +234,10 @@
   }
 
   /** Garde une photo préparée en mémoire jusqu'à l'enregistrement de la fiche ; renvoie sa clé. */
-  function stagePhoto(bytes) {
+  function stagePhoto(bytes, type) {
     const key = `pending:${crypto.randomUUID()}`;
     pendingPhotos.set(key, bytes);
-    photoUrls.set(key, URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })));
+    photoUrls.set(key, URL.createObjectURL(new Blob([bytes], { type: type || "image/jpeg" })));
     return key;
   }
 
@@ -251,15 +256,15 @@
   }
 
 
-  /** Prépare une photo (DATA_FORMAT.md § 7) : orientation appliquée, 1280 px max, JPEG 80, sans EXIF. */
-  async function preparePhoto(file, maxSide) {
+  /** Prépare une photo (DATA_FORMAT.md § 7) : orientation appliquée, 1280 px max, JPEG 80 (ou PNG), sans EXIF. */
+  async function preparePhoto(file, maxSide, type) {
     const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
     const scale = Math.min(1, (maxSide || 1280) / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
     canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type || "image/jpeg", 0.8));
     return new Uint8Array(await blob.arrayBuffer());
   }
 
@@ -330,6 +335,7 @@
 
   async function refresh() {
     snapshot = await core.load(folder);
+    history = await core.loadHistory(folder);
     photoUrls.forEach((u) => URL.revokeObjectURL(u));
     photoUrls.clear();
     render();
@@ -342,9 +348,10 @@
     renderBanners();
     renderCards();
     renderStores();
+    renderProducts();
     renderLists();
     $("menu-demo-remove").hidden = !tools.hasDemoData(snapshot);
-    const trash = [...snapshot.cards.values(), ...snapshot.stores.values()].filter(core.isDeleted).length;
+    const trash = trashObjects().length;
     $("menu-trash").textContent = trash ? `Corbeille (${trash})` : "Corbeille";
   }
 
@@ -584,7 +591,8 @@
       const file = fileInput.files[0];
       if (!file) return;
       try {
-        const key = stagePhoto(await preparePhoto(file, maxSide));
+        const type = small ? "image/png" : "image/jpeg"; // photo d'icône en PNG (§ 7)
+        const key = stagePhoto(await preparePhoto(file, maxSide, type), type);
         onChange(key);
         await paint(key);
       } catch (e) {
@@ -772,7 +780,136 @@
     $("edit-dialog").showModal();
   }
 
-  // --- Listes (lecture seule jusqu'à la 0.5.0) ---
+  // --- Articles (catalogue des produits, 0.5.0) ---
+
+  function productSubtitle(p) {
+    const store = core.ref(snapshot.stores, p.storeId);
+    return [p.demo && "Démo", p.category, store && store.name, p.barcode && p.barcode.value].filter(Boolean).join(" · ");
+  }
+
+  function renderProducts() {
+    const all = core.sortedProducts(snapshot);
+    $("count-products").textContent = `(${all.length})`;
+    const query = $("product-search").value.trim().toLocaleLowerCase("fr");
+    const products = query
+      ? all.filter((p) => [p.name, productSubtitle(p), p.notes].join(" ").toLocaleLowerCase("fr").includes(query))
+      : all;
+    const box = $("products");
+    box.replaceChildren();
+    if (!products.length) {
+      box.append(el("p", { class: "empty" }, query ? "Aucun article ne correspond." : "Aucun article. Ajoutez ceux que vous achetez souvent."));
+      return;
+    }
+    for (const p of products) {
+      box.append(
+        el(
+          "button",
+          { type: "button", class: "row tile", onclick: () => !readOnly && editProduct(p) },
+          icon("product", p),
+          el("div", { class: "info" }, el("div", { class: "name" }, p.name), el("div", { class: "sub" }, productSubtitle(p))),
+        ),
+      );
+    }
+  }
+
+  function categories() {
+    return [...new Set(core.active(snapshot.products).map((p) => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr"));
+  }
+
+  /** Bouton Supprimer qui demande une confirmation au premier clic. */
+  function deleteButton(onConfirm) {
+    let armed = false;
+    const btn = el("button", { type: "button", class: "danger" }, "Supprimer");
+    btn.addEventListener("click", async () => {
+      if (!armed) {
+        armed = true;
+        btn.textContent = "Confirmer la suppression";
+        return;
+      }
+      $("edit-dialog").close();
+      await onConfirm();
+    });
+    return btn;
+  }
+
+  /** Édition d'un article du catalogue. `preset` préremplit un nouvel article (nom, code-barres). `onSaved` reçoit l'article écrit. */
+  function editProduct(product, preset, onSaved) {
+    const isNew = !product;
+    const draft = product ? { ...product } : { ...(preset || {}) };
+    draft.photos = { photo: product ? core.photo(snapshot, "products", product.id, "photo") : null };
+    const form = el("form", { method: "dialog", class: "editor" });
+    const formats = [...new Set([...core.BARCODE_FORMATS, ...(draft.barcode ? [draft.barcode.format] : [])])];
+    const cats = el("datalist", { id: "category-list" }, categories().map((c) => el("option", { value: c })));
+    const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId).filter((o) => o.value !== "__new__"));
+    storeSelect.options[0].textContent = "Aucun magasin habituel";
+    form.append(
+      el("h2", {}, isNew ? "Nouvel article" : "Modifier l'article"),
+      input("Nom de l'article", "name", draft.name, { required: true, autofocus: true }),
+      el("div", { class: "icon-row" }, photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h))),
+      el(
+        "div",
+        { class: "two" },
+        input("Code-barres", "barcodeValue", draft.barcode && draft.barcode.value, { inputmode: "numeric" }),
+        el(
+          "label",
+          { class: "input" },
+          el("span", {}, "Format"),
+          el("select", { name: "barcodeFormat" }, formats.map((f) => el("option", { value: f, selected: (draft.barcode ? draft.barcode.format : "EAN_13") === f }, f))),
+        ),
+      ),
+      el("div", { class: "two" }, input("Rayon ou catégorie", "category", draft.category, { list: "category-list" }), input("Unité par défaut", "defaultUnit", draft.defaultUnit, { placeholder: "kg, paquet…" })),
+      cats,
+      el("label", { class: "input" }, el("span", {}, "Magasin habituel"), storeSelect),
+      textarea("Notes (marque, taille…)", "notes", draft.notes),
+      el(
+        "div",
+        { class: "dialog-actions" },
+        !isNew && deleteButton(() => write(() => core.remove(folder, "products", product))),
+        el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
+        el("button", { type: "submit", class: "primary" }, "Enregistrer"),
+      ),
+    );
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const value = (k) => (f.get(k) || "").toString().trim() || null;
+      if (!value("name")) return;
+      $("edit-dialog").close();
+      await write(async () => {
+        const barcodeValue = value("barcodeValue");
+        const fields = {
+          name: value("name"),
+          barcode: barcodeValue ? { ...(draft.barcode || {}), value: barcodeValue, format: value("barcodeFormat") } : null,
+          category: value("category"),
+          defaultUnit: value("defaultUnit"),
+          storeId: value("storeId"),
+          notes: value("notes"),
+        };
+        const saved = await core.save(folder, "products", isNew ? core.create(fields) : { ...product, ...fields });
+        await applyPhotos("products", saved.id, draft.photos);
+        if (onSaved) await onSaved(saved);
+      });
+    });
+    $("edit-dialog").replaceChildren(form);
+    $("edit-dialog").showModal();
+  }
+
+  // --- Listes de courses (0.5.0) ---
+
+  /** Identifiant de cet appareil (DATA_FORMAT.md § 2.3), gardé dans le navigateur, hors du dossier. */
+  const deviceId = (() => {
+    let id = null;
+    try {
+      id = localStorage.getItem("markgo.deviceId");
+      if (!/^[0-9a-f-]{36}$/.test(id || "")) {
+        id = crypto.randomUUID();
+        localStorage.setItem("markgo.deviceId", id);
+      }
+    } catch (e) {
+      id = id || crypto.randomUUID();
+    }
+    return id;
+  })();
 
   function quantity(item) {
     if (item.quantity == null && !item.unit) return null;
@@ -780,48 +917,290 @@
     return [String(q).replace(".", ","), item.unit].filter(Boolean).join(" ");
   }
 
-  function listBlock(meta) {
-    const entry = snapshot.lists.get(meta.id);
-    const items = [...entry.items.values()]
-      .filter((i) => !core.isDeleted(i))
-      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  function parseQuantity(text) {
+    const n = Number(String(text || "").trim().replace(",", "."));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  function listSubtitle(meta) {
+    const items = core.listItems(snapshot, meta.id);
     const store = core.ref(snapshot.stores, meta.storeId);
     const done = items.filter((i) => i.checked).length;
-    return el(
-      "div",
-      { class: "list" },
-      el("div", { class: "list-head" }, icon("list", meta, 32), el("h3", {}, meta.name)),
-      el("div", { class: "sub" }, [store && store.name, `${done} / ${items.length} pris`].filter(Boolean).join(" · ")),
-      items.length
-        ? el(
-            "ul",
-            {},
-            items.map((item) =>
-              el(
-                "li",
-                { class: item.checked ? "checked" : null },
-                el("input", { type: "checkbox", checked: item.checked === true, disabled: true, "aria-label": "Pris" }),
-                el("span", { class: "label" }, core.itemName(snapshot, item)),
-                quantity(item) && el("span", { class: "qty" }, quantity(item)),
-                item.notes && el("span", { class: "qty" }, `(${item.notes})`),
-              ),
-            ),
-          )
-        : el("p", { class: "empty" }, "Liste vide."),
-    );
+    return [meta.demo && "Démo", store && store.name, `${done} / ${items.length} pris`].filter(Boolean).join(" · ");
   }
 
   function renderLists() {
     const lists = core.activeLists(snapshot).sort((a, b) => a.name.localeCompare(b.name, "fr"));
-    const archived = core.archivedLists(snapshot);
     $("count-lists").textContent = `(${lists.length})`;
+    const opened = openListId && snapshot.lists.get(openListId);
+    if (!opened || core.isDeleted(opened.list)) openListId = null;
+    $("lists-toolbar").hidden = !!openListId;
+    if (openListId) return renderList(openListId);
+    const archived = core.archivedLists(snapshot).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
     const box = $("lists");
-    box.replaceChildren(el("p", { class: "hint" }, "La modification des listes arrive avec la version 0.5.0."));
+    box.replaceChildren();
+    const tile = (meta) =>
+      el(
+        "button",
+        { type: "button", class: "row tile", onclick: () => ((openListId = meta.id), renderLists()) },
+        icon("list", meta),
+        el("div", { class: "info" }, el("div", { class: "name" }, meta.name), el("div", { class: "sub" }, listSubtitle(meta))),
+      );
     if (!lists.length) box.append(el("p", { class: "empty" }, "Aucune liste de courses en cours."));
-    lists.forEach((l) => box.append(listBlock(l)));
+    box.append(el("div", { class: "rows" }, lists.map(tile)));
     if (archived.length) {
-      box.append(el("details", { class: "archived" }, el("summary", {}, `Listes archivées (${archived.length})`), archived.map(listBlock)));
+      box.append(el("details", { class: "archived" }, el("summary", {}, `Listes archivées (${archived.length})`), el("div", { class: "rows" }, archived.map(tile))));
     }
+  }
+
+  /** Vue d'une liste : articles à prendre groupés par rayon, puis le panier ; ajout, suggestions, actions. */
+  function renderList(listId) {
+    const meta = snapshot.lists.get(listId).list;
+    const items = core.listItems(snapshot, listId);
+    const todo = items.filter((i) => !i.checked);
+    const done = items.filter((i) => i.checked);
+    const box = $("lists");
+    const category = (item) => {
+      const p = core.ref(snapshot.products, item.productId);
+      return (p && p.category) || "";
+    };
+    const groups = new Map();
+    for (const item of [...todo].sort((a, b) => (category(a) === "") - (category(b) === "") || category(a).localeCompare(category(b), "fr"))) {
+      const c = category(item);
+      if (!groups.has(c)) groups.set(c, []);
+      groups.get(c).push(item);
+    }
+    const row = (item) => {
+      const product = core.ref(snapshot.products, item.productId);
+      return el(
+        "li",
+        { class: item.checked ? "checked" : null },
+        el("input", {
+          type: "checkbox",
+          checked: item.checked === true,
+          disabled: readOnly,
+          "aria-label": "Pris",
+          onchange: (e) => write(() => core.setChecked(folder, deviceId, snapshot, history, listId, item, e.target.checked)),
+        }),
+        product && core.photo(snapshot, "products", product.id, "photo") ? icon("product", product, 28) : null,
+        el(
+          "button",
+          { type: "button", class: "item-label", onclick: () => !readOnly && editItem(listId, item) },
+          el("span", { class: "label" }, core.itemName(snapshot, item)),
+          quantity(item) && el("span", { class: "qty" }, quantity(item)),
+          item.notes && el("span", { class: "qty" }, `(${item.notes})`),
+        ),
+      );
+    };
+    const suggestions = readOnly || meta.archived ? [] : core.suggestions(snapshot, history, Date.now(), listId).slice(0, 8);
+    const store = core.ref(snapshot.stores, meta.storeId);
+    fill(
+      box,
+      el(
+        "div",
+        { class: "list-view" },
+        el(
+          "div",
+          { class: "list-head" },
+          el("button", { type: "button", class: "link", onclick: () => ((openListId = null), renderLists()) }, "← Listes"),
+        ),
+        el(
+          "div",
+          { class: "detail-head" },
+          icon("list", meta, 48),
+          el("div", {}, el("h2", {}, meta.name), el("div", { class: "sub" }, [store && store.name, meta.archived && "Archivée", `${done.length} / ${items.length} pris`].filter(Boolean).join(" · "))),
+        ),
+        !readOnly && !meta.archived && addItemForm(listId),
+        suggestions.length > 0 &&
+          el(
+            "div",
+            { class: "suggestions" },
+            el("span", { class: "label" }, "À racheter :"),
+            suggestions.map((sug) =>
+              el("button", { type: "button", class: "chip", title: `Acheté tous les ${Math.round(sug.interval)} jours environ`, onclick: () => write(() => addItem(listId, sug.product, null)) }, `+ ${sug.product.name}`),
+            ),
+          ),
+        !items.length && el("p", { class: "empty" }, "Liste vide. Ajoutez des articles ci-dessus."),
+        [...groups].map(([c, group]) => [el("h3", { class: "group" }, c || "Autres"), el("ul", { class: "items" }, group.map(row))]),
+        done.length > 0 && [el("h3", { class: "group" }, `Dans le panier (${done.length})`), el("ul", { class: "items" }, done.map(row))],
+        el(
+          "div",
+          { class: "dialog-actions edit-only" },
+          el("button", { type: "button", onclick: () => editList(meta) }, "Modifier la liste"),
+          el("button", { type: "button", onclick: () => copyList(meta) }, "Refaire cette liste"),
+          el(
+            "button",
+            { type: "button", onclick: () => write(() => core.saveList(folder, { ...meta, archived: !meta.archived })) },
+            meta.archived ? "Désarchiver" : "Archiver",
+          ),
+        ),
+      ),
+    );
+  }
+
+  /** Ajoute un article : produit du catalogue (quantité, unité par défaut) ou texte libre. */
+  async function addItem(listId, product, name, qty) {
+    const fields = product
+      ? { productId: product.id, quantity: qty, unit: product.defaultUnit }
+      : { name, quantity: qty };
+    // Un produit déjà présent et non coché : on ne le duplique pas.
+    if (product && core.listItems(snapshot, listId).some((i) => !i.checked && i.productId === product.id)) {
+      toast(`« ${product.name} » est déjà dans la liste.`);
+      return;
+    }
+    await core.save(folder, `lists/${listId}`, core.create(fields));
+  }
+
+  function addItemForm(listId) {
+    const products = core.sortedProducts(snapshot);
+    const data = el("datalist", { id: "product-names" }, products.map((p) => el("option", { value: p.name })));
+    const text = el("input", { name: "item", list: "product-names", placeholder: "Article, ou code-barres…", "aria-label": "Article à ajouter", autocomplete: "off" });
+    const qty = el("input", { name: "qty", class: "qty-input", placeholder: "Qté", inputmode: "decimal", "aria-label": "Quantité" });
+    const form = el(
+      "form",
+      { class: "add-item" },
+      text,
+      qty,
+      data,
+      el("button", { type: "submit", class: "primary" }, "Ajouter"),
+    );
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const value = text.value.trim();
+      if (!value) return;
+      const lower = value.toLocaleLowerCase("fr");
+      const product = core.productByBarcode(snapshot, value) || products.find((p) => p.name.toLocaleLowerCase("fr") === lower);
+      const q = parseQuantity(qty.value);
+      if (!product && /^\d{8,14}$/.test(value)) {
+        // Code-barres inconnu : on propose de créer l'article.
+        return editProduct(null, { barcode: { value, format: value.length === 8 ? "EAN_8" : "EAN_13" } }, (p) => addItem(listId, p, null, q));
+      }
+      await write(() => addItem(listId, product, value, q));
+      const again = $("lists").querySelector(".add-item input");
+      if (again) again.focus();
+    });
+    return form;
+  }
+
+  function editItem(listId, item) {
+    const product = core.ref(snapshot.products, item.productId);
+    const form = el("form", { method: "dialog", class: "editor" });
+    form.append(
+      el("h2", {}, core.itemName(snapshot, item)),
+      product && el("p", { class: "hint" }, `Article du catalogue${product.category ? ` · ${product.category}` : ""}`),
+      !product && input("Nom", "name", item.name, { required: true }),
+      el("div", { class: "two" }, input("Quantité", "quantity", item.quantity == null ? "" : String(item.quantity).replace(".", ","), { inputmode: "decimal" }), input("Unité", "unit", item.unit)),
+      input("Précision (marque, taille…)", "notes", item.notes),
+      el(
+        "div",
+        { class: "dialog-actions" },
+        deleteButton(() => write(() => core.remove(folder, `lists/${listId}`, item))),
+        product && el("button", { type: "button", onclick: () => ($("edit-dialog").close(), editProduct(product)) }, "Fiche de l'article"),
+        !product && el("button", { type: "button", onclick: () => ($("edit-dialog").close(), editProduct(null, { name: item.name }, (p) => core.save(folder, `lists/${listId}`, { ...item, productId: p.id, name: null }))) }, "Ajouter au catalogue"),
+        el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
+        el("button", { type: "submit", class: "primary" }, "Enregistrer"),
+      ),
+    );
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const value = (k) => (f.get(k) || "").toString().trim() || null;
+      $("edit-dialog").close();
+      await write(() =>
+        core.save(folder, `lists/${listId}`, {
+          ...item,
+          name: product ? item.name : value("name") || item.name,
+          quantity: parseQuantity(value("quantity")),
+          unit: value("unit"),
+          notes: value("notes"),
+        }),
+      );
+    });
+    $("edit-dialog").replaceChildren(form);
+    $("edit-dialog").showModal();
+  }
+
+  function editList(list) {
+    const isNew = !list;
+    const form = el("form", { method: "dialog", class: "editor" });
+    const storeSelect = el("select", { name: "storeId" }, storeOptions(list && list.storeId).filter((o) => o.value !== "__new__"));
+    form.append(
+      el("h2", {}, isNew ? "Nouvelle liste" : "Modifier la liste"),
+      input("Nom de la liste", "name", list ? list.name : "", { required: true, autofocus: true }),
+      el("label", { class: "input" }, el("span", {}, "Magasin"), storeSelect),
+      el(
+        "div",
+        { class: "dialog-actions" },
+        !isNew &&
+          deleteButton(async () => {
+            openListId = null;
+            await write(() => core.saveList(folder, { ...list, deletedAt: core.now() }));
+          }),
+        el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
+        el("button", { type: "submit", class: "primary" }, isNew ? "Créer" : "Enregistrer"),
+      ),
+    );
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const value = (k) => (f.get(k) || "").toString().trim() || null;
+      if (!value("name")) return;
+      $("edit-dialog").close();
+      await write(async () => {
+        const fields = { name: value("name"), storeId: value("storeId") };
+        const saved = await core.saveList(folder, isNew ? core.create(fields) : { ...list, ...fields });
+        openListId = saved.id;
+      });
+    });
+    $("edit-dialog").replaceChildren(form);
+    $("edit-dialog").showModal();
+  }
+
+  function copyList(meta) {
+    const day = new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+    const base = meta.name.replace(/ \(\d+ \S+\)$/, "");
+    write(async () => {
+      const list = await core.copyList(folder, snapshot, meta.id, `${base} (${day})`);
+      openListId = list.id;
+      toast(`Nouvelle liste « ${list.name} » créée, tous les articles décochés.`);
+    });
+  }
+
+  // --- Historique des achats (§ 8) ---
+
+  function openHistory() {
+    const purchases = [...history.purchases].reverse().slice(0, 200);
+    const byDay = new Map();
+    for (const p of purchases) {
+      const day = new Date(p.at).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+      if (!byDay.has(day)) byDay.set(day, []);
+      byDay.get(day).push(p);
+    }
+    const name = (p) => {
+      const product = core.ref(snapshot.products, p.productId);
+      return (product && product.name) || p.name || "?";
+    };
+    const box = el(
+      "div",
+      { class: "editor" },
+      el("h2", {}, "Historique des achats"),
+      el("p", { class: "hint" }, "Chaque article coché est noté ici, sur tous vos appareils. Les suggestions « À racheter » en sont tirées."),
+      !purchases.length && el("p", { class: "empty" }, "Aucun achat pour l'instant."),
+      [...byDay].map(([day, list]) => [
+        el("h3", {}, day),
+        el(
+          "ul",
+          { class: "items" },
+          list.map((p) => {
+            const store = core.ref(snapshot.stores, p.storeId);
+            return el("li", {}, el("span", { class: "label" }, name(p)), quantity(p) && el("span", { class: "qty" }, quantity(p)), store && el("span", { class: "qty" }, store.name));
+          }),
+        ),
+      ]),
+      el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Fermer")),
+    );
+    $("edit-dialog").replaceChildren(box);
+    $("edit-dialog").showModal();
   }
 
   // --- Menu ---
@@ -843,10 +1222,20 @@
 
   // --- Corbeille (DATA_FORMAT.md § 5.1) ---
 
+  /** Objets de la corbeille : [genre d'icône, dossier, objet]. */
+  function trashObjects() {
+    const deleted = (map) => [...map.values()].filter(core.isDeleted);
+    return [
+      ...deleted(snapshot.cards).map((o) => ["card", "cards", o]),
+      ...deleted(snapshot.stores).map((o) => ["store", "stores", o]),
+      ...deleted(snapshot.products).map((o) => ["product", "products", o]),
+      ...[...snapshot.lists.values()].map((l) => l.list).filter(core.isDeleted).map((o) => ["list", "lists", o]),
+    ];
+  }
+
   function openTrash() {
-    const byDate = (a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt);
-    const cards = [...snapshot.cards.values()].filter(core.isDeleted).sort(byDate);
-    const stores = [...snapshot.stores.values()].filter(core.isDeleted).sort(byDate);
+    const byDate = (a, b) => Date.parse(b[2].deletedAt) - Date.parse(a[2].deletedAt);
+    const all = trashObjects().sort(byDate);
     const day = (iso) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
     const row = (kind, dir, obj) =>
       el(
@@ -860,7 +1249,7 @@
             type: "button",
             onclick: async () => {
               $("edit-dialog").close();
-              await write(() => core.restore(folder, dir, obj));
+              await write(() => (dir === "lists" ? core.saveList(folder, { ...obj, deletedAt: null }) : core.restore(folder, dir, obj)));
               toast(`« ${obj.name} » restauré.`);
               openTrash();
             },
@@ -869,7 +1258,7 @@
         ),
       );
     let confirmEmpty = false;
-    const emptyBtn = el("button", { type: "button", class: "danger", hidden: !cards.length && !stores.length }, "Vider la corbeille");
+    const emptyBtn = el("button", { type: "button", class: "danger", hidden: !all.length }, "Vider la corbeille");
     emptyBtn.addEventListener("click", async () => {
       if (!confirmEmpty) {
         confirmEmpty = true;
@@ -888,9 +1277,11 @@
       { class: "editor" },
       el("h2", {}, "Corbeille"),
       el("p", { class: "hint" }, "Les éléments supprimés restent ici, sur tous vos appareils, jusqu'à ce que vous vidiez la corbeille."),
-      cards.length ? [el("h3", {}, `Cartes (${cards.length})`), cards.map((c) => row("card", "cards", c))] : null,
-      stores.length ? [el("h3", {}, `Magasins (${stores.length})`), stores.map((st) => row("store", "stores", st))] : null,
-      !cards.length && !stores.length ? el("p", { class: "empty" }, "La corbeille est vide.") : null,
+      [["card", "Cartes"], ["store", "Magasins"], ["product", "Articles"], ["list", "Listes"]].map(([kind, title]) => {
+        const group = all.filter((t) => t[0] === kind);
+        return group.length ? [el("h3", {}, `${title} (${group.length})`), group.map((t) => row(...t))] : null;
+      }),
+      !all.length ? el("p", { class: "empty" }, "La corbeille est vide.") : null,
       el(
         "div",
         { class: "dialog-actions" },
@@ -910,6 +1301,10 @@
   $("btn-new-card").addEventListener("click", () => editCard(null));
   $("btn-new-store").addEventListener("click", () => editStore(null));
   $("card-search").addEventListener("input", renderCards);
+  $("btn-new-product").addEventListener("click", () => editProduct(null));
+  $("product-search").addEventListener("input", renderProducts);
+  $("btn-new-list").addEventListener("click", () => editList(null));
+  $("menu-history").addEventListener("click", openHistory);
   $("menu-import").addEventListener("click", () => $("import-file").click());
   $("import-file").addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -929,7 +1324,8 @@
   for (const tab of document.querySelectorAll(".tabs button")) {
     tab.addEventListener("click", () => {
       for (const t of document.querySelectorAll(".tabs button")) t.setAttribute("aria-selected", String(t === tab));
-      for (const name of ["cards", "stores", "lists"]) $(`tab-${name}`).hidden = name !== tab.dataset.tab;
+      for (const name of ["cards", "stores", "products", "lists"]) $(`tab-${name}`).hidden = name !== tab.dataset.tab;
+      if (tab.dataset.tab === "lists" && openListId) ((openListId = null), renderLists());
     });
   }
 

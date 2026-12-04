@@ -161,7 +161,7 @@ class WriteTest {
         assertEquals(FolderStatus.Ready(SCHEMA_VERSION, readOnly = false), folder.status())
 
         val snapshot = folder.load()
-        assertEquals(setOf("cards/$cardId.front.jpg", "stores/$storeId.icon.jpg"), snapshot.photos)
+        assertEquals(setOf("cards/$cardId.front.jpg", "stores/$storeId.icon.png"), snapshot.photos)
         assertTrue(Files.readAllBytes(dir.resolve("cards/$cardId.front.jpg")).contentEquals(front))
         val raw = Codec.parseObject(dir.resolve("cards/$cardId.json").readText())
         assertTrue("photoFront" !in raw && "photoBack" !in raw)

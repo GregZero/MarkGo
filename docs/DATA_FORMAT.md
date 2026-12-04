@@ -232,12 +232,12 @@ Depuis le schéma 2 (MarkGo 0.4.5), chaque photo est un fichier rangé **à côt
 |---|---|---|
 | Carte | `cards/<id>.front.jpg` | Recto |
 | Carte | `cards/<id>.back.jpg` | Verso |
-| Carte | `cards/<id>.icon.jpg` | Petite photo de l'icône |
-| Magasin | `stores/<id>.icon.jpg` | Petite photo de l'icône |
+| Carte | `cards/<id>.icon.png` | Petite photo de l'icône (PNG depuis 0.5.0) |
+| Magasin | `stores/<id>.icon.png` | Petite photo de l'icône (PNG depuis 0.5.0) |
 | Produit | `products/<id>.photo.jpg` | Photo du produit |
 
 - La photo existe si le fichier existe ; le JSON ne la mentionne pas. Changer une photo réécrit le fichier (écriture atomique, § 6.1) ; la retirer efface le fichier.
-- Format **JPEG**, côté le plus long réduit à **1280 px** au maximum (**256 px** pour une photo d'icône), qualité 80 environ.
+- Format **JPEG**, qualité 80 environ, côté le plus long réduit à **1280 px** au maximum. La photo d'icône est en **PNG**, réduite à **256 px**. Un ancien `<id>.icon.jpg` (0.4.3 à 0.4.5) n'est plus affiché : il suffit de reprendre la photo d'icône.
 - Les métadonnées EXIF sont **supprimées** (notamment la position GPS), après avoir appliqué l'orientation à l'image.
 - Une photo absente (synchronisation en cours) s'affiche comme un emplacement vide, sans erreur.
 - Un objet supprimé garde ses photos jusqu'au vidage de la corbeille (§ 5.1).

@@ -87,14 +87,14 @@ object PhotoSlot {
     const val PHOTO = "photo"
 }
 
-/** `<dir>/<id>.<slot>.jpg` */
-fun photoPath(dir: String, id: String, slot: String) = "$dir/$id.$slot.jpg"
+/** `<dir>/<id>.<slot>.jpg`, ou `.png` pour la photo d'icône (DATA_FORMAT.md § 7). */
+fun photoPath(dir: String, id: String, slot: String) = "$dir/$id.$slot.${if (slot == PhotoSlot.ICON) "png" else "jpg"}"
 
 fun <T : Entity> Collection<Stored<T>>.active(): List<T> = map { it.value }.filter { !it.isDeleted }
 
 private val UUID_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 private val CONFLICT_RE = Regex("""\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+""")
-private val PHOTO_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.[a-z]+\\.jpg$")
+private val PHOTO_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.[a-z]+\\.(jpg|png)$")
 private val HASH_RE = Regex("^[0-9a-f]{64}$")
 
 /**
