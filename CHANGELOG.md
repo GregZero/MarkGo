@@ -4,6 +4,18 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.5.0] - 2026-12-04
+
+### Ajouté
+- **Articles**, nouvel onglet sur Android et sur le web : catalogue des produits achetés (nom, photo, code-barres, rayon, unité par défaut, magasin habituel, notes), avec recherche.
+- **Listes de courses modifiables** : créer, renommer, choisir le magasin, archiver, supprimer ; ajouter un article du catalogue (proposé pendant la frappe) ou un texte libre, avec quantité ; articles groupés par rayon, cochés en bas dans « Dans le panier ».
+- **Refaire cette liste** : nouvelle liste avec les mêmes articles, tous décochés.
+- **Scan en magasin** (Android) : scanner un produit coche son article dans la liste ; un produit du catalogue absent de la liste y est ajouté coché ; un code inconnu ouvre la création de l'article. Sur le web, taper le code-barres dans le champ d'ajout fonctionne aussi.
+- **Historique des achats** (menu ⋮) : chaque article coché est noté dans le journal de l'appareil ; décocher annule l'achat.
+- **Suggestions « À racheter »** dans une liste, tirées de la fréquence des achats.
+- Corbeille étendue aux articles et aux listes ; données de démo complétées (6 articles, une liste).
+- Format : champ `storeId` (magasin habituel) sur un produit.
+
 ## [0.4.5] - 2026-12-04
 
 ### Modifié

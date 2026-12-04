@@ -49,7 +49,7 @@ Les mots **doit**, **ne doit pas** et **peut** ont leur sens habituel de spécif
 
 ### 2.3 Identifiant d'appareil
 
-Chaque installation (application Android, ou navigateur pour la page web) génère un UUID au premier lancement et le conserve **localement**, hors du dossier synchronisé (préférences Android, IndexedDB côté web). Il sert uniquement à nommer son journal `history/<deviceId>.jsonl`.
+Chaque installation (application Android, ou navigateur pour la page web) génère un UUID au premier lancement et le conserve **localement**, hors du dossier synchronisé (préférences Android, stockage local du navigateur côté web). Il sert uniquement à nommer son journal `history/<deviceId>.jsonl`.
 
 ## 3. Règles communes aux fichiers JSON
 
