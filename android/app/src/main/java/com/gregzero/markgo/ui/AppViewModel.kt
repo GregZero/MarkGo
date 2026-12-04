@@ -163,13 +163,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addDemoData() = io {
-        DemoData.add(folder!!)
+        DemoData.add(folder!!, deviceId)
         loadNow()
     }
 
     fun removeDemoData() = io {
         val f = folder!!
-        DemoData.remove(f, f.load())
+        DemoData.remove(f, f.load(), deviceId)
         loadNow()
     }
 

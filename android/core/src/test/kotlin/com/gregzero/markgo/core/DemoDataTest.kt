@@ -14,18 +14,29 @@ class DemoDataTest {
         val mine = Card.create("Ma vraie carte")
         folder.saveCard(mine)
 
-        DemoData.add(folder)
+        val device = "11111111-2222-4333-8444-555555555555"
+        DemoData.add(folder, device)
         val withDemo = folder.load()
         assertTrue(DemoData.hasActive(withDemo))
         assertEquals(6, withDemo.activeCards().size)
         assertEquals(3, withDemo.activeStores().size)
         assertEquals(6, withDemo.activeProducts().size)
         assertEquals(5, withDemo.listItems(withDemo.activeLists().single().id).size)
+        assertEquals(1, withDemo.archivedLists().size)
+        assertTrue(withDemo.activeProducts().any { it.brand != null })
+        val history = folder.loadHistory()
+        assertEquals(10, history.purchases.size)
+        // Pain et café à racheter ; le lait aussi, sauf dans la liste qui le contient déjà.
+        val all = Histories.suggestions(withDemo, history, java.time.Instant.now()).map { it.product.name }
+        assertTrue("Pain de mie" in all && "Café moulu" in all && "Lait demi-écrémé" in all)
+        val forList = Histories.suggestions(withDemo, history, java.time.Instant.now(), withDemo.activeLists().single().id).map { it.product.name }
+        assertFalse("Lait demi-écrémé" in forList)
         // Chaque magasin référencé par une carte de démo existe.
         withDemo.activeCards().mapNotNull { it.storeId }.forEach { assertTrue(withDemo.store(it) != null) }
 
-        DemoData.remove(folder, withDemo)
+        DemoData.remove(folder, withDemo, device)
         val after = folder.load()
+        assertTrue(folder.loadHistory().purchases.isEmpty())
         assertFalse(DemoData.hasActive(after))
         assertTrue(after.activeLists().isEmpty() && after.activeProducts().isEmpty())
         assertEquals(listOf(mine.id), after.activeCards().map { it.id })

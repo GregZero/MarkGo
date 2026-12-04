@@ -92,6 +92,8 @@ data class Store(
 data class Product(
     override val id: String,
     val name: String,
+    /** Marque (depuis 0.5.1). */
+    val brand: String? = null,
     val barcode: Barcode? = null,
     val category: String? = null,
     val defaultUnit: String? = null,

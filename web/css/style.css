@@ -233,3 +233,23 @@ ul.items li input[type="checkbox"] { width: 22px; height: 22px; flex: none; acce
 ul.items li .item-label { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; text-align: left; border: none; background: none; padding: 2px 0; color: inherit; }
 ul.items li.checked .label { text-decoration: line-through; color: var(--muted); }
 ul.items .qty { color: var(--muted); font-size: 13px; }
+
+/* --- Recadrage (0.5.1) --- */
+#crop-dialog { width: auto; max-width: 96vw; }
+.crop-stage { position: relative; margin: 8px auto; touch-action: none; user-select: none; overflow: hidden; }
+.crop-stage canvas { display: block; }
+.crop-box {
+  position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgb(0 0 0 / .5);
+  cursor: move; touch-action: none;
+}
+.crop-handle { position: absolute; width: 22px; height: 22px; background: #fff; border-radius: 50%; border: 2px solid var(--primary); }
+.crop-handle.nw { left: -12px; top: -12px; cursor: nwse-resize; }
+.crop-handle.ne { right: -12px; top: -12px; cursor: nesw-resize; }
+.crop-handle.sw { left: -12px; bottom: -12px; cursor: nesw-resize; }
+.crop-handle.se { right: -12px; bottom: -12px; cursor: nwse-resize; }
+.product-row { display: flex; gap: 8px; align-items: stretch; }
+.product-row .tile { flex: 1; min-width: 0; }
+.product-row .add-to-list { flex: none; border-radius: var(--radius); font-size: 13px; }
+.create-product { display: block; margin: -4px 0 10px; }
+.crop-handle.nw, .crop-handle.ne { top: -6px; } .crop-handle.sw, .crop-handle.se { bottom: -6px; }
+.crop-handle.nw, .crop-handle.sw { left: -6px; } .crop-handle.ne, .crop-handle.se { right: -6px; }

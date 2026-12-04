@@ -262,16 +262,24 @@ test("données de démonstration : ajout puis retrait", async () => {
   const folder = nodeFolder(dir);
   await core.initialize(folder);
   const mine = await core.save(folder, "cards", core.create({ name: "Ma vraie carte" }));
-  await tools.addDemoData(folder);
+  const device = "11111111-2222-4333-8444-555555555555";
+  await tools.addDemoData(folder, device);
   let s = await core.load(folder);
+  const h = await core.loadHistory(folder);
+  assert.equal(h.purchases.length, 10);
+  assert.equal(core.archivedLists(s).length, 1);
+  const sug = core.suggestions(s, h, Date.now()).map((x) => x.product.name);
+  assert.ok(sug.includes("Pain de mie") && sug.includes("Café moulu") && sug.includes("Lait demi-écrémé"));
+  assert.ok(!core.suggestions(s, h, Date.now(), core.activeLists(s)[0].id).some((x) => x.product.name === "Lait demi-écrémé"));
   assert.ok(tools.hasDemoData(s));
   assert.equal(core.active(s.cards).length, 6);
   assert.equal(core.active(s.stores).length, 3);
   assert.equal(core.active(s.products).length, 6);
   assert.equal(core.activeLists(s).length, 1);
   assert.equal(core.listItems(s, core.activeLists(s)[0].id).length, 5);
-  await tools.removeDemoData(folder, s);
+  await tools.removeDemoData(folder, s, device);
   s = await core.load(folder);
+  assert.equal((await core.loadHistory(folder)).purchases.length, 0);
   assert.ok(!tools.hasDemoData(s));
   assert.equal(core.activeLists(s).length, 0);
   assert.deepEqual(core.active(s.cards).map((c) => c.id), [mine.id]);
@@ -356,4 +364,16 @@ test("courses : cocher, décocher, scanner, refaire une liste, corbeille", async
   assert.deepEqual([...s.lists.keys()], [list.id]);
   assert.equal(s.lists.get(list.id).items.size, 1);
   assert.equal(s.products.size, 0);
+});
+
+test("Open Food Facts : nom, marque et photo, ou null", async () => {
+  const reply = (body, ok = true) => async (url) => {
+    assert.match(url, /^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/3000000000017\.json\?fields=/);
+    return { ok, json: async () => body };
+  };
+  const found = await tools.lookupOpenFoodFacts("3000000000017", reply({ status: 1, product: { product_name: "Choco", product_name_fr: "Pâte à tartiner", brands: "Marque A, Marque B", image_front_url: "https://images.example/x.jpg" } }));
+  assert.deepEqual(found, { name: "Pâte à tartiner", brand: "Marque A", imageUrl: "https://images.example/x.jpg" });
+  assert.equal(await tools.lookupOpenFoodFacts("3000000000017", reply({ status: 0 })), null);
+  assert.equal(await tools.lookupOpenFoodFacts("3000000000017", reply({}, false)), null);
+  assert.equal(await tools.lookupOpenFoodFacts("BP-0042", reply({})), null);
 });

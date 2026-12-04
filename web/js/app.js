@@ -75,7 +75,7 @@
     card: { width: 100, letterY: 49, fills: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z"], paths: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z", "M0 18 H100"] },
     store: { width: 100, letterY: 51, fills: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22 Z"], paths: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22"] },
     list: { width: 82, letterY: 54, fills: ["M0 0 H62 L82 20 V80 H0 Z"], paths: ["M0 0 H62 L82 20 V80 H0 Z", "M62 0 V20 H82", "M10 16 l5 5 l10 -10", "M32 16 H50"] },
-    product: { width: 76, letterY: 53, fills: ["M4 24 H72 L68 80 H8 Z"], paths: ["M4 24 H72 L68 80 H8 Z", "M24 24 V16 A14 14 0 0 1 52 16 V24"] },
+    product: { width: 72, letterY: 40, fills: ["M8 0 H64 A8 8 0 0 1 72 8 V72 A8 8 0 0 1 64 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"], paths: ["M8 0 H64 A8 8 0 0 1 72 8 V72 A8 8 0 0 1 64 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"] },
   };
 
   // Zone de la photo d'icône et largeur utile du texte, par forme (mêmes valeurs qu'Android, Icons.kt).
@@ -83,7 +83,7 @@
     card: { x: 8, y: 25, w: 84, h: 48 },
     store: { x: 14, y: 28, w: 72, h: 46 },
     list: { x: 8, y: 27, w: 66, h: 46 },
-    product: { x: 12, y: 30, w: 52, h: 44 },
+    product: { x: 8, y: 8, w: 56, h: 64 },
   };
   let clipId = 0;
   const ICON_DIRS = { card: "cards", store: "stores", list: "lists", product: "products" };
@@ -234,10 +234,10 @@
   }
 
   /** Garde une photo préparée en mémoire jusqu'à l'enregistrement de la fiche ; renvoie sa clé. */
-  function stagePhoto(bytes, type) {
+  function stagePhoto(bytes) {
     const key = `pending:${crypto.randomUUID()}`;
     pendingPhotos.set(key, bytes);
-    photoUrls.set(key, URL.createObjectURL(new Blob([bytes], { type: type || "image/jpeg" })));
+    photoUrls.set(key, URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })));
     return key;
   }
 
@@ -256,15 +256,19 @@
   }
 
 
-  /** Prépare une photo (DATA_FORMAT.md § 7) : orientation appliquée, 1280 px max, JPEG 80 (ou PNG), sans EXIF. */
-  async function preparePhoto(file, maxSide, type) {
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, (maxSide || 1280) / Math.max(bitmap.width, bitmap.height));
+  /**
+   * Prépare une photo (DATA_FORMAT.md § 7) : orientation appliquée, recadrage éventuel ({ x, y, w, h } en pixels
+   * de l'image), 1280 px max, JPEG 80, sans EXIF.
+   */
+  async function preparePhoto(source, maxSide, crop) {
+    const bitmap = source instanceof ImageBitmap ? source : await createImageBitmap(source, { imageOrientation: "from-image" });
+    const r = crop || { x: 0, y: 0, w: bitmap.width, h: bitmap.height };
+    const scale = Math.min(1, (maxSide || 1280) / Math.max(r.w, r.h));
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type || "image/jpeg", 0.8));
+    canvas.width = Math.max(1, Math.round(r.w * scale));
+    canvas.height = Math.max(1, Math.round(r.h * scale));
+    canvas.getContext("2d").drawImage(bitmap, r.x, r.y, r.w, r.h, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
     return new Uint8Array(await blob.arrayBuffer());
   }
 
@@ -564,7 +568,7 @@
           el("span", {}, "Texte de l'icône (vide : initiale)"),
           el("input", { name: "iconText", value: draft.iconText || "", maxlength: 12, placeholder: core.iconLabel(draft.name || "", null) }),
         ),
-        photoSlot("Photo", draft.photos.icon, (h) => ((draft.photos.icon = h), paint()), 256, true),
+        photoSlot("Photo", draft.photos.icon, (h) => ((draft.photos.icon = h), paint()), 256, true, 1),
       ),
       el("div", { class: "label" }, "Couleur du contour"),
       colorPicker(draft.color, (c) => ((draft.color = c), paint())),
@@ -575,7 +579,100 @@
     ];
   }
 
-  function photoSlot(label, hash, onChange, maxSide, small) {
+  /**
+   * Recadrage d'une image (0.5.1) : cadre déplaçable et redimensionnable par ses coins, au rapport `aspect`
+   * (largeur / hauteur) ou libre si `aspect` est nul. Renvoie { x, y, w, h } en pixels de l'image, ou null (annulé).
+   */
+  function cropImage(bitmap, aspect) {
+    return new Promise((resolve) => {
+      const dialog = $("crop-dialog");
+      const maxW = Math.min(window.innerWidth * 0.8, 640);
+      const maxH = window.innerHeight * 0.6;
+      const k = Math.min(maxW / bitmap.width, maxH / bitmap.height, 1);
+      const W = Math.round(bitmap.width * k);
+      const H = Math.round(bitmap.height * k);
+      const canvas = el("canvas", { width: W, height: H });
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, W, H);
+      const box = el("div", { class: "crop-box" }, ["nw", "ne", "sw", "se"].map((c) => el("span", { class: `crop-handle ${c}`, "data-corner": c })));
+      const stage = el("div", { class: "crop-stage" }, canvas, box);
+      stage.style.width = `${W}px`;
+      stage.style.height = `${H}px`;
+      // Cadre initial : le plus grand possible au rapport voulu, centré (90 % de l'image si libre).
+      let r;
+      if (aspect) {
+        const w = Math.min(W, H * aspect);
+        r = { x: (W - w) / 2, y: (H - w / aspect) / 2, w, h: w / aspect };
+      } else {
+        r = { x: W * 0.05, y: H * 0.05, w: W * 0.9, h: H * 0.9 };
+      }
+      const paint = () => Object.assign(box.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+      paint();
+      let drag = null;
+      box.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        box.setPointerCapture(e.pointerId);
+        drag = { corner: e.target.dataset.corner || null, x: e.clientX, y: e.clientY, r: { ...r } };
+      });
+      box.addEventListener("pointermove", (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x;
+        const dy = e.clientY - drag.y;
+        const o = drag.r;
+        if (!drag.corner) {
+          r = { ...o, x: Math.min(Math.max(0, o.x + dx), W - o.w), y: Math.min(Math.max(0, o.y + dy), H - o.h) };
+        } else {
+          // Le coin opposé reste fixe.
+          const left = drag.corner.includes("w");
+          const top = drag.corner.includes("n");
+          const fx = left ? o.x + o.w : o.x;
+          const fy = top ? o.y + o.h : o.y;
+          let w = Math.max(24, left ? o.w - dx : o.w + dx);
+          let h = Math.max(24, top ? o.h - dy : o.h + dy);
+          w = Math.min(w, left ? fx : W - fx);
+          h = Math.min(h, top ? fy : H - fy);
+          if (aspect) {
+            if (w / h > aspect) w = h * aspect;
+            else h = w / aspect;
+          }
+          r = { x: left ? fx - w : fx, y: top ? fy - h : fy, w, h };
+        }
+        paint();
+      });
+      box.addEventListener("pointerup", () => (drag = null));
+      let done = false;
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        dialog.close();
+        resolve(value);
+      };
+      fill(
+        dialog,
+        el(
+          "div",
+          { class: "editor" },
+          el("h2", {}, "Recadrer la photo"),
+          el("p", { class: "hint" }, "Déplacez le cadre ou tirez sur un coin."),
+          stage,
+          el(
+            "div",
+            { class: "dialog-actions" },
+            el("button", { type: "button", onclick: () => finish(null) }, "Annuler"),
+            el("button", { type: "button", onclick: () => finish({ x: 0, y: 0, w: bitmap.width, h: bitmap.height }) }, "Toute l'image"),
+            el("button", { type: "button", class: "primary", onclick: () => finish({ x: r.x / k, y: r.y / k, w: r.w / k, h: r.h / k }) }, "Valider"),
+          ),
+        ),
+      );
+      dialog.onclose = () => finish(null);
+      dialog.showModal();
+    });
+  }
+
+  /**
+   * Emplacement de photo d'une fiche. `aspect` : rapport du recadrage (1 pour une icône, 1,586 pour une carte),
+   * nul pour un recadrage libre. L'élément renvoyé a une méthode `set(clé)` pour poser une photo de l'extérieur.
+   */
+  function photoSlot(label, hash, onChange, maxSide, small, aspect) {
     const preview = el("div", { class: small ? "photo-slot small" : "photo-slot" }, "+");
     const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
     const removeBtn = el("button", { type: "button", class: "link", hidden: !hash }, "Retirer");
@@ -589,9 +686,13 @@
     preview.addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", async () => {
       const file = fileInput.files[0];
+      fileInput.value = "";
       if (!file) return;
       try {
-        const key = stagePhoto(await preparePhoto(file, maxSide));
+        const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+        const crop = await cropImage(bitmap, aspect);
+        if (!crop) return;
+        const key = stagePhoto(await preparePhoto(bitmap, maxSide, crop));
         onChange(key);
         await paint(key);
       } catch (e) {
@@ -600,7 +701,9 @@
     });
     removeBtn.addEventListener("click", () => (onChange(null), paint(null)));
     paint(hash);
-    return el("div", { class: "photo-field" }, el("div", { class: "label" }, label), preview, fileInput, removeBtn);
+    const field = el("div", { class: "photo-field" }, el("div", { class: "label" }, label), preview, fileInput, removeBtn);
+    field.set = (key) => (onChange(key), paint(key));
+    return field;
   }
 
   function editCard(card) {
@@ -645,8 +748,8 @@
       el(
         "div",
         { class: "two" },
-        photoSlot("Recto", draft.photos.front, (h) => (draft.photos.front = h)),
-        photoSlot("Verso", draft.photos.back, (h) => (draft.photos.back = h)),
+        photoSlot("Recto", draft.photos.front, (h) => (draft.photos.front = h), 1280, false, 1.586),
+        photoSlot("Verso", draft.photos.back, (h) => (draft.photos.back = h), 1280, false, 1.586),
       ),
       el("h3", {}, "Compte en ligne"),
       input("Identifiant", "login", draft.account && draft.account.login, { type: "email" }),
@@ -783,7 +886,7 @@
 
   function productSubtitle(p) {
     const store = core.ref(snapshot.stores, p.storeId);
-    return [p.demo && "Démo", p.category, store && store.name, p.barcode && p.barcode.value].filter(Boolean).join(" · ");
+    return [p.demo && "Démo", p.brand, p.category, store && store.name, p.barcode && p.barcode.value].filter(Boolean).join(" · ");
   }
 
   function renderProducts() {
@@ -802,10 +905,21 @@
     for (const p of products) {
       box.append(
         el(
-          "button",
-          { type: "button", class: "row tile", onclick: () => !readOnly && editProduct(p) },
-          icon("product", p),
-          el("div", { class: "info" }, el("div", { class: "name" }, p.name), el("div", { class: "sub" }, productSubtitle(p))),
+          "div",
+          { class: "product-row" },
+          el(
+            "button",
+            {
+              type: "button",
+              class: "row tile",
+              onclick: () => !readOnly && editProduct(p),
+              // Clic droit (ou appui long) : ajouter à une liste.
+              oncontextmenu: (e) => !readOnly && (e.preventDefault(), addToListDialog(p)),
+            },
+            icon("product", p),
+            el("div", { class: "info" }, el("div", { class: "name" }, p.name), el("div", { class: "sub" }, productSubtitle(p))),
+          ),
+          el("button", { type: "button", class: "add-to-list edit-only", title: "Ajouter à une liste", onclick: () => addToListDialog(p) }, "+ Liste"),
         ),
       );
     }
@@ -841,10 +955,47 @@
     const cats = el("datalist", { id: "category-list" }, categories().map((c) => el("option", { value: c })));
     const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId).filter((o) => o.value !== "__new__"));
     storeSelect.options[0].textContent = "Aucun magasin habituel";
+    const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), 1280, false, null);
+    const offStatus = el("p", { class: "hint", hidden: true });
+    /** Pré-remplit les champs vides depuis Open Food Facts (nom, marque, photo). */
+    const fromOff = async () => {
+      const code = form.elements.namedItem("barcodeValue").value.trim();
+      offStatus.hidden = false;
+      offStatus.textContent = "Recherche sur Open Food Facts…";
+      try {
+        const found = await tools.lookupOpenFoodFacts(code, fetch);
+        if (!found) {
+          offStatus.textContent = "Produit inconnu d'Open Food Facts : complétez la fiche à la main.";
+          return;
+        }
+        const setIfEmpty = (n, v) => {
+          const f = form.elements.namedItem(n);
+          if (v && f && !f.value.trim()) f.value = v;
+        };
+        setIfEmpty("name", found.name);
+        setIfEmpty("brand", found.brand);
+        let photo = "";
+        if (found.imageUrl && !draft.photos.photo) {
+          try {
+            const res = await fetch(found.imageUrl);
+            if (res.ok) {
+              photoField.set(stagePhoto(await preparePhoto(await res.blob(), 1280)));
+              photo = ", photo";
+            }
+          } catch (e) {
+            // Photo inaccessible : on garde le reste.
+          }
+        }
+        offStatus.textContent = `Trouvé sur Open Food Facts : ${[found.name, found.brand].filter(Boolean).join(" · ")}${photo}. Vérifiez avant d'enregistrer.`;
+      } catch (e) {
+        offStatus.textContent = `Open Food Facts injoignable (${e.message}).`;
+      }
+    };
     form.append(
       el("h2", {}, isNew ? "Nouvel article" : "Modifier l'article"),
       input("Nom de l'article", "name", draft.name, { required: true, autofocus: true }),
-      el("div", { class: "icon-row" }, photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h))),
+      input("Marque", "brand", draft.brand),
+      el("div", { class: "icon-row" }, photoField),
       el(
         "div",
         { class: "two" },
@@ -856,14 +1007,17 @@
           el("select", { name: "barcodeFormat" }, formats.map((f) => el("option", { value: f, selected: (draft.barcode ? draft.barcode.format : "EAN_13") === f }, f))),
         ),
       ),
+      el("button", { type: "button", class: "link", onclick: fromOff }, "Chercher ce code sur Open Food Facts"),
+      offStatus,
       el("div", { class: "two" }, input("Rayon ou catégorie", "category", draft.category, { list: "category-list" }), input("Unité par défaut", "defaultUnit", draft.defaultUnit, { placeholder: "kg, paquet…" })),
       cats,
       el("label", { class: "input" }, el("span", {}, "Magasin habituel"), storeSelect),
-      textarea("Notes (marque, taille…)", "notes", draft.notes),
+      textarea("Notes (taille, goût…)", "notes", draft.notes),
       el(
         "div",
         { class: "dialog-actions" },
         !isNew && deleteButton(() => write(() => core.remove(folder, "products", product))),
+        !isNew && el("button", { type: "button", onclick: () => addToListDialog(product) }, "Ajouter à une liste"),
         el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
         el("button", { type: "submit", class: "primary" }, "Enregistrer"),
       ),
@@ -878,6 +1032,7 @@
         const barcodeValue = value("barcodeValue");
         const fields = {
           name: value("name"),
+          brand: value("brand"),
           barcode: barcodeValue ? { ...(draft.barcode || {}), value: barcodeValue, format: value("barcodeFormat") } : null,
           category: value("category"),
           defaultUnit: value("defaultUnit"),
@@ -887,6 +1042,98 @@
         const saved = await core.save(folder, "products", isNew ? core.create(fields) : { ...product, ...fields });
         await applyPhotos("products", saved.id, draft.photos);
         if (onSaved) await onSaved(saved);
+      });
+    });
+    $("edit-dialog").replaceChildren(form);
+    $("edit-dialog").showModal();
+    // Code inconnu tout juste saisi : on interroge Open Food Facts tout de suite.
+    if (isNew && draft.barcode && draft.barcode.value) fromOff();
+  }
+
+  // --- Dernière liste utilisée, proposée en premier (0.5.1) ---
+
+  function lastListId() {
+    try {
+      return localStorage.getItem("markgo.lastList");
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function rememberList(id) {
+    try {
+      localStorage.setItem("markgo.lastList", id);
+    } catch (e) {
+      // Stockage indisponible : sans conséquence.
+    }
+  }
+
+  /** « Ajouter à une liste » : listes en cours, la dernière utilisée en premier. */
+  function addToListDialog(product) {
+    const last = lastListId();
+    const lists = core.activeLists(snapshot).sort((a, b) => (b.id === last) - (a.id === last) || a.name.localeCompare(b.name, "fr"));
+    const box = el(
+      "div",
+      { class: "editor" },
+      el("h2", {}, `Ajouter « ${product.name} »`),
+      !lists.length && el("p", { class: "empty" }, "Aucune liste en cours. Créez-en une dans l'onglet Listes."),
+      el(
+        "div",
+        { class: "rows" },
+        lists.map((l) =>
+          el(
+            "button",
+            {
+              type: "button",
+              class: "row tile",
+              onclick: async () => {
+                $("edit-dialog").close();
+                rememberList(l.id);
+                await write(() => addItem(l.id, product, null, null));
+                toast(`« ${product.name} » ajouté à « ${l.name} ».`);
+              },
+            },
+            icon("list", l, 32),
+            el("div", { class: "info" }, el("div", { class: "name" }, l.name, l.id === last && el("span", { class: "tag" }, "dernière")), el("div", { class: "sub" }, listSubtitle(l))),
+          ),
+        ),
+      ),
+      el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler")),
+    );
+    $("edit-dialog").replaceChildren(box);
+    $("edit-dialog").showModal();
+  }
+
+  /** Fiche courte d'un nouvel article créé depuis une liste, puis ajouté à cette liste. */
+  function quickProduct(listId, name, qty) {
+    const form = el("form", { method: "dialog", class: "editor" });
+    const cats = el("datalist", { id: "category-list" }, categories().map((c) => el("option", { value: c })));
+    form.append(
+      el("h2", {}, "Nouvel article"),
+      input("Nom de l'article", "name", name, { required: true, autofocus: true }),
+      el("div", { class: "two" }, input("Marque", "brand", ""), input("Rayon ou catégorie", "category", "", { list: "category-list" })),
+      cats,
+      el(
+        "div",
+        { class: "dialog-actions" },
+        el(
+          "button",
+          { type: "button", class: "link", onclick: () => editProduct(null, { name: form.elements.namedItem("name").value.trim() }, (p) => addItem(listId, p, null, qty)) },
+          "Fiche complète…",
+        ),
+        el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
+        el("button", { type: "submit", class: "primary" }, "Créer et ajouter"),
+      ),
+    );
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const value = (k) => (f.get(k) || "").toString().trim() || null;
+      if (!value("name")) return;
+      $("edit-dialog").close();
+      await write(async () => {
+        const p = await core.save(folder, "products", core.create({ name: value("name"), brand: value("brand"), category: value("category") }));
+        await addItem(listId, p, null, qty);
       });
     });
     $("edit-dialog").replaceChildren(form);
@@ -941,7 +1188,7 @@
     const tile = (meta) =>
       el(
         "button",
-        { type: "button", class: "row tile", onclick: () => ((openListId = meta.id), renderLists()) },
+        { type: "button", class: "row tile", onclick: () => ((openListId = meta.id), rememberList(meta.id), renderLists()) },
         icon("list", meta),
         el("div", { class: "info" }, el("div", { class: "name" }, meta.name), el("div", { class: "sub" }, listSubtitle(meta))),
       );
@@ -986,6 +1233,7 @@
           "button",
           { type: "button", class: "item-label", onclick: () => !readOnly && editItem(listId, item) },
           el("span", { class: "label" }, core.itemName(snapshot, item)),
+          product && product.brand && el("span", { class: "qty" }, product.brand),
           quantity(item) && el("span", { class: "qty" }, quantity(item)),
           item.notes && el("span", { class: "qty" }, `(${item.notes})`),
         ),
@@ -1055,6 +1303,16 @@
     const data = el("datalist", { id: "product-names" }, products.map((p) => el("option", { value: p.name })));
     const text = el("input", { name: "item", list: "product-names", placeholder: "Article, ou code-barres…", "aria-label": "Article à ajouter", autocomplete: "off" });
     const qty = el("input", { name: "qty", class: "qty-input", placeholder: "Qté", inputmode: "decimal", "aria-label": "Quantité" });
+    const createBtn = el("button", { type: "button", class: "link create-product", hidden: true });
+    // Aucun article ne porte ce nom : on propose de le créer (0.5.1).
+    text.addEventListener("input", () => {
+      const v = text.value.trim();
+      const lower = v.toLocaleLowerCase("fr");
+      const known = !v || /^\d{8,14}$/.test(v) || products.some((p) => p.name.toLocaleLowerCase("fr") === lower);
+      createBtn.hidden = known;
+      createBtn.textContent = `+ Créer l'article « ${v} »`;
+    });
+    createBtn.addEventListener("click", () => quickProduct(listId, text.value.trim(), parseQuantity(qty.value)));
     const form = el(
       "form",
       { class: "add-item" },
@@ -1078,7 +1336,7 @@
       const again = $("lists").querySelector(".add-item input");
       if (again) again.focus();
     });
-    return form;
+    return el("div", {}, form, createBtn);
   }
 
   function editItem(listId, item) {
@@ -1311,8 +1569,8 @@
     if (file) await importLoyalty(file);
   });
   $("menu-trash").addEventListener("click", openTrash);
-  $("menu-demo-add").addEventListener("click", () => write(() => tools.addDemoData(folder)));
-  $("menu-demo-remove").addEventListener("click", () => write(() => tools.removeDemoData(folder, snapshot)));
+  $("menu-demo-add").addEventListener("click", () => write(() => tools.addDemoData(folder, deviceId)));
+  $("menu-demo-remove").addEventListener("click", () => write(() => tools.removeDemoData(folder, snapshot, deviceId)));
   for (const item of document.querySelectorAll("#menu button")) {
     item.addEventListener("click", () => $("menu").removeAttribute("open"));
   }

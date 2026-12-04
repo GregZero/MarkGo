@@ -135,6 +135,7 @@ Catalogue des produits achetés régulièrement, affiché dans la section « Art
 | Champ | Type | Obligatoire | Description |
 |---|---|---|---|
 | `name` | chaîne | oui | Nom du produit |
+| `brand` | chaîne | non | Marque (depuis 0.5.1) |
 | `barcode` | code-barres | non | Code-barres du produit (EAN le plus souvent) |
 | `category` | chaîne | non | Rayon ou catégorie, texte libre (ex. « Crèmerie ») |
 | `defaultUnit` | chaîne | non | Unité proposée par défaut (ex. « kg », « paquet ») |
@@ -264,6 +265,7 @@ Un lecteur ignore une ligne illisible (par exemple une dernière ligne incomplè
 | `storeId` | UUID | non | Magasin |
 | `listId` | UUID | non | Liste d'origine |
 | `itemId` | UUID | non | Article d'origine |
+| `demo` | booléen | non | Achat des données de démonstration ; retirer la démo l'annule par un `cancel` (depuis 0.5.1) |
 
 ### 8.2 Événement `cancel`
 

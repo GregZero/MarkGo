@@ -1,5 +1,6 @@
 package com.gregzero.markgo.core
 
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -9,7 +10,8 @@ import java.time.Instant
  */
 object DemoData {
 
-    fun add(folder: MarkGoFolder, now: Instant = Timestamps.now()) {
+    /** [deviceId] : journal où écrire les achats de démonstration (aucun s'il est nul). */
+    fun add(folder: MarkGoFolder, deviceId: String? = null, now: Instant = Timestamps.now()) {
         fun store(name: String, color: String?, address: String? = null) =
             Store(id = newId(), name = name, address = address, color = color, createdAt = now, updatedAt = now, demo = true)
                 .also { folder.saveStore(it) }
@@ -45,39 +47,70 @@ object DemoData {
             copy(storeId = bakery.id, cardNumber = "0815", color = "#F57C00", notes = "10 tampons = 1 baguette")
         }
 
-        // Articles et liste de courses (0.5.0).
-        fun product(name: String, category: String, barcode: String? = null, store: Store? = null, unit: String? = null) =
+        // Articles, listes et historique (0.5.0, complétés en 0.5.1) : tous les modules ont des exemples.
+        fun product(name: String, category: String, barcode: String? = null, store: Store? = null, unit: String? = null, brand: String? = null) =
             Product(
-                id = newId(), name = name, category = category, barcode = barcode?.let { Barcode(ean(it), "EAN_13") },
+                id = newId(), name = name, brand = brand, category = category, barcode = barcode?.let { Barcode(ean(it), "EAN_13") },
                 storeId = store?.id, defaultUnit = unit, createdAt = now, updatedAt = now, demo = true,
             ).also { folder.saveProduct(it) }
 
-        val milk = product("Lait demi-écrémé", "Crèmerie", "200000000101", supermarket)
-        val pasta = product("Pâtes", "Épicerie", "200000000102", supermarket)
-        val coffee = product("Café moulu", "Épicerie", "200000000103")
+        val milk = product("Lait demi-écrémé", "Crèmerie", "200000000101", supermarket, brand = "Ferme du Val")
+        val pasta = product("Pâtes", "Épicerie", "200000000102", supermarket, brand = "Grano")
+        val coffee = product("Café moulu", "Épicerie", "200000000103", brand = "Arabica d'or")
         val apples = product("Pommes", "Fruits et légumes", store = supermarket, unit = "kg")
-        product("Pain de mie", "Boulangerie", store = bakery)
-        product("Ampoules LED", "Bricolage", "200000000104", diy)
+        val bread = product("Pain de mie", "Boulangerie", store = bakery)
+        product("Ampoules LED", "Bricolage", "200000000104", diy, brand = "Lumi")
+
+        fun items(list: ShoppingList, vararg items: ListItem) = items.forEachIndexed { i, item ->
+            val t = list.createdAt.plusMillis(i.toLong())
+            folder.saveItem(list.id, item.copy(id = newId(), createdAt = t, updatedAt = t, demo = true))
+        }
         val list = ShoppingList(id = newId(), name = "Courses de la semaine", storeId = supermarket.id, createdAt = now, updatedAt = now, demo = true)
         folder.saveList(list)
-        listOf(
+        items(
+            list,
             ListItem(id = "", productId = milk.id, quantity = 2.0, createdAt = now, updatedAt = now),
             ListItem(id = "", productId = apples.id, quantity = 1.5, unit = "kg", createdAt = now, updatedAt = now),
             ListItem(id = "", productId = pasta.id, createdAt = now, updatedAt = now),
-            ListItem(id = "", productId = coffee.id, notes = "Arabica", createdAt = now, updatedAt = now),
+            ListItem(id = "", productId = coffee.id, notes = "Arabica", checked = true, checkedAt = now, createdAt = now, updatedAt = now),
             ListItem(id = "", name = "Piles AA", quantity = 4.0, createdAt = now, updatedAt = now),
-        ).forEachIndexed { i, item ->
-            val t = now.plusMillis(i.toLong())
-            folder.saveItem(list.id, item.copy(id = newId(), createdAt = t, updatedAt = t, demo = true))
+        )
+        val lastWeek = now.minus(Duration.ofDays(7))
+        val old = ShoppingList(id = newId(), name = "Marché du samedi", archived = true, createdAt = lastWeek, updatedAt = lastWeek, demo = true)
+        folder.saveList(old)
+        items(
+            old,
+            ListItem(id = "", productId = apples.id, quantity = 2.0, unit = "kg", checked = true, checkedAt = lastWeek, createdAt = lastWeek, updatedAt = lastWeek),
+            ListItem(id = "", productId = bread.id, checked = true, checkedAt = lastWeek, createdAt = lastWeek, updatedAt = lastWeek),
+        )
+
+        // Historique : achats réguliers, pour l'écran Historique et les suggestions « À racheter ».
+        if (deviceId != null) {
+            fun bought(product: Product, store: Store?, vararg daysAgo: Long) = daysAgo.forEach { d ->
+                folder.appendHistory(
+                    deviceId,
+                    mapOf("type" to "purchase", "productId" to product.id, "name" to product.name, "storeId" to store?.id, "demo" to true),
+                    now.minus(Duration.ofDays(d)),
+                )
+            }
+            bought(milk, supermarket, 28, 21, 14, 7)
+            bought(bread, bakery, 9, 6, 3)
+            bought(coffee, supermarket, 60, 30)
+            bought(apples, null, 7)
         }
     }
 
-    /** Supprime (logiquement) tous les objets de démonstration encore actifs. */
-    fun remove(folder: MarkGoFolder, snapshot: Snapshot, now: Instant = Timestamps.now()) {
+    /** Supprime (logiquement) tous les objets de démonstration encore actifs, et annule leurs achats. */
+    fun remove(folder: MarkGoFolder, snapshot: Snapshot, deviceId: String? = null, now: Instant = Timestamps.now()) {
         snapshot.cards.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteCard(it, now) }
         snapshot.stores.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteStore(it, now) }
         snapshot.products.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteProduct(it, now) }
         snapshot.lists.values.map { it.list }.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteList(it, now) }
+        if (deviceId != null) {
+            folder.loadHistory().purchases.filter { it.demo }.forEach {
+                folder.appendHistory(deviceId, mapOf("type" to "cancel", "ref" to it.id), now)
+            }
+        }
     }
 
     fun hasActive(snapshot: Snapshot): Boolean =

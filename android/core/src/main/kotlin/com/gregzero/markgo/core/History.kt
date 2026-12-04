@@ -2,6 +2,7 @@ package com.gregzero.markgo.core
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import java.time.Instant
@@ -16,6 +17,8 @@ data class Purchase(
     val storeId: String?,
     val listId: String?,
     val itemId: String?,
+    /** Achat des données de démonstration, annulé quand on les retire. */
+    val demo: Boolean = false,
 )
 
 /** Historique réuni de tous les appareils, achats annulés retirés, trié par date. */
@@ -67,6 +70,7 @@ object Histories {
                     storeId = it.string("storeId"),
                     listId = it.string("listId"),
                     itemId = it.string("itemId"),
+                    demo = (it["demo"] as? JsonPrimitive)?.booleanOrNull == true,
                 )
             }
             .sortedBy { it.at }

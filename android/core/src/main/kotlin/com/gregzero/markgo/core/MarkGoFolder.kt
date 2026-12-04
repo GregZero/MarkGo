@@ -220,6 +220,7 @@ class MarkGoFolder(private val store: FolderStore) {
                 null -> {}
                 is String -> if (v.isNotEmpty()) put(k, JsonPrimitive(v))
                 is Number -> put(k, JsonPrimitive(v))
+                is Boolean -> if (v) put(k, JsonPrimitive(true))
                 else -> put(k, JsonPrimitive(v.toString()))
             }
         }
