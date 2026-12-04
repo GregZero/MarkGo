@@ -95,6 +95,8 @@ data class Product(
     val barcode: Barcode? = null,
     val category: String? = null,
     val defaultUnit: String? = null,
+    /** Magasin habituel (depuis 0.5.0). */
+    val storeId: String? = null,
     val notes: String? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,

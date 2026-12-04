@@ -21,7 +21,7 @@ function nodeFolder(rootDir) {
   return {
     writeBytes,
     writeText: (p, text) => writeBytes(p, Buffer.from(text, "utf8")),
-    delete: (p) => fs.rm(path.join(rootDir, p), { force: true }),
+    delete: (p) => fs.rm(path.join(rootDir, p), { force: true, recursive: true }),
     async readBytes(p) {
       try {
         return new Uint8Array(await fs.readFile(path.join(rootDir, p)));
@@ -103,6 +103,19 @@ test("samples/ correspond à expected.json", async (t) => {
     // La version affichée est la copie, plus récente.
     const id = path.basename(expected.conflicts[0].original, ".json");
     assert.match(s.cards.get(id).notes, /7 tampons/);
+  });
+
+  await t.test("historique et suggestions", async () => {
+    const h = await core.loadHistory(folder);
+    assert.equal(h.parsedLines, expected.history.parsedLines);
+    assert.equal(h.ignoredLines, expected.history.ignoredLines);
+    assert.deepEqual(sorted(h.cancelled), sorted(expected.history.cancelledPurchases));
+    const nowMs = Date.parse(expected.suggestions.now);
+    const all = core.suggestions(s, h, nowMs);
+    assert.deepEqual(all.map((x) => x.product.id), expected.suggestions.order);
+    for (const x of all) assert.equal(Math.round(x.ratio * 10000) / 10000, expected.suggestions.ratios[x.product.id]);
+    const forList = core.suggestions(s, h, nowMs, expected.suggestions.forList.listId);
+    assert.deepEqual(forList.map((x) => x.product.id), expected.suggestions.forList.order);
   });
 
   await t.test("aucun fichier illisible", () => {
@@ -254,9 +267,13 @@ test("données de démonstration : ajout puis retrait", async () => {
   assert.ok(tools.hasDemoData(s));
   assert.equal(core.active(s.cards).length, 6);
   assert.equal(core.active(s.stores).length, 3);
+  assert.equal(core.active(s.products).length, 6);
+  assert.equal(core.activeLists(s).length, 1);
+  assert.equal(core.listItems(s, core.activeLists(s)[0].id).length, 5);
   await tools.removeDemoData(folder, s);
   s = await core.load(folder);
   assert.ok(!tools.hasDemoData(s));
+  assert.equal(core.activeLists(s).length, 0);
   assert.deepEqual(core.active(s.cards).map((c) => c.id), [mine.id]);
   assert.equal(tools.ean("400638133393"), "4006381333931");
   assert.equal(tools.ean("9638507"), "96385074");
@@ -291,4 +308,52 @@ test("corbeille : restaurer puis vider, avec les photos", async () => {
   s = await core.load(folder);
   assert.deepEqual([...s.cards.keys()].sort(), [kept.id, back.id].sort());
   assert.deepEqual([...s.photos], [core.photoPath("cards", kept.id, "front")]);
+});
+
+test("courses : cocher, décocher, scanner, refaire une liste, corbeille", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-"));
+  const folder = nodeFolder(dir);
+  await core.initialize(folder);
+  const device = "11111111-2222-4333-8444-555555555555";
+  const store = await core.save(folder, "stores", core.create({ name: "Épicerie" }));
+  const milk = await core.save(folder, "products", core.create({ name: "Lait", barcode: { value: "3000000000017", format: "EAN_13" }, storeId: store.id }));
+  const list = await core.saveList(folder, core.create({ name: "Samedi" }));
+  const item = await core.save(folder, `lists/${list.id}`, core.create({ productId: milk.id, quantity: 2 }));
+  await core.save(folder, `lists/${list.id}`, core.create({ name: "Fleurs" }));
+
+  let s = await core.load(folder);
+  assert.equal(core.productByBarcode(s, "3000000000017").id, milk.id);
+  assert.equal(core.productByBarcode(s, "999"), null);
+  let h = await core.loadHistory(folder);
+  await core.setChecked(folder, device, s, h, list.id, s.lists.get(list.id).items.get(item.id), true);
+  s = await core.load(folder);
+  h = await core.loadHistory(folder);
+  assert.equal(h.purchases.length, 1);
+  assert.equal(h.purchases[0].storeId, store.id); // magasin habituel du produit, la liste n'en a pas
+  assert.equal(h.purchases[0].quantity, 2);
+  assert.equal(core.listItems(s, list.id).pop().id, item.id); // coché : en bas
+  await core.setChecked(folder, device, s, h, list.id, s.lists.get(list.id).items.get(item.id), false);
+  h = await core.loadHistory(folder);
+  assert.equal(h.purchases.length, 0);
+  assert.equal(h.cancelled.size, 1);
+  const lines = (await folder.readText(`history/${device}.jsonl`)).trim().split("\n");
+  assert.equal(lines.length, 2);
+
+  s = await core.load(folder);
+  const again = await core.copyList(folder, s, list.id, "Samedi suivant");
+  s = await core.load(folder);
+  assert.deepEqual(core.listItems(s, again.id).map((i) => core.itemName(s, i)).sort(), ["Fleurs", "Lait"]);
+  assert.ok(core.listItems(s, again.id).every((i) => !i.checked));
+
+  await core.remove(folder, `lists/${list.id}`, s.lists.get(list.id).items.get(item.id));
+  await core.remove(folder, "products", milk);
+  s = await core.load(folder);
+  await core.saveList(folder, { ...s.lists.get(again.id).list, deletedAt: core.now() });
+  s = await core.load(folder);
+  assert.equal(core.activeLists(s).length, 1);
+  assert.equal(await core.emptyTrash(folder, s), 2); // l'article Lait et la liste « Samedi suivant »
+  s = await core.load(folder);
+  assert.deepEqual([...s.lists.keys()], [list.id]);
+  assert.equal(s.lists.get(list.id).items.size, 1);
+  assert.equal(s.products.size, 0);
 });

@@ -61,6 +61,19 @@ data class Snapshot(
     fun activeLists(): List<ShoppingList> = lists.values.map { it.list }.active().filter { !it.archived }
     fun archivedLists(): List<ShoppingList> = lists.values.map { it.list }.active().filter { it.archived }
     fun store(id: String?): Store? = id?.let { stores[it]?.value?.takeUnless(Entity::isDeleted) }
+    fun product(id: String?): Product? = id?.let { products[it]?.value?.takeUnless(Entity::isDeleted) }
+    fun list(id: String?): ShoppingList? = id?.let { lists[it]?.list?.value?.takeUnless(Entity::isDeleted) }
+
+    /** Articles actifs d'une liste : non cochés d'abord, puis par ordre de création (§ 4.5). */
+    fun listItems(listId: String): List<ListItem> =
+        lists[listId]?.items?.values?.active().orEmpty().sortedWith(compareBy<ListItem> { it.checked }.thenBy { it.createdAt })
+
+    /** Nom affiché d'un article : son nom libre, sinon celui du produit (§ 4.5). */
+    fun itemName(item: ListItem): String = item.name ?: product(item.productId)?.name ?: "?"
+
+    /** Premier article du catalogue actif portant ce code-barres. */
+    fun productByBarcode(value: String): Product? =
+        value.trim().takeIf { it.isNotEmpty() }?.let { v -> activeProducts().firstOrNull { it.barcode?.value == v } }
 
     /** Chemin de la photo [slot] de l'objet [id] de [dir], ou null si elle n'existe pas. */
     fun photo(dir: String, id: String, slot: String): String? = photoPath(dir, id, slot).takeIf { it in photos }
@@ -148,6 +161,102 @@ class MarkGoFolder(private val store: FolderStore) {
     fun saveStore(value: Store, raw: JsonObject? = null) =
         save("$STORES/${value.id}.json", Store.serializer(), value, raw)
 
+    fun saveProduct(value: Product, raw: JsonObject? = null) =
+        save("$PRODUCTS/${value.id}.json", Product.serializer(), value, raw)
+
+    fun saveList(value: ShoppingList, raw: JsonObject? = null) =
+        save("$LISTS/${value.id}/$LIST_META", ShoppingList.serializer(), value, raw)
+
+    fun saveItem(listId: String, value: ListItem, raw: JsonObject? = null) =
+        save("$LISTS/$listId/${value.id}.json", ListItem.serializer(), value, raw)
+
+    fun deleteProduct(stored: Stored<Product>, now: Instant = Timestamps.now()) =
+        saveProduct(stored.value.copy(deletedAt = now, updatedAt = now), stored.raw)
+
+    fun restoreProduct(stored: Stored<Product>, now: Instant = Timestamps.now()) =
+        saveProduct(stored.value.copy(deletedAt = null, updatedAt = now), stored.raw)
+
+    fun deleteList(stored: Stored<ShoppingList>, now: Instant = Timestamps.now()) =
+        saveList(stored.value.copy(deletedAt = now, updatedAt = now), stored.raw)
+
+    fun restoreList(stored: Stored<ShoppingList>, now: Instant = Timestamps.now()) =
+        saveList(stored.value.copy(deletedAt = null, updatedAt = now), stored.raw)
+
+    fun deleteItem(listId: String, stored: Stored<ListItem>, now: Instant = Timestamps.now()) =
+        saveItem(listId, stored.value.copy(deletedAt = now, updatedAt = now), stored.raw)
+
+    /** Nouvelle liste reprenant les articles d'une autre, décochés (« refaire la liste »). */
+    fun copyList(snapshot: Snapshot, listId: String, name: String, now: Instant = Timestamps.now()): ShoppingList {
+        val source = snapshot.lists.getValue(listId)
+        val list = ShoppingList(id = newId(), name = name, storeId = source.list.value.storeId, createdAt = now, updatedAt = now)
+        saveList(list)
+        snapshot.listItems(listId).forEachIndexed { i, item ->
+            // Horodatages décalés d'une milliseconde pour garder l'ordre d'origine.
+            val t = now.plusMillis(i.toLong())
+            val copy = item.copy(id = newId(), checked = false, checkedAt = null, demo = false, createdAt = t, updatedAt = t)
+            saveItem(list.id, copy, source.items[item.id]?.raw?.let { JsonObject(it - setOf("checked", "checkedAt", "demo")) })
+        }
+        return list
+    }
+
+    // --- Historique (§ 8) ---
+
+    fun loadHistory(): History {
+        val texts = store.list(HISTORY)
+            .filter { !it.isDirectory && it.name.endsWith(".jsonl") && !it.name.startsWith(".") && !CONFLICT_RE.containsMatchIn(it.name) }
+            .mapNotNull { store.readText("$HISTORY/${it.name}") }
+        return Histories.parse(texts)
+    }
+
+    /** Ajoute un événement au journal de cet appareil, en ajout seul (§ 8). */
+    fun appendHistory(deviceId: String, fields: Map<String, Any?>, now: Instant = Timestamps.now()): String {
+        check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
+        require(UUID_RE.matches(deviceId)) { "identifiant d'appareil invalide" }
+        val id = newId()
+        val obj = buildJsonObject {
+            put("id", JsonPrimitive(id))
+            put("at", JsonPrimitive(Timestamps.format(now)))
+            for ((k, v) in fields) when (v) {
+                null -> {}
+                is String -> if (v.isNotEmpty()) put(k, JsonPrimitive(v))
+                is Number -> put(k, JsonPrimitive(v))
+                else -> put(k, JsonPrimitive(v.toString()))
+            }
+        }
+        val path = "$HISTORY/$deviceId.jsonl"
+        var text = store.readText(path).orEmpty()
+        if (text.isNotEmpty() && !text.endsWith("\n")) text += "\n"
+        store.writeTextAtomic(path, text + LINE_JSON.encodeToString(JsonObject.serializer(), obj) + "\n")
+        return id
+    }
+
+    /**
+     * Coche ou décoche un article (§ 4.5, § 8). Cocher écrit un achat ; décocher annule le dernier achat
+     * non annulé de cet article, quel que soit l'appareil qui l'a écrit.
+     */
+    fun setChecked(deviceId: String, snapshot: Snapshot, history: History, listId: String, stored: Stored<ListItem>, checked: Boolean, now: Instant = Timestamps.now()) {
+        val item = stored.value
+        if (item.checked == checked) return
+        if (checked) {
+            saveItem(listId, item.copy(checked = true, checkedAt = now, updatedAt = now), stored.raw)
+            val product = snapshot.product(item.productId)
+            appendHistory(deviceId, mapOf(
+                "type" to "purchase",
+                "productId" to item.productId,
+                "name" to snapshot.itemName(item),
+                "quantity" to item.quantity,
+                "storeId" to (snapshot.list(listId)?.storeId ?: product?.storeId),
+                "listId" to listId,
+                "itemId" to item.id,
+            ), now)
+        } else {
+            saveItem(listId, item.copy(checked = false, checkedAt = null, updatedAt = now), stored.raw)
+            history.purchases.lastOrNull { it.itemId == item.id }?.let {
+                appendHistory(deviceId, mapOf("type" to "cancel", "ref" to it.id), now)
+            }
+        }
+    }
+
     /** Enregistre une photo déjà préparée (JPEG réduit, sans EXIF, § 7) sous [path] (voir [photoPath]). */
     fun savePhoto(path: String, jpeg: ByteArray) {
         check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
@@ -179,18 +288,30 @@ class MarkGoFolder(private val store: FolderStore) {
         saveStore(stored.value.copy(deletedAt = null, updatedAt = now), stored.raw)
 
     /**
-     * Vide la corbeille (§ 5.1) : efface les fichiers des cartes et magasins supprimés, avec leurs photos.
-     * Renvoie le nombre d'objets effacés.
+     * Vide la corbeille (§ 5.1) : efface cartes, magasins, articles et listes supprimés, avec leurs photos,
+     * ainsi que les articles retirés des listes. Renvoie le nombre d'objets effacés (hors articles de liste).
      */
     fun emptyTrash(snapshot: Snapshot): Int {
         check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
         val gone = snapshot.cards.values.filter { it.value.isDeleted }.map { CARDS to it.value.id } +
-            snapshot.stores.values.filter { it.value.isDeleted }.map { STORES to it.value.id }
+            snapshot.stores.values.filter { it.value.isDeleted }.map { STORES to it.value.id } +
+            snapshot.products.values.filter { it.value.isDeleted }.map { PRODUCTS to it.value.id }
         for ((dir, id) in gone) {
             store.delete("$dir/$id.json")
             snapshot.photos.filter { it.startsWith("$dir/$id.") }.forEach { store.delete(it) }
         }
-        return gone.size
+        var count = gone.size
+        for ((listId, folder) in snapshot.lists) {
+            val dir = "$LISTS/$listId"
+            if (folder.list.value.isDeleted) {
+                store.list(dir).filter { !it.isDirectory }.forEach { store.delete("$dir/${it.name}") }
+                store.delete(dir)
+                count++
+            } else {
+                folder.items.values.filter { it.value.isDeleted }.forEach { store.delete("$dir/${it.value.id}.json") }
+            }
+        }
+        return count
     }
 
     /**
@@ -311,6 +432,8 @@ class MarkGoFolder(private val store: FolderStore) {
         const val PRODUCTS = "products"
         const val LISTS = "lists"
         const val LIST_META = "_list.json"
+        const val HISTORY = "history"
+        private val LINE_JSON = kotlinx.serialization.json.Json { explicitNulls = false }
         /** Dossier des photos du schéma 1, lu seulement par la migration. */
         const val PHOTOS = "photos"
     }

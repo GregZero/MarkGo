@@ -92,4 +92,25 @@ class SamplesTest {
     fun noProblemsExceptKnownOnes() {
         assertEquals(emptyList(), snapshot.problems)
     }
+
+    @Test
+    fun historyAndSuggestions() {
+        val history = folder.loadHistory()
+        val h = expected["history"]!!.jsonObject
+        assertEquals(h["parsedLines"]!!.jsonPrimitive.content.toInt(), history.parsedLines)
+        assertEquals(h["ignoredLines"]!!.jsonPrimitive.content.toInt(), history.ignoredLines)
+        assertEquals(ids("history", "cancelledPurchases"), history.cancelled.sorted())
+
+        val sug = expected["suggestions"]!!.jsonObject
+        val now = java.time.Instant.parse(sug["now"]!!.jsonPrimitive.content)
+        val all = Histories.suggestions(snapshot, history, now)
+        assertEquals(sug["order"]!!.jsonArray.map { it.jsonPrimitive.content }, all.map { it.product.id })
+        val ratios = sug["ratios"]!!.jsonObject
+        for (s in all) assertEquals(ratios[s.product.id]!!.jsonPrimitive.content.toDouble(), Math.round(s.ratio * 10000) / 10000.0)
+        val forList = sug["forList"]!!.jsonObject
+        assertEquals(
+            forList["order"]!!.jsonArray.map { it.jsonPrimitive.content },
+            Histories.suggestions(snapshot, history, now, forList["listId"]!!.jsonPrimitive.content).map { it.product.id },
+        )
+    }
 }

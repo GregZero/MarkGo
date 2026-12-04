@@ -196,4 +196,51 @@ class WriteTest {
         assertEquals(Instant.parse("2026-10-15T15:30:00Z"), Timestamps.parse("2026-10-15T15:30:00Z"))
         assertEquals("2026-10-15T15:30:00.000Z", Timestamps.format(Instant.parse("2026-10-15T15:30:00Z")))
     }
+
+    @Test
+    fun shoppingCheckUncheckCopyAndTrash() {
+        val dir = Files.createTempDirectory("markgo")
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        folder.initialize()
+        val device = "11111111-2222-4333-8444-555555555555"
+        val t = Instant.parse("2026-12-04T10:00:00Z")
+        val store = Store(id = newId(), name = "Épicerie", createdAt = t, updatedAt = t).also { folder.saveStore(it) }
+        val milk = Product(id = newId(), name = "Lait", barcode = Barcode("3000000000017", "EAN_13"), storeId = store.id, createdAt = t, updatedAt = t)
+        folder.saveProduct(milk)
+        val list = ShoppingList(id = newId(), name = "Samedi", createdAt = t, updatedAt = t).also { folder.saveList(it) }
+        val item = ListItem(id = newId(), productId = milk.id, quantity = 2.0, createdAt = t, updatedAt = t)
+        folder.saveItem(list.id, item)
+        folder.saveItem(list.id, ListItem(id = newId(), name = "Fleurs", createdAt = t.plusMillis(1), updatedAt = t))
+
+        var s = folder.load()
+        assertEquals(milk.id, s.productByBarcode(" 3000000000017 ")?.id)
+        folder.setChecked(device, s, folder.loadHistory(), list.id, s.lists[list.id]!!.items[item.id]!!, true, t)
+        s = folder.load()
+        var h = folder.loadHistory()
+        assertEquals(1, h.purchases.size)
+        assertEquals(store.id, h.purchases[0].storeId)
+        assertEquals(2.0, h.purchases[0].quantity)
+        assertEquals(item.id, s.listItems(list.id).last().id)
+        folder.setChecked(device, s, h, list.id, s.lists[list.id]!!.items[item.id]!!, false, t)
+        h = folder.loadHistory()
+        assertEquals(0, h.purchases.size)
+        assertEquals(1, h.cancelled.size)
+        assertEquals(2, dir.resolve("history/$device.jsonl").readText().trim().lines().size)
+
+        s = folder.load()
+        val again = folder.copyList(s, list.id, "Samedi suivant", t)
+        s = folder.load()
+        assertEquals(listOf("Lait", "Fleurs"), s.listItems(again.id).map { s.itemName(it) })
+
+        folder.deleteItem(list.id, s.lists[list.id]!!.items[item.id]!!)
+        folder.deleteProduct(s.products[milk.id]!!)
+        folder.deleteList(s.lists[again.id]!!.list)
+        s = folder.load()
+        assertEquals(1, s.activeLists().size)
+        assertEquals(2, folder.emptyTrash(s))
+        s = folder.load()
+        assertEquals(listOf(list.id), s.lists.keys.toList())
+        assertEquals(1, s.lists[list.id]!!.items.size)
+        assertTrue(s.products.isEmpty())
+    }
 }

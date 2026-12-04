@@ -139,15 +139,41 @@
     });
     await card({ name: "Pharmacie des Halles", barcode: { value: ean("9638507"), format: "EAN_8" }, color: "#388E3C" });
     await card({ name: "Boulangerie Martin", storeId: bakery.id, cardNumber: "0815", color: "#F57C00", notes: "10 tampons = 1 baguette" });
+
+    // Articles et liste de courses (0.5.0).
+    const product = (name, fields) => core.save(folder, "products", core.create({ name, ...fields, demo: true }));
+    const ean13 = (digits) => ({ value: ean(digits), format: "EAN_13" });
+    const milk = await product("Lait demi-écrémé", { category: "Crèmerie", barcode: ean13("200000000101"), storeId: supermarket.id });
+    const pasta = await product("Pâtes", { category: "Épicerie", barcode: ean13("200000000102"), storeId: supermarket.id });
+    const coffee = await product("Café moulu", { category: "Épicerie", barcode: ean13("200000000103") });
+    const apples = await product("Pommes", { category: "Fruits et légumes", defaultUnit: "kg", storeId: supermarket.id });
+    await product("Pain de mie", { category: "Boulangerie", storeId: bakery.id });
+    await product("Ampoules LED", { category: "Bricolage", barcode: ean13("200000000104"), storeId: diy.id });
+    const list = await core.saveList(folder, core.create({ name: "Courses de la semaine", storeId: supermarket.id, demo: true }));
+    const items = [
+      { productId: milk.id, quantity: 2 },
+      { productId: apples.id, quantity: 1.5, unit: "kg" },
+      { productId: pasta.id },
+      { productId: coffee.id, notes: "Arabica" },
+      { name: "Piles AA", quantity: 4 },
+    ];
+    for (const item of items) await core.save(folder, `lists/${list.id}`, core.create({ ...item, demo: true }));
   }
 
   function hasDemoData(snapshot) {
-    return core.active(snapshot.cards).some((c) => c.demo) || core.active(snapshot.stores).some((s) => s.demo);
+    return (
+      ["cards", "stores", "products"].some((dir) => core.active(snapshot[dir]).some((o) => o.demo)) ||
+      core.activeLists(snapshot).concat(core.archivedLists(snapshot)).some((l) => l.demo)
+    );
   }
 
   async function removeDemoData(folder, snapshot) {
-    for (const c of core.active(snapshot.cards).filter((c) => c.demo)) await core.remove(folder, "cards", c);
-    for (const s of core.active(snapshot.stores).filter((s) => s.demo)) await core.remove(folder, "stores", s);
+    for (const dir of ["cards", "stores", "products"]) {
+      for (const o of core.active(snapshot[dir]).filter((o) => o.demo)) await core.remove(folder, dir, o);
+    }
+    for (const l of core.activeLists(snapshot).concat(core.archivedLists(snapshot)).filter((l) => l.demo)) {
+      await core.saveList(folder, { ...l, deletedAt: core.now() });
+    }
   }
 
   const api = { parseCsv, acceptsLoyaltyCard, parseLoyaltyCard, importLoyaltyCard, argbToHex, ean, addDemoData, hasDemoData, removeDemoData };

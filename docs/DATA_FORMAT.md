@@ -130,7 +130,7 @@ Objet `account` :
 
 ### 4.3 Produit (`products/<id>.json`)
 
-Catalogue des produits achetés régulièrement.
+Catalogue des produits achetés régulièrement, affiché dans la section « Articles » de l'application. Sa photo éventuelle est `products/<id>.photo.jpg` (§ 7).
 
 | Champ | Type | Obligatoire | Description |
 |---|---|---|---|
@@ -138,6 +138,7 @@ Catalogue des produits achetés régulièrement.
 | `barcode` | code-barres | non | Code-barres du produit (EAN le plus souvent) |
 | `category` | chaîne | non | Rayon ou catégorie, texte libre (ex. « Crèmerie ») |
 | `defaultUnit` | chaîne | non | Unité proposée par défaut (ex. « kg », « paquet ») |
+| `storeId` | UUID | non | Magasin habituel (depuis 0.5.0) |
 | `notes` | chaîne | non | Notes libres |
 
 ### 4.4 Liste de courses (`lists/<listId>/_list.json`)
@@ -166,7 +167,13 @@ Un dossier de liste sans `_list.json` (par exemple pendant une synchronisation p
 
 Au moins un des champs `productId` ou `name` doit être présent. Si les deux le sont, `productId` sert au calcul des suggestions et `name` remplace le nom du produit à l'affichage.
 
-L'ordre d'affichage est celui de `createdAt` ; l'application peut regrouper par `category` du produit.
+L'ordre d'affichage est celui de `createdAt`, articles cochés en dernier ; l'application peut regrouper par `category` du produit.
+
+**Cocher** un article pose `checked` et `checkedAt` et ajoute un achat à l'historique (§ 8.1). Le magasin de l'achat est celui de la liste, sinon le magasin habituel du produit. **Décocher** retire `checked` et `checkedAt` et annule (§ 8.2) le dernier achat non annulé portant cet `itemId`.
+
+**Scanner un code-barres** en magasin cherche le produit actif dont `barcode.value` est égal au code lu, puis coche le premier article non coché de la liste qui le cite.
+
+**Refaire une liste** crée une nouvelle liste (même magasin) avec une copie décochée de chaque article actif, sous de nouveaux identifiants.
 
 ## 5. Suppression logique
 
@@ -178,7 +185,7 @@ Les objets supprimés sont masqués partout. Une référence vers un objet suppr
 
 Les objets supprimés forment la corbeille. **Restaurer** un objet retire `deletedAt` et met à jour `updatedAt`.
 
-**Vider la corbeille** (action explicite de l'utilisateur, depuis 0.4.3) efface pour de bon les fichiers des cartes et des magasins supprimés, avec leurs photos (`<id>.*.jpg`). Syncthing propage ces effacements. Limite connue : un appareil resté hors ligne qui aurait modifié un de ces objets entre-temps le fera réapparaître ; il suffit alors de le supprimer à nouveau.
+**Vider la corbeille** (action explicite de l'utilisateur, depuis 0.4.3) efface pour de bon les fichiers des cartes, magasins et produits supprimés, avec leurs photos (`<id>.*.jpg`), le dossier entier des listes supprimées et, dans les autres listes, les fichiers des articles retirés (depuis 0.5.0). Syncthing propage ces effacements. Limite connue : un appareil resté hors ligne qui aurait modifié un de ces objets entre-temps le fera réapparaître ; il suffit alors de le supprimer à nouveau.
 
 ## 6. Écriture et conflits
 

@@ -19,12 +19,15 @@ class DemoDataTest {
         assertTrue(DemoData.hasActive(withDemo))
         assertEquals(6, withDemo.activeCards().size)
         assertEquals(3, withDemo.activeStores().size)
+        assertEquals(6, withDemo.activeProducts().size)
+        assertEquals(5, withDemo.listItems(withDemo.activeLists().single().id).size)
         // Chaque magasin référencé par une carte de démo existe.
         withDemo.activeCards().mapNotNull { it.storeId }.forEach { assertTrue(withDemo.store(it) != null) }
 
         DemoData.remove(folder, withDemo)
         val after = folder.load()
         assertFalse(DemoData.hasActive(after))
+        assertTrue(after.activeLists().isEmpty() && after.activeProducts().isEmpty())
         assertEquals(listOf(mine.id), after.activeCards().map { it.id })
     }
 

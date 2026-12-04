@@ -176,6 +176,159 @@
     return product ? product.name : "?";
   }
 
+  /** Articles actifs, par nom. */
+  function sortedProducts(snapshot) {
+    return active(snapshot.products).sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
+  }
+
+  /** Articles actifs d'une liste (§ 4.5), non cochés d'abord, puis par ordre de création. */
+  function listItems(snapshot, listId) {
+    const folder = snapshot.lists.get(listId);
+    if (!folder) return [];
+    return active(folder.items).sort(
+      (a, b) => (a.checked === true) - (b.checked === true) || time(a.createdAt) - time(b.createdAt),
+    );
+  }
+
+  /** Premier article actif dont le code-barres vaut `value`, ou null. */
+  function productByBarcode(snapshot, value) {
+    const v = (value || "").trim();
+    if (!v) return null;
+    return active(snapshot.products).find((p) => p.barcode && p.barcode.value === v) || null;
+  }
+
+  // --- Historique d'achat (§ 8) et suggestions (§ 9) ---
+
+  /** Lit tous les journaux history/*.jsonl. */
+  async function loadHistory(folder) {
+    const events = [];
+    let parsedLines = 0;
+    let ignoredLines = 0;
+    for (const entry of await folder.list("history")) {
+      const name = entry.name;
+      if (entry.isDirectory || !name.endsWith(".jsonl") || name.startsWith(".") || CONFLICT_RE.test(name)) continue;
+      const text = await folder.readText(`history/${name}`);
+      if (text === null) continue;
+      for (const line of text.split("\n")) {
+        if (!line.trim()) continue;
+        let ev;
+        try {
+          ev = JSON.parse(line);
+        } catch (e) {
+          ignoredLines++;
+          continue;
+        }
+        if (!ev || typeof ev !== "object" || typeof ev.id !== "string" || time(ev.at) === null) {
+          ignoredLines++;
+          continue;
+        }
+        parsedLines++;
+        events.push(ev);
+      }
+    }
+    const cancelled = new Set(events.filter((e) => e.type === "cancel" && e.ref).map((e) => e.ref));
+    const purchases = events
+      .filter((e) => e.type === "purchase" && !cancelled.has(e.id))
+      .sort((a, b) => time(a.at) - time(b.at));
+    return { purchases, cancelled, parsedLines, ignoredLines };
+  }
+
+  const DAY = 86400000;
+
+  function median(values) {
+    const v = [...values].sort((a, b) => a - b);
+    const m = Math.floor(v.length / 2);
+    return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+  }
+
+  /**
+   * Suggestions (§ 9) : [{ product, ratio, last, interval }] triées par ratio décroissant puis par nom.
+   * `listId` retire les produits déjà présents, non cochés, dans cette liste.
+   */
+  function suggestions(snapshot, history, nowMs, listId) {
+    const byProduct = new Map();
+    for (const p of history.purchases) {
+      if (!p.productId || !ref(snapshot.products, p.productId)) continue;
+      const t = time(p.at);
+      const days = byProduct.get(p.productId) || new Map();
+      const day = Math.floor(t / DAY);
+      if (!days.has(day) || t < days.get(day)) days.set(day, t);
+      byProduct.set(p.productId, days);
+    }
+    const inList = new Set(
+      listId ? listItems(snapshot, listId).filter((i) => !i.checked && i.productId).map((i) => i.productId) : [],
+    );
+    const out = [];
+    for (const [productId, days] of byProduct) {
+      const times = [...days.values()].sort((a, b) => a - b);
+      if (times.length < 2 || inList.has(productId)) continue;
+      const interval = median(times.slice(1).map((t, i) => (t - times[i]) / DAY));
+      if (interval <= 0) continue;
+      const last = times[times.length - 1];
+      const ratio = (nowMs - last) / DAY / interval;
+      if (ratio >= 0.8) out.push({ product: snapshot.products.get(productId), ratio, last, interval });
+    }
+    return out.sort(
+      (a, b) => b.ratio - a.ratio || a.product.name.localeCompare(b.product.name, "fr", { sensitivity: "base" }),
+    );
+  }
+
+  /** Ajoute un événement au journal de cet appareil (§ 8), en ajout seul. */
+  async function appendHistory(folder, deviceId, event) {
+    if (!UUID_RE.test(deviceId)) throw new Error("identifiant d'appareil invalide");
+    const p = `history/${deviceId}.jsonl`;
+    let text = (await folder.readText(p)) || "";
+    if (text && !text.endsWith("\n")) text += "\n";
+    const ev = clean({ id: newId(), at: now(), ...event });
+    await folder.writeText(p, text + JSON.stringify(ev) + "\n");
+    return ev;
+  }
+
+  /**
+   * Coche ou décoche un article (§ 4.5, § 8). Cocher écrit un achat ; décocher annule le dernier achat
+   * non annulé de cet article, quel que soit l'appareil qui l'a écrit.
+   */
+  async function setChecked(folder, deviceId, snapshot, history, listId, item, checked) {
+    if (!!item.checked === checked) return item;
+    const list = snapshot.lists.get(listId).list;
+    if (checked) {
+      const written = await save(folder, `lists/${listId}`, { ...item, checked: true, checkedAt: now() });
+      const product = ref(snapshot.products, item.productId);
+      await appendHistory(folder, deviceId, {
+        type: "purchase",
+        productId: item.productId,
+        name: itemName(snapshot, item),
+        quantity: item.quantity,
+        storeId: list.storeId || (product && product.storeId),
+        listId,
+        itemId: item.id,
+      });
+      return written;
+    }
+    const written = await save(folder, `lists/${listId}`, { ...item, checked: false, checkedAt: null });
+    const purchase = [...history.purchases].reverse().find((p) => p.itemId === item.id);
+    if (purchase) await appendHistory(folder, deviceId, { type: "cancel", ref: purchase.id });
+    return written;
+  }
+
+  /** Enregistre la fiche d'une liste (`lists/<id>/_list.json`). */
+  async function saveList(folder, list) {
+    const written = clean({ ...list, updatedAt: now() });
+    await folder.writeText(`lists/${written.id}/_list.json`, encode(written));
+    return written;
+  }
+
+  /** Nouvelle liste reprenant les articles non supprimés d'une autre, décochés (« refaire la liste »). */
+  async function copyList(folder, snapshot, listId, name) {
+    const source = snapshot.lists.get(listId).list;
+    const list = await saveList(folder, create({ name, storeId: source.storeId }));
+    for (const item of listItems(snapshot, listId)) {
+      const { id, createdAt, updatedAt, checked, checkedAt, demo, ...fields } = item;
+      await save(folder, `lists/${list.id}`, create(fields));
+    }
+    return list;
+  }
+
   // --- Écriture (DATA_FORMAT.md § 3, § 5, § 7) ---
   // Un objet lu est gardé tel quel (JSON d'origine) : modifier une copie avec {...obj, champ: valeur}
   // conserve automatiquement les champs inconnus. Mettre un champ à null pour l'effacer.
@@ -266,17 +419,31 @@
     return save(folder, dir, { ...obj, deletedAt: null });
   }
 
-  /** Vide la corbeille (§ 5.1) : efface cartes et magasins supprimés, avec leurs photos. */
+  /**
+   * Vide la corbeille (§ 5.1) : efface cartes, magasins, articles et listes supprimés, avec leurs photos,
+   * ainsi que les articles retirés des listes. Renvoie le nombre d'objets effacés (hors articles de liste).
+   */
   async function emptyTrash(folder, snapshot) {
-    const gone = [
-      ...[...snapshot.cards.values()].filter(isDeleted).map((o) => ["cards", o.id]),
-      ...[...snapshot.stores.values()].filter(isDeleted).map((o) => ["stores", o.id]),
-    ];
+    const gone = [];
+    for (const dir of ["cards", "stores", "products"]) {
+      for (const o of snapshot[dir].values()) if (isDeleted(o)) gone.push([dir, o.id]);
+    }
     for (const [dir, id] of gone) {
       await folder.delete(`${dir}/${id}.json`);
       for (const p of snapshot.photos) if (p.startsWith(`${dir}/${id}.`)) await folder.delete(p);
     }
-    return gone.length;
+    let count = gone.length;
+    for (const [listId, { list, items }] of snapshot.lists) {
+      const dir = `lists/${listId}`;
+      if (isDeleted(list)) {
+        for (const entry of await folder.list(dir)) if (!entry.isDirectory) await folder.delete(`${dir}/${entry.name}`);
+        await folder.delete(dir);
+        count++;
+      } else {
+        for (const item of items.values()) if (isDeleted(item)) await folder.delete(`${dir}/${item.id}.json`);
+      }
+    }
+    return count;
   }
 
   /** Champs photo du schéma 1, par dossier, et nom de la photo correspondante (§ 11.1). */
@@ -377,6 +544,15 @@
     deletePhoto,
     iconLabel,
     ICON_TEXT_MAX,
+    sortedProducts,
+    listItems,
+    productByBarcode,
+    loadHistory,
+    suggestions,
+    appendHistory,
+    setChecked,
+    saveList,
+    copyList,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

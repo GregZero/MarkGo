@@ -5,7 +5,7 @@ import java.time.Instant
 /**
  * Données de démonstration pour essayer l'application sans saisir de vraies cartes.
  * Chaque objet créé porte `demo: true` (DATA_FORMAT.md § 3.1) et peut être retiré d'un coup.
- * À compléter à chaque nouvelle fonction (produits et listes en 0.5.0).
+ * À compléter à chaque nouvelle fonction.
  */
 object DemoData {
 
@@ -44,18 +44,45 @@ object DemoData {
         card("Boulangerie Martin") {
             copy(storeId = bakery.id, cardNumber = "0815", color = "#F57C00", notes = "10 tampons = 1 baguette")
         }
+
+        // Articles et liste de courses (0.5.0).
+        fun product(name: String, category: String, barcode: String? = null, store: Store? = null, unit: String? = null) =
+            Product(
+                id = newId(), name = name, category = category, barcode = barcode?.let { Barcode(ean(it), "EAN_13") },
+                storeId = store?.id, defaultUnit = unit, createdAt = now, updatedAt = now, demo = true,
+            ).also { folder.saveProduct(it) }
+
+        val milk = product("Lait demi-écrémé", "Crèmerie", "200000000101", supermarket)
+        val pasta = product("Pâtes", "Épicerie", "200000000102", supermarket)
+        val coffee = product("Café moulu", "Épicerie", "200000000103")
+        val apples = product("Pommes", "Fruits et légumes", store = supermarket, unit = "kg")
+        product("Pain de mie", "Boulangerie", store = bakery)
+        product("Ampoules LED", "Bricolage", "200000000104", diy)
+        val list = ShoppingList(id = newId(), name = "Courses de la semaine", storeId = supermarket.id, createdAt = now, updatedAt = now, demo = true)
+        folder.saveList(list)
+        listOf(
+            ListItem(id = "", productId = milk.id, quantity = 2.0, createdAt = now, updatedAt = now),
+            ListItem(id = "", productId = apples.id, quantity = 1.5, unit = "kg", createdAt = now, updatedAt = now),
+            ListItem(id = "", productId = pasta.id, createdAt = now, updatedAt = now),
+            ListItem(id = "", productId = coffee.id, notes = "Arabica", createdAt = now, updatedAt = now),
+            ListItem(id = "", name = "Piles AA", quantity = 4.0, createdAt = now, updatedAt = now),
+        ).forEachIndexed { i, item ->
+            val t = now.plusMillis(i.toLong())
+            folder.saveItem(list.id, item.copy(id = newId(), createdAt = t, updatedAt = t, demo = true))
+        }
     }
 
     /** Supprime (logiquement) tous les objets de démonstration encore actifs. */
     fun remove(folder: MarkGoFolder, snapshot: Snapshot, now: Instant = Timestamps.now()) {
         snapshot.cards.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteCard(it, now) }
-        snapshot.stores.values.filter { it.value.demo && !it.value.isDeleted }.forEach {
-            folder.saveStore(it.value.copy(deletedAt = now, updatedAt = now), it.raw)
-        }
+        snapshot.stores.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteStore(it, now) }
+        snapshot.products.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteProduct(it, now) }
+        snapshot.lists.values.map { it.list }.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteList(it, now) }
     }
 
     fun hasActive(snapshot: Snapshot): Boolean =
-        snapshot.activeCards().any { it.demo } || snapshot.activeStores().any { it.demo }
+        snapshot.activeCards().any { it.demo } || snapshot.activeStores().any { it.demo } ||
+            snapshot.activeProducts().any { it.demo } || snapshot.lists.values.any { it.list.value.demo && !it.list.value.isDeleted }
 
     /** Ajoute le chiffre de contrôle EAN-8 ou EAN-13 à [digits] (7 ou 12 chiffres). */
     fun ean(digits: String): String {
