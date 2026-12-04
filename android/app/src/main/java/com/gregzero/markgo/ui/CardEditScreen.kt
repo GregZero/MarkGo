@@ -92,6 +92,7 @@ fun CardEditScreen(
     var notes by rememberSaveable { mutableStateOf(card?.notes ?: "") }
     var color by rememberSaveable { mutableStateOf(card?.color) }
     var textColor by rememberSaveable { mutableStateOf(card?.textColor) }
+    var bgColor by rememberSaveable { mutableStateOf(card?.bgColor) }
     var iconText by rememberSaveable { mutableStateOf(card?.iconText ?: "") }
     var iconPhoto by rememberSaveable { mutableStateOf(card?.iconPhoto) }
     var favorite by rememberSaveable { mutableStateOf(card?.favorite ?: false) }
@@ -117,6 +118,7 @@ fun CardEditScreen(
                 account = account,
                 color = color,
                 textColor = textColor,
+                bgColor = bgColor,
                 iconText = iconText.clean(),
                 iconPhoto = iconPhoto,
                 photoFront = photoFront,
@@ -214,7 +216,8 @@ fun CardEditScreen(
                 PhotoSlot(stringResource(R.string.photo_back), photoBack, loadPhoto, onAddPhoto, Modifier.weight(1f)) { photoBack = it }
             }
 
-            IconEditor(IconShape.Card, name, IconDraft(color, textColor, iconText, iconPhoto), loadPhoto, onAddIconPhoto) {
+            IconEditor(IconShape.Card, name, IconDraft(color, textColor, iconText, iconPhoto, bgColor), loadPhoto, onAddIconPhoto) {
+                bgColor = it.bgColor
                 color = it.color
                 textColor = it.textColor
                 iconText = it.iconText
@@ -422,6 +425,7 @@ class IconDraft(
     val textColor: String?,
     val iconText: String,
     val iconPhoto: String?,
+    val bgColor: String? = null,
 )
 
 /** Section « Icône » : aperçu, texte libre, petite photo, couleurs du contour et du texte. */
@@ -436,23 +440,27 @@ internal fun IconEditor(
 ) {
     Text(stringResource(R.string.icon_title), style = MaterialTheme.typography.titleSmall)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        EntityIcon(shape, name.ifBlank { "?" }, draft.color, draft.textColor, draft.iconText, draft.iconPhoto, loadPhoto, height = 56.dp)
+        EntityIcon(shape, name.ifBlank { "?" }, draft.color, draft.textColor, draft.iconText, draft.iconPhoto, loadPhoto, height = 56.dp, bgColor = draft.bgColor)
         OutlinedTextField(
             value = draft.iconText,
-            onValueChange = { onChange(IconDraft(draft.color, draft.textColor, it.take(12), draft.iconPhoto)) },
+            onValueChange = { onChange(IconDraft(draft.color, draft.textColor, it.take(12), draft.iconPhoto, draft.bgColor)) },
             label = { Text(stringResource(R.string.icon_text)) },
             placeholder = { Text(iconLabel(name, null)) },
             singleLine = true,
             modifier = Modifier.weight(1f),
         )
         PhotoSlot(stringResource(R.string.icon_photo), draft.iconPhoto, loadPhoto, onAddIconPhoto, Modifier.width(88.dp)) {
-            onChange(IconDraft(draft.color, draft.textColor, draft.iconText, it))
+            onChange(IconDraft(draft.color, draft.textColor, draft.iconText, it, draft.bgColor))
         }
     }
     Text(stringResource(R.string.edit_color), style = MaterialTheme.typography.titleSmall)
-    ColorRow(draft.color) { onChange(IconDraft(it, draft.textColor, draft.iconText, draft.iconPhoto)) }
+    ColorRow(draft.color) { onChange(IconDraft(it, draft.textColor, draft.iconText, draft.iconPhoto, draft.bgColor)) }
     Text(stringResource(R.string.edit_text_color), style = MaterialTheme.typography.titleSmall)
     ColorRow(draft.textColor, noneLabel = R.string.edit_text_color_same) {
-        onChange(IconDraft(draft.color, it, draft.iconText, draft.iconPhoto))
+        onChange(IconDraft(draft.color, it, draft.iconText, draft.iconPhoto, draft.bgColor))
+    }
+    Text(stringResource(R.string.edit_bg_color), style = MaterialTheme.typography.titleSmall)
+    ColorRow(draft.bgColor, noneLabel = R.string.edit_bg_none) {
+        onChange(IconDraft(draft.color, draft.textColor, draft.iconText, draft.iconPhoto, it))
     }
 }

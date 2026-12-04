@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.4.3";
+  const VERSION = "0.4.4";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -69,9 +69,9 @@
   // Icônes en contour (0.4.2), même dessin qu'Android (Icons.kt) : repère de 80 de haut, trait de 4.
   const SVG = "http://www.w3.org/2000/svg";
   const ICON_SHAPES = {
-    card: { width: 100, letterY: 49, paths: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z", "M0 18 H100"] },
-    store: { width: 100, letterY: 51, paths: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22"] },
-    list: { width: 82, letterY: 54, paths: ["M0 0 H62 L82 20 V80 H0 Z", "M62 0 V20 H82", "M10 16 l5 5 l10 -10", "M32 16 H50"] },
+    card: { width: 100, letterY: 49, fills: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z"], paths: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z", "M0 18 H100"] },
+    store: { width: 100, letterY: 51, fills: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22 Z"], paths: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22"] },
+    list: { width: 82, letterY: 54, fills: ["M0 0 H62 L82 20 V80 H0 Z"], paths: ["M0 0 H62 L82 20 V80 H0 Z", "M62 0 V20 H82", "M10 16 l5 5 l10 -10", "M32 16 H50"] },
   };
 
   // Zone de la photo d'icône et largeur utile du texte, par forme (mêmes valeurs qu'Android, Icons.kt).
@@ -105,6 +105,15 @@
     svg.setAttribute("class", "icon");
     svg.setAttribute("aria-hidden", "true");
     const stroke = color(obj.color) || "currentColor";
+    const fill = color(obj.bgColor);
+    if (fill) {
+      for (const d of shape.fills) {
+        const path = document.createElementNS(SVG, "path");
+        path.setAttribute("d", d);
+        path.setAttribute("fill", fill);
+        svg.append(path);
+      }
+    }
     for (const d of shape.paths) {
       const path = document.createElementNS(SVG, "path");
       path.setAttribute("d", d);
@@ -521,6 +530,8 @@
       colorPicker(draft.color, (c) => ((draft.color = c), paint())),
       el("div", { class: "label" }, "Couleur du texte (∅ : comme le contour)"),
       colorPicker(draft.textColor, (c) => ((draft.textColor = c), paint()), "Comme le contour"),
+      el("div", { class: "label" }, "Couleur de fond (∅ : transparent)"),
+      colorPicker(draft.bgColor, (c) => ((draft.bgColor = c), paint()), "Transparent"),
     ];
   }
 
@@ -631,6 +642,7 @@
           cardNumber: value("cardNumber"),
           color: draft.color || null,
           textColor: draft.textColor || null,
+          bgColor: draft.bgColor || null,
           iconText: value("iconText"),
           iconPhoto: draft.iconPhoto || null,
           favorite: f.get("favorite") === "on",
@@ -718,7 +730,7 @@
       if (!value("name")) return;
       $("edit-dialog").close();
       await write(async () => {
-        const fields = { name: value("name"), address: value("address"), color: draft.color || null, textColor: draft.textColor || null, iconText: value("iconText"), iconPhoto: draft.iconPhoto || null, notes: value("notes") };
+        const fields = { name: value("name"), address: value("address"), color: draft.color || null, textColor: draft.textColor || null, bgColor: draft.bgColor || null, iconText: value("iconText"), iconPhoto: draft.iconPhoto || null, notes: value("notes") };
         await core.save(folder, "stores", isNew ? core.create(fields) : { ...store, ...fields });
       });
     });

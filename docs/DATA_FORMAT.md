@@ -101,6 +101,7 @@ Une carte de fidélité ou un compte client.
 | `photoBack` | empreinte | non | Photo du verso |
 | `color` | chaîne | non | Couleur d'affichage, `#RRGGBB` |
 | `textColor` | chaîne | non | Couleur de l'initiale dans l'icône, `#RRGGBB` ; absente : même couleur que `color` (depuis 0.4.2) |
+| `bgColor` | chaîne | non | Couleur de fond de l'icône, `#RRGGBB` ; absente : transparent (depuis 0.4.4) |
 | `iconText` | chaîne | non | Texte court affiché dans l'icône (6 caractères visibles au plus, un emoji compte pour un) ; absent : première lettre du nom, en majuscule (depuis 0.4.3) |
 | `iconPhoto` | empreinte | non | Petite photo affichée dans l'icône à la place du texte, 256 px au plus (depuis 0.4.3) |
 | `notes` | chaîne | non | Notes libres |
@@ -124,6 +125,7 @@ Objet `account` :
 | `address` | chaîne | non | Adresse libre |
 | `color` | chaîne | non | Couleur d'affichage, `#RRGGBB` |
 | `textColor` | chaîne | non | Couleur de l'initiale dans l'icône, `#RRGGBB` ; absente : même couleur que `color` (depuis 0.4.2) |
+| `bgColor` | chaîne | non | Couleur de fond de l'icône, `#RRGGBB` ; absente : transparent (depuis 0.4.4) |
 | `iconText` | chaîne | non | Texte court affiché dans l'icône (6 caractères visibles au plus, un emoji compte pour un) ; absent : première lettre du nom, en majuscule (depuis 0.4.3) |
 | `iconPhoto` | empreinte | non | Petite photo affichée dans l'icône à la place du texte, 256 px au plus (depuis 0.4.3) |
 | `notes` | chaîne | non | Notes libres (horaires, rayons…) |

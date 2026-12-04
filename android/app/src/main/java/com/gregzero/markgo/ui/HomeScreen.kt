@@ -185,7 +185,7 @@ private fun LazyListScope.cards(snapshot: Snapshot, loadPhoto: PhotoLoader, onOp
     items(cards, key = { it.id }) { card ->
         ListItem(
             modifier = Modifier.clickable { onOpen(card.id) },
-            leadingContent = { EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, card.iconPhoto, loadPhoto) },
+            leadingContent = { EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, card.iconPhoto, loadPhoto, bgColor = card.bgColor) },
             supportingContent = {
                 val store = snapshot.store(card.storeId)?.name
                 val code = card.cardNumber ?: card.barcode?.value
@@ -210,7 +210,7 @@ private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, loadPhot
         val count = cardsByStore[store.id] ?: 0
         ListItem(
             modifier = if (readOnly) Modifier else Modifier.clickable { onOpen(store.id) },
-            leadingContent = { EntityIcon(IconShape.Store, store.name, store.color, store.textColor, store.iconText, store.iconPhoto, loadPhoto) },
+            leadingContent = { EntityIcon(IconShape.Store, store.name, store.color, store.textColor, store.iconText, store.iconPhoto, loadPhoto, bgColor = store.bgColor) },
             supportingContent = {
                 val demo = if (store.demo) stringResource(R.string.demo_label) else null
                 val cards = if (count > 0) pluralStringResource(R.plurals.store_cards, count, count) else null

@@ -87,7 +87,7 @@ fun CardDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, card.iconPhoto, loadPhoto, height = 56.dp)
+                EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, card.iconPhoto, loadPhoto, height = 56.dp, bgColor = card.bgColor)
                 Column(Modifier.padding(start = 16.dp)) {
                     Text(card.name, style = MaterialTheme.typography.headlineSmall)
                     store?.let { Text(it.name, style = MaterialTheme.typography.bodyLarge) }

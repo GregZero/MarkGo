@@ -100,6 +100,8 @@
     <string name="edit_no_color">Aucune</string>
     <string name="edit_text_color">Couleur de la lettre</string>
     <string name="edit_text_color_same">Comme le contour</string>
+    <string name="edit_bg_color">Couleur de fond</string>
+    <string name="edit_bg_none">Transparent</string>
     <string name="save">Enregistrer</string>
 
 

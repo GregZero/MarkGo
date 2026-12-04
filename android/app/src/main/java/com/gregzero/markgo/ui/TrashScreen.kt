@@ -93,7 +93,7 @@ fun TrashScreen(
                 items(cards, key = { "c" + it.value.id }) { stored ->
                     val c = stored.value
                     TrashRow(
-                        icon = { EntityIcon(IconShape.Card, c.name, c.color, c.textColor, c.iconText, c.iconPhoto, loadPhoto, height = 32.dp) },
+                        icon = { EntityIcon(IconShape.Card, c.name, c.color, c.textColor, c.iconText, c.iconPhoto, loadPhoto, height = 32.dp, bgColor = c.bgColor) },
                         name = c.name,
                         date = day(c.deletedAt),
                         onRestore = { onRestoreCard(stored) },
@@ -105,7 +105,7 @@ fun TrashScreen(
                 items(stores, key = { "s" + it.value.id }) { stored ->
                     val s = stored.value
                     TrashRow(
-                        icon = { EntityIcon(IconShape.Store, s.name, s.color, s.textColor, s.iconText, s.iconPhoto, loadPhoto, height = 32.dp) },
+                        icon = { EntityIcon(IconShape.Store, s.name, s.color, s.textColor, s.iconText, s.iconPhoto, loadPhoto, height = 32.dp, bgColor = s.bgColor) },
                         name = s.name,
                         date = day(s.deletedAt),
                         onRestore = { onRestoreStore(stored) },

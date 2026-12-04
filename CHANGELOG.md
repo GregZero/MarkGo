@@ -4,6 +4,12 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.4.4] - 2026-12-04
+
+### Ajouté
+- Couleur de fond des icônes, au choix dans la fiche d'une carte ou d'un magasin (transparent par défaut), sur Android et sur le web.
+- Format : champ optionnel `bgColor` (cartes, magasins).
+
 ## [0.4.3] - 2026-12-04
 
 ### Ajouté

@@ -49,6 +49,7 @@ fun StoreEditScreen(
     var notes by rememberSaveable { mutableStateOf(store?.notes ?: "") }
     var color by rememberSaveable { mutableStateOf(store?.color) }
     var textColor by rememberSaveable { mutableStateOf(store?.textColor) }
+    var bgColor by rememberSaveable { mutableStateOf(store?.bgColor) }
     var iconText by rememberSaveable { mutableStateOf(store?.iconText ?: "") }
     var iconPhoto by rememberSaveable { mutableStateOf(store?.iconPhoto) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
@@ -68,6 +69,7 @@ fun StoreEditScreen(
                 notes = notes.trim().ifEmpty { null },
                 color = color,
                 textColor = textColor,
+                bgColor = bgColor,
                 iconText = iconText.trim().ifEmpty { null },
                 iconPhoto = iconPhoto,
             ),
@@ -116,7 +118,8 @@ fun StoreEditScreen(
                 label = { Text(stringResource(R.string.store_address)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            IconEditor(IconShape.Store, name, IconDraft(color, textColor, iconText, iconPhoto), loadPhoto, onAddIconPhoto) {
+            IconEditor(IconShape.Store, name, IconDraft(color, textColor, iconText, iconPhoto, bgColor), loadPhoto, onAddIconPhoto) {
+                bgColor = it.bgColor
                 color = it.color
                 textColor = it.textColor
                 iconText = it.iconText

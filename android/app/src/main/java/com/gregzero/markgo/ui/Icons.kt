@@ -66,13 +66,25 @@ private fun IconShape.paths(): kotlin.collections.List<Path> = when (this) {
     )
 }
 
+/** Surfaces à remplir avec la couleur de fond. */
+private fun IconShape.fills(): kotlin.collections.List<Path> = when (this) {
+    IconShape.Card -> listOf(Path().apply { addRoundRect(RoundRect(0f, 0f, 100f, 80f, CornerRadius(12f))) })
+    IconShape.Store -> listOf(
+        Path().apply { moveTo(0f, 22f); lineTo(15f, 0f); lineTo(85f, 0f); lineTo(100f, 22f); close() },
+        Path().apply { moveTo(7f, 22f); lineTo(7f, 80f); lineTo(93f, 80f); lineTo(93f, 22f); close() },
+    )
+    IconShape.List -> listOf(
+        Path().apply { moveTo(0f, 0f); lineTo(62f, 0f); lineTo(82f, 20f); lineTo(82f, 80f); lineTo(0f, 80f); close() },
+    )
+}
+
 /** Taille du texte dans le repère, pour qu'il tienne dans la largeur utile (même formule que le web). */
 private fun fontSize(label: String, width: Float): Float =
     minOf(34f, (0.9f * width / (graphemes(label).size.coerceAtLeast(1) * 0.62f)).toInt().toFloat())
 
 /**
  * Icône d'un élément : contour de la couleur [color] ; dedans, la petite [photo] si elle existe, sinon
- * [iconText] ou l'initiale de [name], de la couleur [textColor] (par défaut celle du contour).
+ * [iconText] ou l'initiale de [name], de la couleur [textColor] (par défaut celle du contour). Fond [bgColor] facultatif.
  * [height] est commune à toutes les formes, pour qu'elles s'alignent.
  */
 @Composable
@@ -84,7 +96,9 @@ fun OutlineIcon(
     iconText: String? = null,
     photo: ImageBitmap? = null,
     height: Dp = 40.dp,
+    bgColor: String? = null,
 ) {
+    val fill = parseColor(bgColor)
     val stroke = parseColor(color) ?: MaterialTheme.colorScheme.onSurfaceVariant
     val letterColor = parseColor(textColor) ?: stroke
     val label = iconLabel(name, iconText)
@@ -95,6 +109,12 @@ fun OutlineIcon(
         val style = Stroke(width = STROKE * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
         translate(STROKE / 2 * k, STROKE / 2 * k) {
             val matrix = Matrix().apply { scale(k, k) }
+            if (fill != null) {
+                shape.fills().forEach { p ->
+                    p.transform(matrix)
+                    drawPath(p, fill)
+                }
+            }
             shape.paths().forEach { p ->
                 p.transform(matrix)
                 drawPath(p, stroke, style = style)
@@ -152,7 +172,8 @@ fun EntityIcon(
     iconPhoto: String?,
     loadPhoto: PhotoLoader,
     height: Dp = 40.dp,
+    bgColor: String? = null,
 ) {
     val photo by produceState<ImageBitmap?>(null, iconPhoto) { value = iconPhoto?.let { loadPhoto(it) } }
-    OutlineIcon(shape, name, color, textColor, iconText, photo, height)
+    OutlineIcon(shape, name, color, textColor, iconText, photo, height, bgColor)
 }
