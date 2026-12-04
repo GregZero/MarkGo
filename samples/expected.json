@@ -1,6 +1,6 @@
 {
   "_comment": "Résultats attendus de la lecture de samples/, pour les tests Android et web. Voir docs/DATA_FORMAT.md.",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "cards": {
     "active": [
       "48f5d6d7-776d-56e6-972c-0327ade42da3",
@@ -36,9 +36,6 @@
     ],
     "deleted": [
       "21fb3658-1a18-5d96-bd7a-55df13ecc9b7"
-    ],
-    "missingPhotos": [
-      "9eda9cc7-c374-596e-a0f4-b388e7400657"
     ]
   },
   "lists": {
@@ -104,5 +101,10 @@
         "265d3006-0ff8-5589-be64-b5acd23729c5"
       ]
     }
-  }
+  },
+  "photos": [
+    "cards/d923744d-ed0a-5777-9cd6-a5b4c12afb85.back.jpg",
+    "cards/d923744d-ed0a-5777-9cd6-a5b4c12afb85.front.jpg",
+    "products/265d3006-0ff8-5589-be64-b5acd23729c5.photo.jpg"
+  ]
 }

@@ -100,6 +100,10 @@
           if (!missing(e)) throw e;
         }
       },
+      async readBytes(path) {
+        const blob = await this.readBlob(path);
+        return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+      },
       async readBlob(path) {
         try {
           return await (await fileHandle(path)).getFile();

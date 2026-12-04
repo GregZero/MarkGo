@@ -22,6 +22,14 @@ function nodeFolder(rootDir) {
     writeBytes,
     writeText: (p, text) => writeBytes(p, Buffer.from(text, "utf8")),
     delete: (p) => fs.rm(path.join(rootDir, p), { force: true }),
+    async readBytes(p) {
+      try {
+        return new Uint8Array(await fs.readFile(path.join(rootDir, p)));
+      } catch (e) {
+        if (e.code === "ENOENT") return null;
+        throw e;
+      }
+    },
     async list(dir) {
       try {
         const entries = await fs.readdir(path.join(rootDir, dir), { withFileTypes: true });
@@ -49,7 +57,7 @@ const ids = (objs) => sorted(objs.map((o) => o.id));
 test("samples/ correspond à expected.json", async (t) => {
   const expected = JSON.parse(await fs.readFile(path.join(samples, "expected.json"), "utf8"));
   const folder = nodeFolder(samples);
-  assert.deepEqual(await core.folderStatus(folder), { kind: "ready", schemaVersion: 1, readOnly: false });
+  assert.deepEqual(await core.folderStatus(folder), { kind: "ready", schemaVersion: 2, readOnly: false, needsMigration: false });
   const s = await core.load(folder);
   const deleted = (map) => ids([...map.values()].filter(core.isDeleted));
 
@@ -68,8 +76,8 @@ test("samples/ correspond à expected.json", async (t) => {
   await t.test("produits", () => {
     assert.deepEqual(ids(core.active(s.products)), sorted(expected.products.active));
     assert.deepEqual(deleted(s.products), sorted(expected.products.deleted));
-    const missing = core.active(s.products).filter((p) => p.photo && !s.photos.has(p.photo));
-    assert.deepEqual(ids(missing), sorted(expected.products.missingPhotos));
+    // Photos à côté de leur objet ; le conflit Syncthing sur une photo est ignoré.
+    assert.deepEqual([...s.photos].sort(), sorted(expected.photos));
   });
 
   await t.test("listes", () => {
@@ -112,6 +120,7 @@ test("dossier vide, dossier étranger, schéma plus récent", async () => {
     kind: "ready",
     schemaVersion: core.SCHEMA_VERSION + 1,
     readOnly: true,
+    needsMigration: false,
   });
 });
 
@@ -149,7 +158,7 @@ test("réécriture : champs inconnus conservés, champs vidés retirés", async 
   assert.ok(!("account" in raw2) && !("notes" in raw2) && !("favorite" in raw2));
 });
 
-test("création, suppression logique, photo par empreinte", async () => {
+test("création, suppression logique, photos à côté de la fiche", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-"));
   const folder = nodeFolder(dir);
   await core.initialize(folder);
@@ -161,18 +170,47 @@ test("création, suppression logique, photo par empreinte", async () => {
   assert.equal(core.active(s.cards).length, 0);
   assert.ok(s.cards.get(card.id).deletedAt);
 
-  const jpeg = new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]);
-  const hash = await core.savePhoto(folder, jpeg);
-  assert.equal(hash, await core.savePhoto(folder, jpeg));
-  assert.deepEqual(await fs.readdir(path.join(dir, "photos")), [`${hash}.jpg`]);
-  assert.deepEqual((await fs.readdir(path.join(dir, "cards"))).filter((n) => n.endsWith(".tmp")), []);
+  const p = core.photoPath("cards", card.id, "back");
+  await core.savePhoto(folder, p, new Uint8Array([1, 2]));
+  await core.savePhoto(folder, p, new Uint8Array([3, 4]));
+  assert.deepEqual([...(await folder.readBytes(p))], [3, 4]);
+  s = await core.load(folder);
+  assert.equal(core.photo(s, "cards", card.id, "back"), p);
+  assert.deepEqual((await fs.readdir(path.join(dir, "cards"))).sort(), [`${card.id}.back.jpg`, `${card.id}.json`].sort());
+  await core.deletePhoto(folder, p);
+  assert.equal(core.photo(await core.load(folder), "cards", card.id, "back"), null);
+  await assert.rejects(core.savePhoto(folder, "cards/x.jpg", new Uint8Array([1])));
 });
 
-test("les photos des exemples sont nommées par leur empreinte", async () => {
-  for (const name of await fs.readdir(path.join(samples, "photos"))) {
-    const bytes = await fs.readFile(path.join(samples, "photos", name));
-    assert.equal(await core.sha256(bytes), name.replace(/\.jpg$/, ""));
-  }
+test("migration du schéma 1 : photos rangées à côté de leur objet", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-"));
+  const folder = nodeFolder(dir);
+  const cardId = "d923744d-ed0a-5777-9cd6-a5b4c12afb85";
+  const storeId = "0a8dd64f-b1fe-538c-951f-86aeaa218bd2";
+  const front = new Uint8Array([1, 1]);
+  const icon = new Uint8Array([2, 2]);
+  const hFront = await core.sha256(front);
+  const hIcon = await core.sha256(icon);
+  await folder.writeText("markgo.json", '{ "schemaVersion": 1 }');
+  await folder.writeBytes(`photos/${hFront}.jpg`, front);
+  await folder.writeBytes(`photos/${hIcon}.jpg`, icon);
+  await folder.writeBytes(`photos/${"a".repeat(64)}.jpg`, new Uint8Array([9]));
+  const t = "2026-10-01T08:00:00Z";
+  await folder.writeText(`cards/${cardId}.json`, JSON.stringify({ id: cardId, name: "Carte", photoFront: hFront, photoBack: "0".repeat(64), loyaltyTier: "gold", createdAt: t, updatedAt: t }));
+  await folder.writeText(`stores/${storeId}.json`, JSON.stringify({ id: storeId, name: "Magasin", iconPhoto: hIcon, createdAt: t, updatedAt: t }));
+
+  assert.equal((await core.folderStatus(folder)).needsMigration, true);
+  assert.equal(await core.migrate(folder), 2);
+  assert.deepEqual(await core.folderStatus(folder), { kind: "ready", schemaVersion: 2, readOnly: false, needsMigration: false });
+  const s = await core.load(folder);
+  assert.deepEqual([...s.photos].sort(), [`cards/${cardId}.front.jpg`, `stores/${storeId}.icon.jpg`]);
+  assert.deepEqual([...(await folder.readBytes(`cards/${cardId}.front.jpg`))], [1, 1]);
+  const raw = JSON.parse(await fs.readFile(path.join(dir, "cards", `${cardId}.json`), "utf8"));
+  assert.ok(!("photoFront" in raw) && !("photoBack" in raw));
+  assert.equal(raw.loyaltyTier, "gold");
+  assert.equal(raw.updatedAt, t);
+  assert.deepEqual(await fs.readdir(path.join(dir, "photos")), [`${"a".repeat(64)}.jpg`]);
+  assert.equal(await core.migrate(folder), 0);
 });
 
 // Mêmes valeurs inventées que LoyaltyCardImportTest.kt : ne jamais mettre de vrai numéro de carte dans le dépôt.
@@ -233,15 +271,16 @@ test("icône : initiale par défaut, emoji entier, texte libre coupé", () => {
   assert.equal(core.iconLabel("x", "ABCDEFGH"), "ABCDEF");
 });
 
-test("corbeille : restaurer puis vider, photos orphelines effacées", async () => {
+test("corbeille : restaurer puis vider, avec les photos", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-"));
   const folder = nodeFolder(dir);
   await core.initialize(folder);
-  const shared = await core.savePhoto(folder, new Uint8Array([1, 2, 3]));
-  const own = await core.savePhoto(folder, new Uint8Array([4, 5, 6]));
-  const kept = await core.save(folder, "cards", core.create({ name: "Gardée", photoFront: shared }));
-  const gone = await core.save(folder, "cards", core.create({ name: "Jetée", photoFront: shared, iconPhoto: own }));
+  const kept = await core.save(folder, "cards", core.create({ name: "Gardée" }));
+  const gone = await core.save(folder, "cards", core.create({ name: "Jetée" }));
   const back = await core.save(folder, "cards", core.create({ name: "Restaurée" }));
+  await core.savePhoto(folder, core.photoPath("cards", kept.id, "front"), new Uint8Array([1]));
+  await core.savePhoto(folder, core.photoPath("cards", gone.id, "front"), new Uint8Array([1]));
+  await core.savePhoto(folder, core.photoPath("cards", gone.id, "icon"), new Uint8Array([2]));
   await core.remove(folder, "cards", gone);
   await core.remove(folder, "cards", back);
   let s = await core.load(folder);
@@ -251,5 +290,5 @@ test("corbeille : restaurer puis vider, photos orphelines effacées", async () =
   assert.equal(await core.emptyTrash(folder, s), 1);
   s = await core.load(folder);
   assert.deepEqual([...s.cards.keys()].sort(), [kept.id, back.id].sort());
-  assert.deepEqual([...s.photos], [shared]);
+  assert.deepEqual([...s.photos], [core.photoPath("cards", kept.id, "front")]);
 });

@@ -19,12 +19,14 @@ Les mots **doit**, **ne doit pas** et **peut** ont leur sens habituel de spécif
 <dossier-markgo>/
 ├── markgo.json                    # métadonnées du dossier
 ├── cards/<id>.json                # carte ou compte de fidélité
+├── cards/<id>.<photo>.jpg         # ses photos : front, back, icon (§ 7)
 ├── stores/<id>.json               # magasin
-├── products/<id>.json             # produit du catalogue
+├── stores/<id>.icon.jpg           # sa photo d'icône
+├── products/<id>.json             # produit du catalogue (article)
+├── products/<id>.photo.jpg        # sa photo
 ├── lists/<listId>/_list.json      # métadonnées d'une liste de courses
 ├── lists/<listId>/<itemId>.json   # article d'une liste
-├── history/<deviceId>.jsonl       # événements d'achat d'un appareil, ajout seul
-└── photos/<sha256>.jpg            # photos, nommées par leur empreinte
+└── history/<deviceId>.jsonl       # événements d'achat d'un appareil, ajout seul
 ```
 
 ### 2.1 Noms de fichiers
@@ -37,13 +39,13 @@ Les mots **doit**, **ne doit pas** et **peut** ont leur sens habituel de spécif
 ### 2.2 `markgo.json`
 
 ```json
-{ "schemaVersion": 1 }
+{ "schemaVersion": 2 }
 ```
 
 - Si le dossier choisi est vide, l'application crée `markgo.json` avec la version qu'elle gère.
 - Si le dossier n'est pas vide et ne contient pas `markgo.json`, l'application demande confirmation avant de l'initialiser.
 - Si `schemaVersion` est **supérieure** à celle que l'application gère, l'application passe en **lecture seule** et prévient l'utilisateur qu'une mise à jour est nécessaire. Elle n'écrit plus aucun fichier.
-- Si `schemaVersion` est inférieure, l'application applique les migrations prévues puis met à jour le champ. (Aucune migration n'existe en version 1.)
+- Si `schemaVersion` est inférieure, l'application applique les migrations prévues (§ 11) puis met à jour le champ, sans rien demander.
 
 ### 2.3 Identifiant d'appareil
 
@@ -80,9 +82,9 @@ Formats (noms de ZXing, les correspondances avec ML Kit sont directes) : `QR_COD
 
 Un lecteur qui rencontre un format inconnu affiche la valeur en texte au lieu du code-barres.
 
-### 3.3 Référence de photo
+### 3.3 Photos
 
-Une photo est référencée par l'empreinte **SHA-256** de son fichier, en hexadécimal minuscule (64 caractères). Le fichier correspondant est `photos/<sha256>.jpg`. Voir § 7.
+Les photos ne sont jamais dans le JSON ni référencées par lui : ce sont des fichiers à côté de l'objet, `<dossier>/<id>.<nom>.jpg`. Voir § 7.
 
 ## 4. Objets
 
@@ -97,13 +99,10 @@ Une carte de fidélité ou un compte client.
 | `barcode` | code-barres | non | Code à présenter en caisse |
 | `cardNumber` | chaîne | non | Numéro imprimé sur la carte, s'il diffère du code-barres |
 | `account` | objet | non | Compte en ligne associé, voir ci-dessous |
-| `photoFront` | empreinte | non | Photo du recto |
-| `photoBack` | empreinte | non | Photo du verso |
 | `color` | chaîne | non | Couleur d'affichage, `#RRGGBB` |
 | `textColor` | chaîne | non | Couleur de l'initiale dans l'icône, `#RRGGBB` ; absente : même couleur que `color` (depuis 0.4.2) |
 | `bgColor` | chaîne | non | Couleur de fond de l'icône, `#RRGGBB` ; absente : transparent (depuis 0.4.4) |
 | `iconText` | chaîne | non | Texte court affiché dans l'icône (6 caractères visibles au plus, un emoji compte pour un) ; absent : première lettre du nom, en majuscule (depuis 0.4.3) |
-| `iconPhoto` | empreinte | non | Petite photo affichée dans l'icône à la place du texte, 256 px au plus (depuis 0.4.3) |
 | `notes` | chaîne | non | Notes libres |
 | `favorite` | booléen | non | Carte favorite, affichée en tête de liste |
 
@@ -127,7 +126,6 @@ Objet `account` :
 | `textColor` | chaîne | non | Couleur de l'initiale dans l'icône, `#RRGGBB` ; absente : même couleur que `color` (depuis 0.4.2) |
 | `bgColor` | chaîne | non | Couleur de fond de l'icône, `#RRGGBB` ; absente : transparent (depuis 0.4.4) |
 | `iconText` | chaîne | non | Texte court affiché dans l'icône (6 caractères visibles au plus, un emoji compte pour un) ; absent : première lettre du nom, en majuscule (depuis 0.4.3) |
-| `iconPhoto` | empreinte | non | Petite photo affichée dans l'icône à la place du texte, 256 px au plus (depuis 0.4.3) |
 | `notes` | chaîne | non | Notes libres (horaires, rayons…) |
 
 ### 4.3 Produit (`products/<id>.json`)
@@ -138,7 +136,6 @@ Catalogue des produits achetés régulièrement.
 |---|---|---|---|
 | `name` | chaîne | oui | Nom du produit |
 | `barcode` | code-barres | non | Code-barres du produit (EAN le plus souvent) |
-| `photo` | empreinte | non | Photo du produit |
 | `category` | chaîne | non | Rayon ou catégorie, texte libre (ex. « Crèmerie ») |
 | `defaultUnit` | chaîne | non | Unité proposée par défaut (ex. « kg », « paquet ») |
 | `notes` | chaîne | non | Notes libres |
@@ -181,7 +178,7 @@ Les objets supprimés sont masqués partout. Une référence vers un objet suppr
 
 Les objets supprimés forment la corbeille. **Restaurer** un objet retire `deletedAt` et met à jour `updatedAt`.
 
-**Vider la corbeille** (action explicite de l'utilisateur, depuis 0.4.3) efface pour de bon les fichiers des cartes et des magasins supprimés, puis les photos que seuls ces objets utilisaient. Syncthing propage ces effacements. Limite connue : un appareil resté hors ligne qui aurait modifié un de ces objets entre-temps le fera réapparaître ; il suffit alors de le supprimer à nouveau.
+**Vider la corbeille** (action explicite de l'utilisateur, depuis 0.4.3) efface pour de bon les fichiers des cartes et des magasins supprimés, avec leurs photos (`<id>.*.jpg`). Syncthing propage ces effacements. Limite connue : un appareil resté hors ligne qui aurait modifié un de ces objets entre-temps le fera réapparaître ; il suffit alors de le supprimer à nouveau.
 
 ## 6. Écriture et conflits
 
@@ -222,12 +219,22 @@ Pour un journal `history/*.jsonl`, un conflit ne devrait pas arriver (un seul é
 
 ## 7. Photos
 
-- Format **JPEG**, côté le plus long réduit à **1280 px** au maximum, qualité 80 environ.
+Depuis le schéma 2 (MarkGo 0.4.5), chaque photo est un fichier rangé **à côté de son objet** :
+
+| Objet | Fichier | Contenu |
+|---|---|---|
+| Carte | `cards/<id>.front.jpg` | Recto |
+| Carte | `cards/<id>.back.jpg` | Verso |
+| Carte | `cards/<id>.icon.jpg` | Petite photo de l'icône |
+| Magasin | `stores/<id>.icon.jpg` | Petite photo de l'icône |
+| Produit | `products/<id>.photo.jpg` | Photo du produit |
+
+- La photo existe si le fichier existe ; le JSON ne la mentionne pas. Changer une photo réécrit le fichier (écriture atomique, § 6.1) ; la retirer efface le fichier.
+- Format **JPEG**, côté le plus long réduit à **1280 px** au maximum (**256 px** pour une photo d'icône), qualité 80 environ.
 - Les métadonnées EXIF sont **supprimées** (notamment la position GPS), après avoir appliqué l'orientation à l'image.
-- Le nom du fichier est l'empreinte SHA-256 des octets enregistrés : deux photos identiques ne sont stockées qu'une fois, et un fichier photo n'est jamais modifié.
-- Une photo référencée mais absente (synchronisation en cours) s'affiche comme un emplacement vide, sans erreur.
-- Une photo qui n'est plus référencée reste dans le dossier, sauf au vidage de la corbeille (§ 5.1).
-- Photo d'icône (`iconPhoto`) : mêmes règles, côté le plus long réduit à **256 px**.
+- Une photo absente (synchronisation en cours) s'affiche comme un emplacement vide, sans erreur.
+- Un objet supprimé garde ses photos jusqu'au vidage de la corbeille (§ 5.1).
+- Un fichier de conflit Syncthing sur une photo (`<id>.front.sync-conflict-….jpg`) est ignoré.
 
 ## 8. Historique d'achat (`history/<deviceId>.jsonl`)
 
@@ -277,3 +284,16 @@ Les suggestions sont recalculées à chaque chargement à partir de tous les fic
 ## 10. Exemples
 
 Le dossier `samples/` est un dossier MarkGo complet et valide, utilisé par les tests des deux côtés. `samples/expected.json` donne les résultats attendus de leur lecture. Voir `samples/README.md`.
+
+## 11. Migrations
+
+### 11.1 Schéma 1 vers 2 (MarkGo 0.4.5)
+
+Le schéma 1 rangeait les photos dans `photos/<sha256>.jpg` et les référençait par leur empreinte dans les champs `photoFront`, `photoBack`, `iconPhoto` (cartes), `iconPhoto` (magasins) et `photo` (produits). À l'ouverture d'un dossier en schéma 1, l'application :
+
+1. copie chaque photo référencée vers son nouveau nom (§ 7), si le fichier existe ;
+2. retire ces champs des objets (les autres champs, connus ou non, sont conservés) ;
+3. efface les fichiers de `photos/` ainsi copiés ;
+4. écrit `{ "schemaVersion": 2 }` dans `markgo.json`.
+
+Chaque étape peut être rejouée sans dommage : si deux appareils migrent en même temps, ils écrivent les mêmes fichiers. Un appareil resté en schéma 1 passe en lecture seule (§ 2.2) jusqu'à sa mise à jour.

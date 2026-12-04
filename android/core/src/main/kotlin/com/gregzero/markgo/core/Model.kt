@@ -49,8 +49,6 @@ data class Card(
     val barcode: Barcode? = null,
     val cardNumber: String? = null,
     val account: Account? = null,
-    val photoFront: String? = null,
-    val photoBack: String? = null,
     val color: String? = null,
     /** Couleur de l'initiale dans l'icône ; nulle : celle de [color]. */
     val textColor: String? = null,
@@ -58,8 +56,6 @@ data class Card(
     val bgColor: String? = null,
     /** Texte court affiché dans l'icône à la place de l'initiale (DATA_FORMAT.md § 4.1). */
     val iconText: String? = null,
-    /** Petite photo affichée dans l'icône (empreinte, § 7). */
-    val iconPhoto: String? = null,
     val notes: String? = null,
     val favorite: Boolean = false,
     override val createdAt: Instant,
@@ -85,8 +81,6 @@ data class Store(
     val bgColor: String? = null,
     /** Texte court affiché dans l'icône à la place de l'initiale (DATA_FORMAT.md § 4.1). */
     val iconText: String? = null,
-    /** Petite photo affichée dans l'icône (empreinte, § 7). */
-    val iconPhoto: String? = null,
     val notes: String? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,
@@ -99,7 +93,6 @@ data class Product(
     override val id: String,
     val name: String,
     val barcode: Barcode? = null,
-    val photo: String? = null,
     val category: String? = null,
     val defaultUnit: String? = null,
     val notes: String? = null,

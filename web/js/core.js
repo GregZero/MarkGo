@@ -12,10 +12,11 @@
 (function (root) {
   "use strict";
 
-  const SCHEMA_VERSION = 1;
+  const SCHEMA_VERSION = 2;
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const CONFLICT_RE = /\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+/;
-  const PHOTO_RE = /^([0-9a-f]{64})\.jpg$/;
+  const PHOTO_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z]+\.jpg$/;
+  const HASH_RE = /^[0-9a-f]{64}$/;
   const BARCODE_FORMATS = [
     "QR_CODE", "EAN_13", "EAN_8", "UPC_A", "UPC_E", "CODE_128", "CODE_39",
     "CODE_93", "CODABAR", "ITF", "DATA_MATRIX", "PDF_417", "AZTEC",
@@ -35,7 +36,7 @@
       return { kind: "invalid", message: "markgo.json illisible : " + e.message };
     }
     if (!Number.isInteger(version)) return { kind: "invalid", message: "markgo.json ne contient pas de schemaVersion valide" };
-    return { kind: "ready", schemaVersion: version, readOnly: version > SCHEMA_VERSION };
+    return { kind: "ready", schemaVersion: version, readOnly: version > SCHEMA_VERSION, needsMigration: version < SCHEMA_VERSION };
   }
 
   function time(value) {
@@ -74,14 +75,19 @@
   }
 
   /** Lit un dossier d'objets (`cards/`, `stores/`…) : un fichier `<uuid>.json` par objet. */
-  async function loadDir(folder, dir, requireName, conflicts, problems, skip) {
+  async function loadDir(folder, dir, requireName, conflicts, problems, skip, photos) {
     const result = new Map();
     const copies = [];
     for (const entry of await folder.list(dir)) {
       const name = entry.name;
       if (entry.isDirectory || name.startsWith(".") || name.endsWith(".tmp") || (skip && skip.has(name))) continue;
       if (CONFLICT_RE.test(name)) {
-        copies.push([name.replace(CONFLICT_RE, ""), name]);
+        // Les conflits sur une photo sont ignorés (§ 7).
+        if (name.endsWith(".json")) copies.push([name.replace(CONFLICT_RE, ""), name]);
+        continue;
+      }
+      if (photos && PHOTO_RE.test(name)) {
+        photos.add(`${dir}/${name}`);
         continue;
       }
       if (!name.endsWith(".json")) continue;
@@ -113,9 +119,10 @@
   async function load(folder) {
     const conflicts = [];
     const problems = [];
-    const cards = await loadDir(folder, "cards", true, conflicts, problems);
-    const stores = await loadDir(folder, "stores", true, conflicts, problems);
-    const products = await loadDir(folder, "products", true, conflicts, problems);
+    const photos = new Set(); // chemins, par exemple cards/<id>.front.jpg (§ 7)
+    const cards = await loadDir(folder, "cards", true, conflicts, problems, null, photos);
+    const stores = await loadDir(folder, "stores", true, conflicts, problems, null, photos);
+    const products = await loadDir(folder, "products", true, conflicts, problems, null, photos);
 
     const lists = new Map();
     const ignoredListFolders = [];
@@ -135,11 +142,6 @@
       lists.set(entry.name, { list: meta, items });
     }
 
-    const photos = new Set();
-    for (const entry of await folder.list("photos")) {
-      const m = PHOTO_RE.exec(entry.name);
-      if (m) photos.add(m[1]);
-    }
     return { cards, stores, products, lists, ignoredListFolders, photos, conflicts, problems };
   }
 
@@ -232,12 +234,31 @@
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  /** Enregistre un JPEG déjà préparé (§ 7) sous photos/<sha256>.jpg ; renvoie l'empreinte. */
-  async function savePhoto(folder, bytes) {
-    const hash = await sha256(bytes);
-    const path = `photos/${hash}.jpg`;
-    if ((await folder.list("photos")).every((e) => e.name !== `${hash}.jpg`)) await folder.writeBytes(path, bytes);
-    return hash;
+  /** Chemin de la photo d'un objet (§ 7) : <dir>/<id>.<slot>.jpg, slot = front, back, icon ou photo. */
+  function photoPath(dir, id, slot) {
+    return `${dir}/${id}.${slot}.jpg`;
+  }
+
+  /** Chemin de la photo si elle existe, sinon null. */
+  function photo(snapshot, dir, id, slot) {
+    const p = photoPath(dir, id, slot);
+    return snapshot.photos.has(p) ? p : null;
+  }
+
+  function checkPhotoPath(p) {
+    if (!PHOTO_RE.test(p.split("/").pop())) throw new Error(`nom de photo invalide : ${p}`);
+  }
+
+  /** Enregistre (ou remplace) un JPEG déjà préparé (§ 7). */
+  async function savePhoto(folder, p, bytes) {
+    checkPhotoPath(p);
+    await folder.writeBytes(p, bytes);
+  }
+
+  /** Retire une photo (efface son fichier). */
+  async function deletePhoto(folder, p) {
+    checkPhotoPath(p);
+    await folder.delete(p);
   }
 
   /** Restaure un objet de la corbeille (§ 5.1). */
@@ -245,22 +266,64 @@
     return save(folder, dir, { ...obj, deletedAt: null });
   }
 
-  /** Vide la corbeille (§ 5.1) : efface cartes et magasins supprimés, puis les photos qu'eux seuls utilisaient. */
+  /** Vide la corbeille (§ 5.1) : efface cartes et magasins supprimés, avec leurs photos. */
   async function emptyTrash(folder, snapshot) {
-    const all = (map) => [...map.values()];
-    const cards = all(snapshot.cards).filter(isDeleted);
-    const stores = all(snapshot.stores).filter(isDeleted);
-    const kept = new Set();
-    for (const c of all(snapshot.cards).filter((o) => !isDeleted(o))) [c.photoFront, c.photoBack, c.iconPhoto].forEach((h) => h && kept.add(h));
-    for (const s of all(snapshot.stores).filter((o) => !isDeleted(o))) if (s.iconPhoto) kept.add(s.iconPhoto);
-    for (const p of all(snapshot.products)) if (p.photo) kept.add(p.photo);
-    const orphans = new Set();
-    for (const c of cards) [c.photoFront, c.photoBack, c.iconPhoto].forEach((h) => h && !kept.has(h) && orphans.add(h));
-    for (const s of stores) if (s.iconPhoto && !kept.has(s.iconPhoto)) orphans.add(s.iconPhoto);
-    for (const c of cards) await folder.delete(`cards/${c.id}.json`);
-    for (const s of stores) await folder.delete(`stores/${s.id}.json`);
-    for (const h of orphans) if (PHOTO_RE.test(`${h}.jpg`)) await folder.delete(`photos/${h}.jpg`);
-    return cards.length + stores.length;
+    const gone = [
+      ...[...snapshot.cards.values()].filter(isDeleted).map((o) => ["cards", o.id]),
+      ...[...snapshot.stores.values()].filter(isDeleted).map((o) => ["stores", o.id]),
+    ];
+    for (const [dir, id] of gone) {
+      await folder.delete(`${dir}/${id}.json`);
+      for (const p of snapshot.photos) if (p.startsWith(`${dir}/${id}.`)) await folder.delete(p);
+    }
+    return gone.length;
+  }
+
+  /** Champs photo du schéma 1, par dossier, et nom de la photo correspondante (§ 11.1). */
+  const V1_PHOTO_FIELDS = {
+    cards: { photoFront: "front", photoBack: "back", iconPhoto: "icon" },
+    stores: { iconPhoto: "icon" },
+    products: { photo: "photo" },
+  };
+
+  /** Migre un dossier vers SCHEMA_VERSION (§ 11). Renvoie le nombre de photos déplacées. */
+  async function migrate(folder) {
+    const status = await folderStatus(folder);
+    if (status.kind !== "ready" || !status.needsMigration) return 0;
+    let moved = 0;
+    if (status.schemaVersion < 2) {
+      const snapshot = await load(folder);
+      const copied = new Set();
+      for (const [dir, fields] of Object.entries(V1_PHOTO_FIELDS)) {
+        for (const id of snapshot[dir].keys()) {
+          // Relit le fichier d'origine (et non une copie de conflit plus récente affichée à sa place).
+          const p = `${dir}/${id}.json`;
+          let obj;
+          try {
+            obj = JSON.parse(await folder.readText(p));
+          } catch (e) {
+            continue;
+          }
+          if (!obj || !Object.keys(fields).some((f) => f in obj)) continue;
+          const stripped = { ...obj };
+          for (const [field, slot] of Object.entries(fields)) {
+            const hash = obj[field];
+            delete stripped[field];
+            if (typeof hash !== "string" || !HASH_RE.test(hash)) continue;
+            const bytes = await folder.readBytes(`photos/${hash}.jpg`);
+            if (!bytes) continue;
+            await folder.writeBytes(photoPath(dir, id, slot), bytes);
+            copied.add(hash);
+          }
+          // Réécrit le JSON sans toucher à updatedAt : la migration ne change pas l'objet.
+          await folder.writeText(p, encode(stripped));
+        }
+      }
+      for (const hash of copied) await folder.delete(`photos/${hash}.jpg`);
+      moved = copied.size;
+    }
+    await folder.writeText("markgo.json", JSON.stringify({ schemaVersion: SCHEMA_VERSION }, null, 2) + "\n");
+    return moved;
   }
 
   const ICON_TEXT_MAX = 6;
@@ -308,6 +371,10 @@
     now,
     restore,
     emptyTrash,
+    migrate,
+    photoPath,
+    photo,
+    deletePhoto,
     iconLabel,
     ICON_TEXT_MAX,
   };

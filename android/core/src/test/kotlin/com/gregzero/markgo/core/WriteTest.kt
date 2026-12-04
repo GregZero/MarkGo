@@ -94,12 +94,13 @@ class WriteTest {
         val dir = Files.createTempDirectory("markgo")
         val folder = MarkGoFolder(LocalFolderStore(dir))
         folder.initialize()
-        val shared = folder.savePhoto(byteArrayOf(1, 2, 3))
-        val own = folder.savePhoto(byteArrayOf(4, 5, 6))
-        val kept = Card.create("Gardée").copy(photoFront = shared)
-        val gone = Card.create("Jetée").copy(photoFront = shared, iconPhoto = own)
+        val kept = Card.create("Gardée")
+        val gone = Card.create("Jetée")
         val restored = Card.create("Restaurée")
         listOf(kept, gone, restored).forEach { folder.saveCard(it) }
+        folder.savePhoto(photoPath("cards", kept.id, PhotoSlot.FRONT), byteArrayOf(1, 2, 3))
+        folder.savePhoto(photoPath("cards", gone.id, PhotoSlot.FRONT), byteArrayOf(1, 2, 3))
+        folder.savePhoto(photoPath("cards", gone.id, PhotoSlot.ICON), byteArrayOf(4, 5, 6))
         folder.load().cards.let { folder.deleteCard(it.getValue(gone.id)); folder.deleteCard(it.getValue(restored.id)) }
 
         folder.restoreCard(folder.load().cards.getValue(restored.id))
@@ -108,30 +109,70 @@ class WriteTest {
         assertEquals(1, folder.emptyTrash(folder.load()))
         val after = folder.load()
         assertEquals(setOf(kept.id, restored.id), after.cards.keys)
-        // La photo encore utilisée par une autre carte reste ; celle de la carte effacée part.
-        assertEquals(setOf(shared), after.photos)
+        // Les photos de la carte effacée partent avec elle.
+        assertEquals(setOf(photoPath("cards", kept.id, PhotoSlot.FRONT)), after.photos)
     }
 
     @Test
-    fun photosAreStoredOnceByHash() {
+    fun photosLiveNextToTheirObject() {
         val dir = Files.createTempDirectory("markgo")
         val folder = MarkGoFolder(LocalFolderStore(dir))
         folder.initialize()
-        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 0xFF.toByte(), 0xD9.toByte())
-        val hash = folder.savePhoto(jpeg)
-        assertEquals(MarkGoFolder.sha256(jpeg), hash)
-        assertEquals(hash, folder.savePhoto(jpeg))
-        assertEquals(listOf("$hash.jpg"), dir.resolve("photos").listDirectoryEntries().map { it.name })
-        assertTrue(folder.readPhoto(hash)!!.contentEquals(jpeg))
-        assertTrue(hash in folder.load().photos)
+        val card = Card.create("Carte")
+        folder.saveCard(card)
+        val path = photoPath("cards", card.id, PhotoSlot.BACK)
+        folder.savePhoto(path, byteArrayOf(1, 2))
+        folder.savePhoto(path, byteArrayOf(3, 4))
+        assertTrue(folder.readPhoto(path)!!.contentEquals(byteArrayOf(3, 4)))
+        assertEquals(path, folder.load().photo("cards", card.id, PhotoSlot.BACK))
+        assertEquals(setOf("${card.id}.json", "${card.id}.back.jpg"), dir.resolve("cards").listDirectoryEntries().map { it.name }.toSet())
+        folder.deletePhoto(path)
+        assertEquals(null, folder.load().photo("cards", card.id, PhotoSlot.BACK))
+        assertFailsWith<IllegalArgumentException> { folder.savePhoto("cards/x.jpg", byteArrayOf(1)) }
     }
 
     @Test
-    fun samplePhotoNamesMatchTheirHash() {
-        val photos = samples.resolve("photos").listDirectoryEntries()
-        assertTrue(photos.isNotEmpty())
-        for (p in photos) assertEquals(p.name.removeSuffix(".jpg"), MarkGoFolder.sha256(Files.readAllBytes(p)))
+    fun migrationFromSchema1MovesPhotos() {
+        val dir = Files.createTempDirectory("markgo")
+        val cardId = "d923744d-ed0a-5777-9cd6-a5b4c12afb85"
+        val storeId = "0a8dd64f-b1fe-538c-951f-86aeaa218bd2"
+        val front = byteArrayOf(1, 1)
+        val icon = byteArrayOf(2, 2)
+        val hFront = sha256(front)
+        val hIcon = sha256(icon)
+        Files.createDirectories(dir.resolve("photos"))
+        Files.write(dir.resolve("photos/$hFront.jpg"), front)
+        Files.write(dir.resolve("photos/$hIcon.jpg"), icon)
+        Files.write(dir.resolve("photos/${"a".repeat(64)}.jpg"), byteArrayOf(9)) // non référencée : gardée
+        dir.resolve("markgo.json").writeText("""{ "schemaVersion": 1 }""")
+        Files.createDirectories(dir.resolve("cards"))
+        Files.createDirectories(dir.resolve("stores"))
+        dir.resolve("cards/$cardId.json").writeText(
+            """{ "id": "$cardId", "name": "Carte", "photoFront": "$hFront", "photoBack": "${"0".repeat(64)}",
+               "loyaltyTier": "gold", "createdAt": "2026-10-01T08:00:00Z", "updatedAt": "2026-10-01T08:00:00Z" }""",
+        )
+        dir.resolve("stores/$storeId.json").writeText(
+            """{ "id": "$storeId", "name": "Magasin", "iconPhoto": "$hIcon", "createdAt": "2026-10-01T08:00:00Z", "updatedAt": "2026-10-01T08:00:00Z" }""",
+        )
+
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        assertTrue((folder.status() as FolderStatus.Ready).needsMigration)
+        assertEquals(2, folder.migrate())
+        assertEquals(FolderStatus.Ready(SCHEMA_VERSION, readOnly = false), folder.status())
+
+        val snapshot = folder.load()
+        assertEquals(setOf("cards/$cardId.front.jpg", "stores/$storeId.icon.jpg"), snapshot.photos)
+        assertTrue(Files.readAllBytes(dir.resolve("cards/$cardId.front.jpg")).contentEquals(front))
+        val raw = Codec.parseObject(dir.resolve("cards/$cardId.json").readText())
+        assertTrue("photoFront" !in raw && "photoBack" !in raw)
+        assertEquals("gold", raw["loyaltyTier"]!!.jsonPrimitive.content)
+        assertEquals(listOf("a".repeat(64) + ".jpg"), dir.resolve("photos").listDirectoryEntries().map { it.name })
+        // Rejouer ne change rien.
+        assertEquals(0, folder.migrate())
     }
+
+    private fun sha256(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     @Test
     fun newerSchemaIsReadOnly() {

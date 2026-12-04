@@ -8,14 +8,14 @@ Les UUID sont fixes (version 5) pour que les exemples restent stables ; les appl
 
 | Cas | Où |
 |---|---|
-| Carte complète (code EAN-13, compte, photos recto et verso, favorite) | `cards/d923744d-…` |
+| Carte complète (code EAN-13, compte, photos recto et verso à côté de la fiche, favorite) | `cards/d923744d-…` |
 | Codes CODE_128, QR_CODE ; carte sans code-barres | `cards/48f5d6d7-…`, `cards/6884e099-…`, `cards/b8e6caba-…` |
 | Champ inconnu à conserver à la réécriture (`loyaltyTier`) | `cards/48f5d6d7-…` |
 | Horodatage sans millisecondes | `cards/6884e099-…` |
 | Carte, magasin, produit, liste et article supprimés (`deletedAt`) | `cards/7080002c-…`, `stores/d720b8c3-…`, `products/21fb3658-…`, `lists/1d0d8725-…`, article `dbe9ff1b-…` |
 | Conflit Syncthing dont la copie est la plus récente | `cards/b8e6caba-….sync-conflict-…` |
 | Fichier temporaire à ignorer | `cards/.6884e099-….json.k3j9.tmp` |
-| Photo référencée mais absente | `products/9eda9cc7-…` |
+| Photo de produit ; conflit Syncthing sur une photo, à ignorer | `products/265d3006-….photo.jpg`, `cards/d923744d-….front.sync-conflict-…jpg` |
 | Liste active : article coché, article hors catalogue, article renommé, quantité décimale | `lists/be91b6ea-…/` |
 | Liste archivée | `lists/c885b96f-…/` |
 | Dossier de liste sans `_list.json`, à ignorer | `lists/e0929a59-…/` |
@@ -23,7 +23,7 @@ Les UUID sont fixes (version 5) pour que les exemples restent stables ; les appl
 
 ## Résultats attendus
 
-`expected.json` donne, pour chaque collection, les identifiants actifs, supprimés, archivés ou ignorés, le conflit détecté, et les suggestions calculées à l'instant `suggestions.now` (2026-12-03T12:00:00Z) :
+`expected.json` donne la liste des photos trouvées et, pour chaque collection, les identifiants actifs, supprimés, archivés ou ignorés, le conflit détecté, et les suggestions calculées à l'instant `suggestions.now` (2026-12-03T12:00:00Z) :
 
 1. Pain de mie (ratio ≈ 1,29 ; l'achat du 1er décembre est annulé, et les deux achats du 24 novembre comptent pour un) ;
 2. Lait demi-écrémé (≈ 1,01) ;

@@ -9,7 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 
 /** Version du schéma gérée par cette version de l'application. */
-const val SCHEMA_VERSION = 1
+const val SCHEMA_VERSION = 2
 
 /** État du dossier choisi, avant lecture (DATA_FORMAT.md § 2.2). */
 sealed interface FolderStatus {
@@ -23,7 +23,10 @@ sealed interface FolderStatus {
     data class Invalid(val message: String) : FolderStatus
 
     /** Dossier MarkGo. [readOnly] si le schéma est plus récent que [SCHEMA_VERSION]. */
-    data class Ready(val schemaVersion: Int, val readOnly: Boolean) : FolderStatus
+    data class Ready(val schemaVersion: Int, val readOnly: Boolean) : FolderStatus {
+        /** Schéma plus ancien : appeler [MarkGoFolder.migrate] avant de lire (DATA_FORMAT.md § 11). */
+        val needsMigration: Boolean get() = schemaVersion < SCHEMA_VERSION
+    }
 }
 
 enum class ConflictNewest { ORIGINAL, COPY, UNKNOWN }
@@ -47,7 +50,7 @@ data class Snapshot(
     val lists: Map<String, ListFolder>,
     /** Dossiers de liste sans `_list.json` (synchronisation partielle). */
     val ignoredListFolders: List<String>,
-    /** Empreintes des photos présentes dans `photos/`. */
+    /** Chemins des photos présentes, par exemple `cards/<id>.front.jpg` (DATA_FORMAT.md § 7). */
     val photos: Set<String>,
     val conflicts: List<SyncConflict>,
     val problems: List<Problem>,
@@ -58,13 +61,28 @@ data class Snapshot(
     fun activeLists(): List<ShoppingList> = lists.values.map { it.list }.active().filter { !it.archived }
     fun archivedLists(): List<ShoppingList> = lists.values.map { it.list }.active().filter { it.archived }
     fun store(id: String?): Store? = id?.let { stores[it]?.value?.takeUnless(Entity::isDeleted) }
+
+    /** Chemin de la photo [slot] de l'objet [id] de [dir], ou null si elle n'existe pas. */
+    fun photo(dir: String, id: String, slot: String): String? = photoPath(dir, id, slot).takeIf { it in photos }
 }
+
+/** Noms des photos d'un objet (DATA_FORMAT.md § 7). */
+object PhotoSlot {
+    const val FRONT = "front"
+    const val BACK = "back"
+    const val ICON = "icon"
+    const val PHOTO = "photo"
+}
+
+/** `<dir>/<id>.<slot>.jpg` */
+fun photoPath(dir: String, id: String, slot: String) = "$dir/$id.$slot.jpg"
 
 fun <T : Entity> Collection<Stored<T>>.active(): List<T> = map { it.value }.filter { !it.isDeleted }
 
 private val UUID_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 private val CONFLICT_RE = Regex("""\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+""")
-private val PHOTO_RE = Regex("^([0-9a-f]{64})\\.jpg$")
+private val PHOTO_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.[a-z]+\\.jpg$")
+private val HASH_RE = Regex("^[0-9a-f]{64}$")
 
 /**
  * Lecture et écriture d'un dossier MarkGo selon docs/DATA_FORMAT.md.
@@ -98,9 +116,10 @@ class MarkGoFolder(private val store: FolderStore) {
     fun load(): Snapshot {
         val conflicts = mutableListOf<SyncConflict>()
         val problems = mutableListOf<Problem>()
-        val cards = loadDir(CARDS, Card.serializer(), conflicts, problems)
-        val stores = loadDir(STORES, Store.serializer(), conflicts, problems)
-        val products = loadDir(PRODUCTS, Product.serializer(), conflicts, problems)
+        val photos = mutableSetOf<String>()
+        val cards = loadDir(CARDS, Card.serializer(), conflicts, problems, photos = photos)
+        val stores = loadDir(STORES, Store.serializer(), conflicts, problems, photos = photos)
+        val products = loadDir(PRODUCTS, Product.serializer(), conflicts, problems, photos = photos)
 
         val lists = LinkedHashMap<String, ListFolder>()
         val ignored = mutableListOf<String>()
@@ -120,7 +139,6 @@ class MarkGoFolder(private val store: FolderStore) {
             lists[entry.name] = ListFolder(meta, items)
         }
 
-        val photos = store.list(PHOTOS).mapNotNull { PHOTO_RE.find(it.name)?.groupValues?.get(1) }.toSet()
         return Snapshot(cards, stores, products, lists, ignored, photos, conflicts, problems)
     }
 
@@ -130,20 +148,21 @@ class MarkGoFolder(private val store: FolderStore) {
     fun saveStore(value: Store, raw: JsonObject? = null) =
         save("$STORES/${value.id}.json", Store.serializer(), value, raw)
 
-    /**
-     * Enregistre une photo déjà préparée (JPEG réduit, sans EXIF, § 7) sous `photos/<sha256>.jpg`.
-     * Renvoie l'empreinte à mettre dans la carte. Une photo identique n'est écrite qu'une fois.
-     */
-    fun savePhoto(jpeg: ByteArray): String {
+    /** Enregistre une photo déjà préparée (JPEG réduit, sans EXIF, § 7) sous [path] (voir [photoPath]). */
+    fun savePhoto(path: String, jpeg: ByteArray) {
         check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
-        val hash = sha256(jpeg)
-        val path = "$PHOTOS/$hash.jpg"
-        if (store.readBytes(path) == null) store.writeBytesAtomic(path, jpeg)
-        return hash
+        require(PHOTO_RE.matches(path.substringAfterLast('/'))) { "nom de photo invalide : $path" }
+        store.writeBytesAtomic(path, jpeg)
     }
 
-    fun readPhoto(hash: String): ByteArray? =
-        if (PHOTO_RE.matches("$hash.jpg")) store.readBytes("$PHOTOS/$hash.jpg") else null
+    /** Retire une photo (efface son fichier). */
+    fun deletePhoto(path: String) {
+        check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
+        if (PHOTO_RE.matches(path.substringAfterLast('/'))) store.delete(path)
+    }
+
+    fun readPhoto(path: String): ByteArray? =
+        if (PHOTO_RE.matches(path.substringAfterLast('/'))) store.readBytes(path) else null
 
     /** Suppression logique (DATA_FORMAT.md § 5). */
     fun deleteCard(stored: Stored<Card>, now: Instant = Timestamps.now()) =
@@ -160,26 +179,62 @@ class MarkGoFolder(private val store: FolderStore) {
         saveStore(stored.value.copy(deletedAt = null, updatedAt = now), stored.raw)
 
     /**
-     * Vide la corbeille (§ 5.1) : efface les fichiers des cartes et magasins supprimés, puis les photos
-     * qu'eux seuls utilisaient. Renvoie le nombre d'objets effacés.
+     * Vide la corbeille (§ 5.1) : efface les fichiers des cartes et magasins supprimés, avec leurs photos.
+     * Renvoie le nombre d'objets effacés.
      */
     fun emptyTrash(snapshot: Snapshot): Int {
         check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
-        val cards = snapshot.cards.values.map { it.value }.filter { it.isDeleted }
-        val stores = snapshot.stores.values.map { it.value }.filter { it.isDeleted }
-        val keptCards = snapshot.cards.values.map { it.value }.filterNot { it.isDeleted }
-        val keptStores = snapshot.stores.values.map { it.value }.filterNot { it.isDeleted }
-        val kept = buildSet {
-            keptCards.forEach { addAll(listOfNotNull(it.photoFront, it.photoBack, it.iconPhoto)) }
-            keptStores.forEach { addAll(listOfNotNull(it.iconPhoto)) }
-            snapshot.products.values.forEach { addAll(listOfNotNull(it.value.photo)) }
+        val gone = snapshot.cards.values.filter { it.value.isDeleted }.map { CARDS to it.value.id } +
+            snapshot.stores.values.filter { it.value.isDeleted }.map { STORES to it.value.id }
+        for ((dir, id) in gone) {
+            store.delete("$dir/$id.json")
+            snapshot.photos.filter { it.startsWith("$dir/$id.") }.forEach { store.delete(it) }
         }
-        val orphans = (cards.flatMap { listOfNotNull(it.photoFront, it.photoBack, it.iconPhoto) } +
-            stores.mapNotNull { it.iconPhoto }).toSet() - kept
-        cards.forEach { store.delete("$CARDS/${it.id}.json") }
-        stores.forEach { store.delete("$STORES/${it.id}.json") }
-        orphans.filter { PHOTO_RE.matches("$it.jpg") }.forEach { store.delete("$PHOTOS/$it.jpg") }
-        return cards.size + stores.size
+        return gone.size
+    }
+
+    /**
+     * Migre un dossier d'un schéma plus ancien vers [SCHEMA_VERSION] (DATA_FORMAT.md § 11).
+     * Renvoie le nombre de photos déplacées. Sans effet si le dossier est déjà à jour.
+     */
+    fun migrate(): Int {
+        val status = status()
+        if (status !is FolderStatus.Ready || !status.needsMigration) return 0
+        var moved = 0
+        if (status.schemaVersion < 2) moved += migrateV1PhotoFields()
+        store.writeTextAtomic(MARKGO_JSON, Codec.json.encodeToString(JsonObject.serializer(), buildJsonObject {
+            put("schemaVersion", JsonPrimitive(SCHEMA_VERSION))
+        }) + "\n")
+        return moved
+    }
+
+    /** Schéma 1 vers 2 : photos `photos/<sha256>.jpg` référencées dans le JSON, rangées à côté de leur objet. */
+    private fun migrateV1PhotoFields(): Int {
+        val snapshot = load()
+        val copied = mutableSetOf<String>()
+        fun <T : Entity> move(dir: String, items: Collection<String>, serializer: KSerializer<T>, fields: Map<String, String>) {
+            for (id in items) {
+                // Relit le fichier d'origine (et non une copie de conflit plus récente affichée à sa place).
+                val path = "$dir/$id.json"
+                val raw = runCatching { store.readText(path)?.let(Codec::parseObject) }.getOrNull() ?: continue
+                if (fields.keys.none { it in raw }) continue
+                val value = runCatching { Codec.decode(serializer, raw) }.getOrNull() ?: continue
+                for ((field, slot) in fields) {
+                    val hash = (raw[field] as? JsonPrimitive)?.content ?: continue
+                    if (!HASH_RE.matches(hash)) continue
+                    val bytes = store.readBytes("$PHOTOS/$hash.jpg") ?: continue
+                    store.writeBytesAtomic(photoPath(dir, id, slot), bytes)
+                    copied += hash
+                }
+                // Réécrit le JSON sans toucher à updatedAt : la migration ne change pas l'objet.
+                store.writeTextAtomic(path, Codec.encode(serializer, value, JsonObject(raw.filterKeys { it !in fields })))
+            }
+        }
+        move(CARDS, snapshot.cards.keys, Card.serializer(), mapOf("photoFront" to PhotoSlot.FRONT, "photoBack" to PhotoSlot.BACK, "iconPhoto" to PhotoSlot.ICON))
+        move(STORES, snapshot.stores.keys, Store.serializer(), mapOf("iconPhoto" to PhotoSlot.ICON))
+        move(PRODUCTS, snapshot.products.keys, Product.serializer(), mapOf("photo" to PhotoSlot.PHOTO))
+        copied.forEach { store.delete("$PHOTOS/$it.jpg") }
+        return copied.size
     }
 
     private fun <T> save(path: String, serializer: KSerializer<T>, value: T, raw: JsonObject?) {
@@ -193,6 +248,7 @@ class MarkGoFolder(private val store: FolderStore) {
         conflicts: MutableList<SyncConflict>,
         problems: MutableList<Problem>,
         skip: Set<String> = emptySet(),
+        photos: MutableSet<String>? = null,
     ): Map<String, Stored<T>> {
         val result = LinkedHashMap<String, Stored<T>>()
         val conflictCopies = mutableListOf<Pair<String, String>>() // nom d'origine, nom de la copie
@@ -200,7 +256,12 @@ class MarkGoFolder(private val store: FolderStore) {
             val name = entry.name
             if (entry.isDirectory || name.startsWith(".") || name.endsWith(".tmp") || name in skip) continue
             if (CONFLICT_RE.containsMatchIn(name)) {
-                conflictCopies += name.replace(CONFLICT_RE, "") to name
+                // Les conflits sur une photo sont ignorés (§ 7).
+                if (name.endsWith(".json")) conflictCopies += name.replace(CONFLICT_RE, "") to name
+                continue
+            }
+            if (photos != null && PHOTO_RE.matches(name)) {
+                photos += "$dir/$name"
                 continue
             }
             if (!name.endsWith(".json")) continue
@@ -244,15 +305,13 @@ class MarkGoFolder(private val store: FolderStore) {
     }
 
     companion object {
-        fun sha256(bytes: ByteArray): String =
-            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-
         const val MARKGO_JSON = "markgo.json"
         const val CARDS = "cards"
         const val STORES = "stores"
         const val PRODUCTS = "products"
         const val LISTS = "lists"
         const val LIST_META = "_list.json"
+        /** Dossier des photos du schéma 1, lu seulement par la migration. */
         const val PHOTOS = "photos"
     }
 }

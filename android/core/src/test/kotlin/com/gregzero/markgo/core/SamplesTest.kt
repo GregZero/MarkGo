@@ -26,7 +26,7 @@ class SamplesTest {
 
     @Test
     fun status() {
-        assertEquals(FolderStatus.Ready(1, readOnly = false), folder.status())
+        assertEquals(FolderStatus.Ready(SCHEMA_VERSION, readOnly = false), folder.status())
     }
 
     @Test
@@ -46,8 +46,13 @@ class SamplesTest {
     fun products() {
         assertEquals(ids("products", "active"), snapshot.activeProducts().map { it.id }.sorted())
         assertEquals(ids("products", "deleted"), snapshot.products.values.map { it.value }.filter { it.isDeleted }.map { it.id }.sorted())
-        val missing = snapshot.activeProducts().filter { it.photo != null && it.photo !in snapshot.photos }.map { it.id }
-        assertEquals(ids("products", "missingPhotos"), missing.sorted())
+    }
+
+    @Test
+    fun photos() {
+        // Les photos sont à côté de leur objet ; le conflit Syncthing sur une photo est ignoré.
+        assertEquals(ids("photos"), snapshot.photos.sorted())
+        assertEquals(1, snapshot.photos.count { it.startsWith("products/") })
     }
 
     @Test

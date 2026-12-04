@@ -16,7 +16,8 @@
   let folder = null; // adaptateur du dossier courant
   let snapshot = null;
   let readOnly = false;
-  const photoUrls = new Map(); // empreinte -> URL d'objet
+  const photoUrls = new Map(); // chemin de photo (ou clé « pending: ») -> URL d'objet
+  const pendingPhotos = new Map(); // clé « pending: » -> octets JPEG pas encore enregistrés
 
   const CARD_COLORS = [
     "#D32F2F", "#C2185B", "#7B1FA2", "#303F9F", "#1976D2", "#0097A7",
@@ -81,6 +82,7 @@
     list: { x: 8, y: 27, w: 66, h: 46 },
   };
   let clipId = 0;
+  const ICON_DIRS = { card: "cards", store: "stores", list: "lists" };
 
   /** Taille de police selon la longueur du texte, pour qu'il tienne dans la largeur utile. */
   function iconFontSize(label, width) {
@@ -91,7 +93,7 @@
   }
 
   /**
-   * Icône en contour d'un objet ({ name, color, textColor, iconText, iconPhoto }) : trait de sa couleur,
+   * Icône en contour d'un objet ({ id, name, color, textColor, bgColor, iconText }) : trait de sa couleur,
    * puis sa petite photo, sinon son texte (initiale par défaut) dans la couleur de la lettre.
    */
   function icon(kind, obj, height) {
@@ -135,9 +137,11 @@
     text.setAttribute("fill", color(obj.textColor) || stroke);
     text.textContent = label;
     svg.append(text);
-    if (obj.iconPhoto && snapshot && snapshot.photos.has(obj.iconPhoto)) {
+    // Photo d'icône : celle du dossier (§ 7), ou obj.iconSrc pendant la modification (null : retirée).
+    const src = obj.iconSrc !== undefined ? obj.iconSrc : snapshot && obj.id ? core.photo(snapshot, ICON_DIRS[kind], obj.id, "icon") : null;
+    if (src) {
       // La photo remplace le texte une fois chargée.
-      photoUrl(obj.iconPhoto).then((url) => {
+      photoUrl(src).then((url) => {
         if (!url) return;
         const id = `icon-clip-${++clipId}`;
         const clip = document.createElementNS(SVG, "clipPath");
@@ -212,15 +216,40 @@
     );
   }
 
-  async function photoUrl(hash) {
-    if (!hash || !snapshot.photos.has(hash)) return null;
-    if (photoUrls.has(hash)) return photoUrls.get(hash);
-    const blob = await folder.readBlob(`photos/${hash}.jpg`);
+  /** URL d'affichage d'une photo du dossier (chemin) ou d'une photo choisie mais pas encore enregistrée. */
+  async function photoUrl(key) {
+    if (!key) return null;
+    if (photoUrls.has(key)) return photoUrls.get(key);
+    if (!snapshot.photos.has(key)) return null;
+    const blob = await folder.readBlob(key);
     if (!blob) return null;
     const url = URL.createObjectURL(blob);
-    photoUrls.set(hash, url);
+    photoUrls.set(key, url);
     return url;
   }
+
+  /** Garde une photo préparée en mémoire jusqu'à l'enregistrement de la fiche ; renvoie sa clé. */
+  function stagePhoto(bytes) {
+    const key = `pending:${crypto.randomUUID()}`;
+    pendingPhotos.set(key, bytes);
+    photoUrls.set(key, URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" })));
+    return key;
+  }
+
+  /** Applique les photos modifiées d'une fiche ({ slot: chemin, clé « pending: » ou null }) après son enregistrement. */
+  async function applyPhotos(dir, id, photos) {
+    for (const [slot, value] of Object.entries(photos)) {
+      const target = core.photoPath(dir, id, slot);
+      if (value === target) continue;
+      if (value && pendingPhotos.has(value)) {
+        await core.savePhoto(folder, target, pendingPhotos.get(value));
+        pendingPhotos.delete(value);
+      } else if (!value && snapshot.photos.has(target)) {
+        await core.deletePhoto(folder, target);
+      }
+    }
+  }
+
 
   /** Prépare une photo (DATA_FORMAT.md § 7) : orientation appliquée, 1280 px max, JPEG 80, sans EXIF. */
   async function preparePhoto(file, maxSide) {
@@ -287,6 +316,10 @@
     if (status.kind === "invalid") {
       show("start");
       return startError(status.message);
+    }
+    if (status.needsMigration && !status.readOnly) {
+      const moved = await core.migrate(adapter);
+      if (moved) toast(`${plural(moved, "photo rangée à côté de sa fiche", "photos rangées à côté de leur fiche")} (nouveau format du dossier).`);
     }
     folder = adapter;
     readOnly = status.readOnly;
@@ -437,8 +470,8 @@
       ),
     );
     $("card-dialog").showModal();
-    for (const [hash, alt] of [[card.photoFront, "Recto"], [card.photoBack, "Verso"]]) {
-      const url = await photoUrl(hash);
+    for (const [slot, alt] of [["front", "Recto"], ["back", "Verso"]]) {
+      const url = await photoUrl(core.photo(snapshot, "cards", card.id, slot));
       if (url) $("detail-photos").append(el("img", { src: url, alt }));
     }
   }
@@ -508,7 +541,7 @@
         const input = form.elements.namedItem(n);
         return input ? input.value : null;
       };
-      preview.replaceChildren(icon(kind, { ...draft, name: val("name") || draft.name || "?", iconText: val("iconText") }, 48));
+      preview.replaceChildren(icon(kind, { ...draft, name: val("name") || draft.name || "?", iconText: val("iconText"), iconSrc: draft.photos.icon }, 48));
     };
     form.addEventListener("input", paint);
     setTimeout(paint);
@@ -524,7 +557,7 @@
           el("span", {}, "Texte de l'icône (vide : initiale)"),
           el("input", { name: "iconText", value: draft.iconText || "", maxlength: 12, placeholder: core.iconLabel(draft.name || "", null) }),
         ),
-        photoSlot("Photo", draft.iconPhoto, (h) => ((draft.iconPhoto = h), paint()), 256, true),
+        photoSlot("Photo", draft.photos.icon, (h) => ((draft.photos.icon = h), paint()), 256, true),
       ),
       el("div", { class: "label" }, "Couleur du contour"),
       colorPicker(draft.color, (c) => ((draft.color = c), paint())),
@@ -551,10 +584,9 @@
       const file = fileInput.files[0];
       if (!file) return;
       try {
-        const newHash = await core.savePhoto(folder, await preparePhoto(file, maxSide));
-        snapshot.photos.add(newHash);
-        onChange(newHash);
-        await paint(newHash);
+        const key = stagePhoto(await preparePhoto(file, maxSide));
+        onChange(key);
+        await paint(key);
       } catch (e) {
         toast(`Photo illisible : ${e.message}`, true);
       }
@@ -567,6 +599,8 @@
   function editCard(card) {
     const isNew = !card;
     const draft = card ? { ...card } : { favorite: false };
+    // Photos de la fiche : chemin dans le dossier, clé d'une photo choisie mais pas encore enregistrée, ou null.
+    draft.photos = Object.fromEntries(["front", "back", "icon"].map((slot) => [slot, card ? core.photo(snapshot, "cards", card.id, slot) : null]));
     const form = el("form", { method: "dialog", class: "editor" });
     const formats = [...new Set([...core.BARCODE_FORMATS, ...(draft.barcode ? [draft.barcode.format] : [])])];
     const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId));
@@ -604,8 +638,8 @@
       el(
         "div",
         { class: "two" },
-        photoSlot("Recto", draft.photoFront, (h) => (draft.photoFront = h)),
-        photoSlot("Verso", draft.photoBack, (h) => (draft.photoBack = h)),
+        photoSlot("Recto", draft.photos.front, (h) => (draft.photos.front = h)),
+        photoSlot("Verso", draft.photos.back, (h) => (draft.photos.back = h)),
       ),
       el("h3", {}, "Compte en ligne"),
       input("Identifiant", "login", draft.account && draft.account.login, { type: "email" }),
@@ -644,14 +678,12 @@
           textColor: draft.textColor || null,
           bgColor: draft.bgColor || null,
           iconText: value("iconText"),
-          iconPhoto: draft.iconPhoto || null,
           favorite: f.get("favorite") === "on",
-          photoFront: draft.photoFront || null,
-          photoBack: draft.photoBack || null,
           account: { ...(draft.account || {}), login: value("login"), url: value("url"), notes: value("accountNotes") },
           notes: value("notes"),
         };
         const saved = await core.save(folder, "cards", isNew ? core.create(fields) : { ...card, ...fields });
+        await applyPhotos("cards", saved.id, draft.photos);
         toast(isNew ? `Carte « ${saved.name} » créée.` : `Carte « ${saved.name} » enregistrée.`);
       });
     });
@@ -693,6 +725,7 @@
   function editStore(store) {
     const isNew = !store;
     const draft = store ? { ...store } : {};
+    draft.photos = { icon: store ? core.photo(snapshot, "stores", store.id, "icon") : null };
     const form = el("form", { method: "dialog", class: "editor" });
     let confirmDelete = false;
     const deleteBtn =
@@ -730,8 +763,9 @@
       if (!value("name")) return;
       $("edit-dialog").close();
       await write(async () => {
-        const fields = { name: value("name"), address: value("address"), color: draft.color || null, textColor: draft.textColor || null, bgColor: draft.bgColor || null, iconText: value("iconText"), iconPhoto: draft.iconPhoto || null, notes: value("notes") };
-        await core.save(folder, "stores", isNew ? core.create(fields) : { ...store, ...fields });
+        const fields = { name: value("name"), address: value("address"), color: draft.color || null, textColor: draft.textColor || null, bgColor: draft.bgColor || null, iconText: value("iconText"), notes: value("notes") };
+        const saved = await core.save(folder, "stores", isNew ? core.create(fields) : { ...store, ...fields });
+        await applyPhotos("stores", saved.id, draft.photos);
       });
     });
     $("edit-dialog").replaceChildren(form);
