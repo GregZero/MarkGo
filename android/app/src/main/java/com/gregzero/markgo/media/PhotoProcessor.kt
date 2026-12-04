@@ -18,14 +18,14 @@ object PhotoProcessor {
     private const val MAX_SIDE = 1280
     private const val QUALITY = 80
 
-    fun prepare(resolver: ContentResolver, uri: Uri): ByteArray {
+    fun prepare(resolver: ContentResolver, uri: Uri, maxSide: Int = MAX_SIDE): ByteArray {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("image illisible")
 
         // Sous-échantillonnage grossier au décodage pour limiter la mémoire, puis mise à l'échelle exacte.
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
         val decoded = resolver.openInputStream(uri)?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: throw IOException("image illisible")
@@ -39,7 +39,7 @@ object PhotoProcessor {
             }
         } ?: 0f
 
-        val scale = minOf(1f, MAX_SIDE.toFloat() / max(decoded.width, decoded.height))
+        val scale = minOf(1f, maxSide.toFloat() / max(decoded.width, decoded.height))
         val matrix = Matrix().apply {
             postScale(scale, scale)
             postRotate(rotation)

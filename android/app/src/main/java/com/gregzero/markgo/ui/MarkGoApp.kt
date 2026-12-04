@@ -112,7 +112,17 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onAddDemo = vm::addDemoData,
                 onRemoveDemo = vm::removeDemoData,
                 onImportLoyalty = { importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
+                onOpenTrash = { vm.navigate(Screen.Trash) },
             ),
+            loadPhoto = vm::loadPhoto,
+        )
+        Screen.Trash -> TrashScreen(
+            snapshot = snapshot,
+            loadPhoto = vm::loadPhoto,
+            onBack = { vm.back() },
+            onRestoreCard = vm::restoreCard,
+            onRestoreStore = vm::restoreStore,
+            onEmpty = vm::emptyTrash,
         )
         is Screen.CardDetail -> {
             val stored = snapshot.cards[screen.id]?.takeUnless { it.value.isDeleted }
@@ -138,6 +148,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onSave = vm::saveCard,
             onCreateStore = vm::createStore,
             onAddPhoto = vm::addPhoto,
+            onAddIconPhoto = vm::addIconPhoto,
             loadPhoto = vm::loadPhoto,
         )
         is Screen.StoreEdit -> {
@@ -150,6 +161,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onBack = { vm.back() },
                     onSave = vm::saveStore,
                     onDelete = vm::deleteStore,
+                    onAddIconPhoto = vm::addIconPhoto,
+                    loadPhoto = vm::loadPhoto,
                 )
             }
         }

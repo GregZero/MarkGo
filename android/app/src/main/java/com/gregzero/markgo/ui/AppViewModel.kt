@@ -42,6 +42,7 @@ sealed interface Screen {
     data class CardEdit(val id: String?) : Screen
     /** [id] nul : nouveau magasin. */
     data class StoreEdit(val id: String?) : Screen
+    data object Trash : Screen
 
     companion object {
         val Cards = Home(Tab.Cards)
@@ -117,6 +118,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.Home -> Screen.Cards
             is Screen.CardDetail -> Screen.Cards
             is Screen.StoreEdit -> Screen.Home(Tab.Stores)
+            Screen.Trash -> Screen.Cards
             is Screen.CardEdit -> s.id?.let { Screen.CardDetail(it) } ?: Screen.Cards
         }
         navigate(target)
@@ -191,6 +193,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (result.invalid > 0) add(res.getQuantityString(R.plurals.import_result_invalid, result.invalid, result.invalid))
         }.joinToString("\n")
         _state.update { it.copy(info = app.getString(R.string.import_title) to message) }
+    }
+
+    fun restoreCard(stored: Stored<Card>) = io {
+        folder!!.restoreCard(stored)
+        loadNow()
+    }
+
+    fun restoreStore(stored: Stored<Store>) = io {
+        folder!!.restoreStore(stored)
+        loadNow()
+    }
+
+    /** Vide la corbeille (DATA_FORMAT.md § 5.1). */
+    fun emptyTrash() = io {
+        val f = folder!!
+        val n = f.emptyTrash(f.load())
+        loadNow()
+        val app = getApplication<Application>()
+        _state.update {
+            it.copy(info = app.getString(R.string.trash_title) to app.resources.getQuantityString(R.plurals.trash_emptied, n, n))
+        }
+    }
+
+    /** Petite photo d'icône : côté long réduit à 256 px (DATA_FORMAT.md § 7). */
+    fun addIconPhoto(uri: Uri, onSaved: (String) -> Unit) = io {
+        val jpeg = PhotoProcessor.prepare(getApplication<Application>().contentResolver, uri, maxSide = 256)
+        val hash = folder!!.savePhoto(jpeg)
+        withContext(Dispatchers.Main) { onSaved(hash) }
     }
 
     /** Prépare (réduction, sans EXIF) et enregistre une photo, puis renvoie son empreinte sur le fil principal. */

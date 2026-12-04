@@ -40,6 +40,8 @@ fun StoreEditScreen(
     onBack: () -> Unit,
     onSave: (Store, Stored<Store>?) -> Unit,
     onDelete: (Stored<Store>) -> Unit,
+    onAddIconPhoto: (android.net.Uri, (String) -> Unit) -> Unit,
+    loadPhoto: PhotoLoader,
 ) {
     val store = original?.value
     var name by rememberSaveable { mutableStateOf(store?.name ?: "") }
@@ -47,6 +49,8 @@ fun StoreEditScreen(
     var notes by rememberSaveable { mutableStateOf(store?.notes ?: "") }
     var color by rememberSaveable { mutableStateOf(store?.color) }
     var textColor by rememberSaveable { mutableStateOf(store?.textColor) }
+    var iconText by rememberSaveable { mutableStateOf(store?.iconText ?: "") }
+    var iconPhoto by rememberSaveable { mutableStateOf(store?.iconPhoto) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
@@ -64,6 +68,8 @@ fun StoreEditScreen(
                 notes = notes.trim().ifEmpty { null },
                 color = color,
                 textColor = textColor,
+                iconText = iconText.trim().ifEmpty { null },
+                iconPhoto = iconPhoto,
             ),
             original,
         )
@@ -110,7 +116,12 @@ fun StoreEditScreen(
                 label = { Text(stringResource(R.string.store_address)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            IconColors(IconShape.Store, name, color, textColor, { color = it }, { textColor = it })
+            IconEditor(IconShape.Store, name, IconDraft(color, textColor, iconText, iconPhoto), loadPhoto, onAddIconPhoto) {
+                color = it.color
+                textColor = it.textColor
+                iconText = it.iconText
+                iconPhoto = it.iconPhoto
+            }
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },

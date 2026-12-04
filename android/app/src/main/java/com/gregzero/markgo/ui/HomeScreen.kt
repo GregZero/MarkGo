@@ -65,6 +65,7 @@ class HomeActions(
     val onAddDemo: () -> Unit,
     val onRemoveDemo: () -> Unit,
     val onImportLoyalty: () -> Unit,
+    val onOpenTrash: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,6 +76,7 @@ fun HomeScreen(
     readOnly: Boolean,
     banners: @Composable () -> Unit,
     actions: HomeActions,
+    loadPhoto: PhotoLoader,
 ) {
     var menu by remember { mutableStateOf(false) }
 
@@ -102,6 +104,16 @@ fun HomeScreen(
                                         onClick = { menu = false; actions.onRemoveDemo() },
                                     )
                                 }
+                            }
+                            if (!readOnly) {
+                                val trash = snapshot.cards.values.count { it.value.isDeleted } +
+                                    snapshot.stores.values.count { it.value.isDeleted }
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(if (trash > 0) stringResource(R.string.trash_menu_count, trash) else stringResource(R.string.trash_title))
+                                    },
+                                    onClick = { menu = false; actions.onOpenTrash() },
+                                )
                             }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.folder_change)) },
@@ -149,8 +161,8 @@ fun HomeScreen(
         ) {
             item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { banners() } }
             when (tab) {
-                Tab.Cards -> cards(snapshot, actions.onOpenCard)
-                Tab.Stores -> stores(snapshot, readOnly, actions.onOpenStore)
+                Tab.Cards -> cards(snapshot, loadPhoto, actions.onOpenCard)
+                Tab.Stores -> stores(snapshot, readOnly, loadPhoto, actions.onOpenStore)
                 Tab.Lists -> lists(snapshot)
             }
         }
@@ -166,14 +178,14 @@ private fun LazyListScope.empty(text: Int) = item {
     )
 }
 
-private fun LazyListScope.cards(snapshot: Snapshot, onOpen: (String) -> Unit) {
+private fun LazyListScope.cards(snapshot: Snapshot, loadPhoto: PhotoLoader, onOpen: (String) -> Unit) {
     // Favorites d'abord, puis par nom.
     val cards = snapshot.activeCards().sortedWith(compareBy<MarkGoCard>({ !it.favorite }, { it.name.lowercase() }))
     if (cards.isEmpty()) empty(R.string.cards_empty)
     items(cards, key = { it.id }) { card ->
         ListItem(
             modifier = Modifier.clickable { onOpen(card.id) },
-            leadingContent = { OutlineIcon(IconShape.Card, card.name, card.color, card.textColor) },
+            leadingContent = { EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, card.iconPhoto, loadPhoto) },
             supportingContent = {
                 val store = snapshot.store(card.storeId)?.name
                 val code = card.cardNumber ?: card.barcode?.value
@@ -190,7 +202,7 @@ private fun LazyListScope.cards(snapshot: Snapshot, onOpen: (String) -> Unit) {
     }
 }
 
-private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, onOpen: (String) -> Unit) {
+private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, loadPhoto: PhotoLoader, onOpen: (String) -> Unit) {
     val stores = snapshot.activeStores().sortedBy { it.name.lowercase() }
     val cardsByStore = snapshot.activeCards().groupingBy { it.storeId }.eachCount()
     if (stores.isEmpty()) empty(R.string.stores_empty)
@@ -198,7 +210,7 @@ private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, onOpen: 
         val count = cardsByStore[store.id] ?: 0
         ListItem(
             modifier = if (readOnly) Modifier else Modifier.clickable { onOpen(store.id) },
-            leadingContent = { OutlineIcon(IconShape.Store, store.name, store.color, store.textColor) },
+            leadingContent = { EntityIcon(IconShape.Store, store.name, store.color, store.textColor, store.iconText, store.iconPhoto, loadPhoto) },
             supportingContent = {
                 val demo = if (store.demo) stringResource(R.string.demo_label) else null
                 val cards = if (count > 0) pluralStringResource(R.plurals.store_cards, count, count) else null

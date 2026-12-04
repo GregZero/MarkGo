@@ -124,4 +124,23 @@
     <string name="list_progress">%1$d / %2$d pris</string>
     <string name="list_empty">Liste vide.</string>
     <string name="lists_archived">Listes archivées (%1$d)</string>
+    <!-- Icône personnalisée et corbeille (0.4.3) -->
+    <string name="icon_title">Icône</string>
+    <string name="icon_text">Texte de l\'icône (vide : initiale)</string>
+    <string name="icon_photo">Photo</string>
+    <string name="trash_title">Corbeille</string>
+    <string name="trash_menu_count">Corbeille (%1$d)</string>
+    <string name="trash_hint">Les éléments supprimés restent ici, sur tous vos appareils, jusqu\'à ce que vous vidiez la corbeille.</string>
+    <string name="trash_is_empty">La corbeille est vide.</string>
+    <string name="trash_cards">Cartes (%1$d)</string>
+    <string name="trash_stores">Magasins (%1$d)</string>
+    <string name="trash_deleted_on">Supprimé le %1$s</string>
+    <string name="trash_restore">Restaurer</string>
+    <string name="trash_empty">Vider</string>
+    <string name="trash_empty_title">Vider la corbeille ?</string>
+    <string name="trash_empty_text">Les éléments de la corbeille et les photos qu\'ils étaient seuls à utiliser seront effacés définitivement, sur tous vos appareils synchronisés.</string>
+    <plurals name="trash_emptied">
+        <item quantity="one">%d élément effacé définitivement.</item>
+        <item quantity="other">%d éléments effacés définitivement.</item>
+    </plurals>
 </resources>

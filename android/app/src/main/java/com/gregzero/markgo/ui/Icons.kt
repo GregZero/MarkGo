@@ -4,33 +4,46 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.gregzero.markgo.core.graphemes
+import com.gregzero.markgo.core.iconLabel
+import kotlin.math.roundToInt
+
+/** Zone intérieure d'une icône : emplacement de la photo, largeur utile du texte. */
+class Inner(val x: Float, val y: Float, val w: Float, val h: Float)
 
 /**
- * Icônes en contour (validées par Greg, 0.4.2), même dessin que la page web (web/js/app.js, ICON_SHAPES).
+ * Icônes en contour (validées par Greg, 0.4.2), même dessin que la page web (web/js/app.js, ICON_SHAPES et ICON_INNER).
  * Coordonnées dans un repère de 80 de haut ; [width] en dépend.
  */
-enum class IconShape(val width: Float, val letterY: Float) {
+enum class IconShape(val width: Float, val letterY: Float, val inner: Inner) {
     /** Rectangle arrondi avec une bande en haut. */
-    Card(100f, 49f),
+    Card(100f, 49f, Inner(8f, 25f, 84f, 48f)),
     /** Boutique : toit trapézoïdal au-dessus d'un corps ouvert. */
-    Store(100f, 51f),
-    /** Page au coin corné, petite coche en haut, lettre plus bas. */
-    List(82f, 54f),
+    Store(100f, 51f, Inner(14f, 28f, 72f, 46f)),
+    /** Page au coin corné, petite coche en haut, texte plus bas. */
+    List(82f, 54f, Inner(8f, 27f, 66f, 46f)),
 }
 
 private const val VIEW_HEIGHT = 80f
@@ -53,30 +66,68 @@ private fun IconShape.paths(): kotlin.collections.List<Path> = when (this) {
     )
 }
 
+/** Taille du texte dans le repère, pour qu'il tienne dans la largeur utile (même formule que le web). */
+private fun fontSize(label: String, width: Float): Float =
+    minOf(34f, (0.9f * width / (graphemes(label).size.coerceAtLeast(1) * 0.62f)).toInt().toFloat())
+
 /**
- * Icône d'un élément : contour de la couleur [color], initiale de [name] centrée, de la couleur [textColor]
- * (par défaut celle du contour). [height] est commune à toutes les formes, pour qu'elles s'alignent.
+ * Icône d'un élément : contour de la couleur [color] ; dedans, la petite [photo] si elle existe, sinon
+ * [iconText] ou l'initiale de [name], de la couleur [textColor] (par défaut celle du contour).
+ * [height] est commune à toutes les formes, pour qu'elles s'alignent.
  */
 @Composable
-fun OutlineIcon(shape: IconShape, name: String, color: String?, textColor: String? = null, height: Dp = 40.dp) {
+fun OutlineIcon(
+    shape: IconShape,
+    name: String,
+    color: String?,
+    textColor: String? = null,
+    iconText: String? = null,
+    photo: ImageBitmap? = null,
+    height: Dp = 40.dp,
+) {
     val stroke = parseColor(color) ?: MaterialTheme.colorScheme.onSurfaceVariant
     val letterColor = parseColor(textColor) ?: stroke
-    val letter = name.trim().take(1).uppercase()
+    val label = iconLabel(name, iconText)
     val measurer = rememberTextMeasurer()
     val width = height * ((shape.width + STROKE) / (VIEW_HEIGHT + STROKE))
     Canvas(Modifier.size(width, height)) {
         val k = size.height / (VIEW_HEIGHT + STROKE)
         val style = Stroke(width = STROKE * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
         translate(STROKE / 2 * k, STROKE / 2 * k) {
-            val matrix = androidx.compose.ui.graphics.Matrix().apply { scale(k, k) }
+            val matrix = Matrix().apply { scale(k, k) }
             shape.paths().forEach { p ->
                 p.transform(matrix)
                 drawPath(p, stroke, style = style)
             }
-            if (letter.isNotEmpty()) {
+            val inner = shape.inner
+            if (photo != null) {
+                // Remplit la zone intérieure en recadrant l'image au centre.
+                val clip = Path().apply {
+                    addRoundRect(RoundRect(inner.x * k, inner.y * k, (inner.x + inner.w) * k, (inner.y + inner.h) * k, CornerRadius(6f * k)))
+                }
+                val target = inner.w / inner.h
+                val srcW: Int
+                val srcH: Int
+                if (photo.width.toFloat() / photo.height > target) {
+                    srcH = photo.height
+                    srcW = (photo.height * target).roundToInt()
+                } else {
+                    srcW = photo.width
+                    srcH = (photo.width / target).roundToInt()
+                }
+                clipPath(clip) {
+                    drawImage(
+                        photo,
+                        srcOffset = IntOffset((photo.width - srcW) / 2, (photo.height - srcH) / 2),
+                        srcSize = IntSize(srcW, srcH),
+                        dstOffset = IntOffset((inner.x * k).roundToInt(), (inner.y * k).roundToInt()),
+                        dstSize = IntSize((inner.w * k).roundToInt(), (inner.h * k).roundToInt()),
+                    )
+                }
+            } else {
                 val layout = measurer.measure(
-                    letter,
-                    TextStyle(color = letterColor, fontWeight = FontWeight.Bold, fontSize = (34f * k).toSp()),
+                    label,
+                    TextStyle(color = letterColor, fontWeight = FontWeight.Bold, fontSize = (fontSize(label, inner.w) * k).toSp()),
                 )
                 drawText(
                     layout,
@@ -88,4 +139,20 @@ fun OutlineIcon(shape: IconShape, name: String, color: String?, textColor: Strin
             }
         }
     }
+}
+
+/** [OutlineIcon] avec la photo d'icône [iconPhoto] chargée depuis le dossier. */
+@Composable
+fun EntityIcon(
+    shape: IconShape,
+    name: String,
+    color: String?,
+    textColor: String?,
+    iconText: String?,
+    iconPhoto: String?,
+    loadPhoto: PhotoLoader,
+    height: Dp = 40.dp,
+) {
+    val photo by produceState<ImageBitmap?>(null, iconPhoto) { value = iconPhoto?.let { loadPhoto(it) } }
+    OutlineIcon(shape, name, color, textColor, iconText, photo, height)
 }

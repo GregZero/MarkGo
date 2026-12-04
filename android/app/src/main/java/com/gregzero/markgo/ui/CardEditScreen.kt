@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
@@ -62,6 +63,7 @@ import com.gregzero.markgo.core.BarcodeFormats
 import com.gregzero.markgo.core.Card
 import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.Stored
+import com.gregzero.markgo.core.iconLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +74,7 @@ fun CardEditScreen(
     onSave: (Card, Stored<Card>?) -> Unit,
     onCreateStore: (String) -> String,
     onAddPhoto: (Uri, (String) -> Unit) -> Unit,
+    onAddIconPhoto: (Uri, (String) -> Unit) -> Unit,
     loadPhoto: PhotoLoader,
 ) {
     val card = original?.value
@@ -89,6 +92,8 @@ fun CardEditScreen(
     var notes by rememberSaveable { mutableStateOf(card?.notes ?: "") }
     var color by rememberSaveable { mutableStateOf(card?.color) }
     var textColor by rememberSaveable { mutableStateOf(card?.textColor) }
+    var iconText by rememberSaveable { mutableStateOf(card?.iconText ?: "") }
+    var iconPhoto by rememberSaveable { mutableStateOf(card?.iconPhoto) }
     var favorite by rememberSaveable { mutableStateOf(card?.favorite ?: false) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var newStoreDialog by rememberSaveable { mutableStateOf(false) }
@@ -112,6 +117,8 @@ fun CardEditScreen(
                 account = account,
                 color = color,
                 textColor = textColor,
+                iconText = iconText.clean(),
+                iconPhoto = iconPhoto,
                 photoFront = photoFront,
                 photoBack = photoBack,
                 notes = notes.clean(),
@@ -207,7 +214,12 @@ fun CardEditScreen(
                 PhotoSlot(stringResource(R.string.photo_back), photoBack, loadPhoto, onAddPhoto, Modifier.weight(1f)) { photoBack = it }
             }
 
-            IconColors(IconShape.Card, name, color, textColor, { color = it }, { textColor = it })
+            IconEditor(IconShape.Card, name, IconDraft(color, textColor, iconText, iconPhoto), loadPhoto, onAddIconPhoto) {
+                color = it.color
+                textColor = it.textColor
+                iconText = it.iconText
+                iconPhoto = it.iconPhoto
+            }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -292,7 +304,7 @@ private fun NewStoreDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
 
 /** Emplacement de photo : prise de vue ou choix d'une image, et retrait. */
 @Composable
-private fun PhotoSlot(
+internal fun PhotoSlot(
     label: String,
     hash: String?,
     loadPhoto: PhotoLoader,
@@ -404,21 +416,43 @@ internal fun ColorRow(selected: String?, noneLabel: Int = R.string.edit_no_color
     }
 }
 
-/** Aperçu de l'icône, puis choix de la couleur du contour et de celle de l'initiale. */
+/** État modifiable de l'icône d'une carte ou d'un magasin. */
+class IconDraft(
+    val color: String?,
+    val textColor: String?,
+    val iconText: String,
+    val iconPhoto: String?,
+)
+
+/** Section « Icône » : aperçu, texte libre, petite photo, couleurs du contour et du texte. */
 @Composable
-internal fun IconColors(
+internal fun IconEditor(
     shape: IconShape,
     name: String,
-    color: String?,
-    textColor: String?,
-    onColor: (String?) -> Unit,
-    onTextColor: (String?) -> Unit,
+    draft: IconDraft,
+    loadPhoto: PhotoLoader,
+    onAddIconPhoto: (Uri, (String) -> Unit) -> Unit,
+    onChange: (IconDraft) -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        OutlineIcon(shape, name.ifBlank { "?" }, color, textColor, height = 48.dp)
-        Text(stringResource(R.string.edit_color), style = MaterialTheme.typography.titleSmall)
+    Text(stringResource(R.string.icon_title), style = MaterialTheme.typography.titleSmall)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        EntityIcon(shape, name.ifBlank { "?" }, draft.color, draft.textColor, draft.iconText, draft.iconPhoto, loadPhoto, height = 56.dp)
+        OutlinedTextField(
+            value = draft.iconText,
+            onValueChange = { onChange(IconDraft(draft.color, draft.textColor, it.take(12), draft.iconPhoto)) },
+            label = { Text(stringResource(R.string.icon_text)) },
+            placeholder = { Text(iconLabel(name, null)) },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+        )
+        PhotoSlot(stringResource(R.string.icon_photo), draft.iconPhoto, loadPhoto, onAddIconPhoto, Modifier.width(88.dp)) {
+            onChange(IconDraft(draft.color, draft.textColor, draft.iconText, it))
+        }
     }
-    ColorRow(color, onSelect = onColor)
+    Text(stringResource(R.string.edit_color), style = MaterialTheme.typography.titleSmall)
+    ColorRow(draft.color) { onChange(IconDraft(it, draft.textColor, draft.iconText, draft.iconPhoto)) }
     Text(stringResource(R.string.edit_text_color), style = MaterialTheme.typography.titleSmall)
-    ColorRow(textColor, noneLabel = R.string.edit_text_color_same, onSelect = onTextColor)
+    ColorRow(draft.textColor, noneLabel = R.string.edit_text_color_same) {
+        onChange(IconDraft(draft.color, it, draft.iconText, draft.iconPhoto))
+    }
 }

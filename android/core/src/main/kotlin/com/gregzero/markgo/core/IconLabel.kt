@@ -16,7 +16,8 @@ fun iconLabel(name: String, iconText: String?): String {
     return graphemes(name.trim()).firstOrNull()?.uppercase() ?: "?"
 }
 
-private fun graphemes(text: String): List<String> {
+/** Caractères visibles (graphèmes) d'un texte. */
+fun graphemes(text: String): List<String> {
     val it = BreakIterator.getCharacterInstance()
     it.setText(text)
     val out = ArrayList<String>()

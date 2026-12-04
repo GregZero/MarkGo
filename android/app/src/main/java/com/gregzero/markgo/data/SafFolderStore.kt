@@ -47,6 +47,17 @@ class SafFolderStore(
         }
     }
 
+    /** Effacement définitif (vidage de la corbeille seulement, DATA_FORMAT.md § 5.1). */
+    override fun delete(path: String) {
+        val id = findId(path) ?: return
+        try {
+            DocumentsContract.deleteDocument(resolver, docUri(id))
+        } catch (_: FileNotFoundException) {
+            // Déjà effacé, par exemple par Syncthing.
+        }
+        ids.remove(path)
+    }
+
     /**
      * Écriture d'un fichier (DATA_FORMAT.md § 6.1).
      * - Nouveau fichier : écrit dans `.nom.xxxx.tmp`, puis renommé ; le fichier n'apparaît que complet.
