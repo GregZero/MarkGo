@@ -18,7 +18,7 @@ object PhotoProcessor {
     private const val MAX_SIDE = 1280
     private const val QUALITY = 80
 
-    fun prepare(resolver: ContentResolver, uri: Uri, maxSide: Int = MAX_SIDE, png: Boolean = false): ByteArray {
+    fun prepare(resolver: ContentResolver, uri: Uri, maxSide: Int = MAX_SIDE): ByteArray {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("image illisible")
@@ -50,7 +50,7 @@ object PhotoProcessor {
             decoded
         }
         return ByteArrayOutputStream().use { out ->
-            result.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, QUALITY, out)
+            result.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
             out.toByteArray()
         }
     }

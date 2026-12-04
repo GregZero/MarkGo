@@ -15,7 +15,7 @@
   const SCHEMA_VERSION = 2;
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const CONFLICT_RE = /\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+/;
-  const PHOTO_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z]+\.(jpg|png)$/;
+  const PHOTO_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z]+\.jpg$/;
   const HASH_RE = /^[0-9a-f]{64}$/;
   const BARCODE_FORMATS = [
     "QR_CODE", "EAN_13", "EAN_8", "UPC_A", "UPC_E", "CODE_128", "CODE_39",
@@ -387,9 +387,9 @@
     return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  /** Chemin de la photo d'un objet (§ 7) : <dir>/<id>.<slot>.jpg (PNG pour l'icône), slot = front, back, icon ou photo. */
+  /** Chemin de la photo d'un objet (§ 7) : <dir>/<id>.<slot>.jpg, slot = front, back, icon ou photo. */
   function photoPath(dir, id, slot) {
-    return `${dir}/${id}.${slot}.${slot === "icon" ? "png" : "jpg"}`;
+    return `${dir}/${id}.${slot}.jpg`;
   }
 
   /** Chemin de la photo si elle existe, sinon null. */

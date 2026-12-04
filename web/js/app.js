@@ -591,8 +591,7 @@
       const file = fileInput.files[0];
       if (!file) return;
       try {
-        const type = small ? "image/png" : "image/jpeg"; // photo d'icône en PNG (§ 7)
-        const key = stagePhoto(await preparePhoto(file, maxSide, type), type);
+        const key = stagePhoto(await preparePhoto(file, maxSide));
         onChange(key);
         await paint(key);
       } catch (e) {

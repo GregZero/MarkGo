@@ -216,7 +216,7 @@ test("migration du schéma 1 : photos rangées à côté de leur objet", async (
   assert.equal(await core.migrate(folder), 2);
   assert.deepEqual(await core.folderStatus(folder), { kind: "ready", schemaVersion: 2, readOnly: false, needsMigration: false });
   const s = await core.load(folder);
-  assert.deepEqual([...s.photos].sort(), [`cards/${cardId}.front.jpg`, `stores/${storeId}.icon.png`]);
+  assert.deepEqual([...s.photos].sort(), [`cards/${cardId}.front.jpg`, `stores/${storeId}.icon.jpg`]);
   assert.deepEqual([...(await folder.readBytes(`cards/${cardId}.front.jpg`))], [1, 1]);
   const raw = JSON.parse(await fs.readFile(path.join(dir, "cards", `${cardId}.json`), "utf8"));
   assert.ok(!("photoFront" in raw) && !("photoBack" in raw));
