@@ -23,6 +23,8 @@ import com.gregzero.markgo.core.ListItem
 import com.gregzero.markgo.core.Product
 import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.newId
+import com.gregzero.markgo.core.OffProduct
+import com.gregzero.markgo.core.OpenFoodFacts
 import android.widget.Toast
 import com.gregzero.markgo.core.FolderStatus
 import com.gregzero.markgo.core.MarkGoFolder
@@ -80,6 +82,18 @@ data class UiState(
     val error: String? = null,
     /** Message d'information ponctuel (titre, texte). */
     val info: Pair<String, String>? = null,
+    /** Photo en attente de recadrage. */
+    val crop: CropRequest? = null,
+    /** Dernière liste ouverte ou utilisée, proposée en premier. */
+    val lastListId: String? = null,
+)
+
+/** Recadrage demandé : [aspect] largeur / hauteur (null : libre), puis réduction à [maxSide]. */
+class CropRequest(
+    val bitmap: android.graphics.Bitmap,
+    val aspect: Float?,
+    val maxSide: Int,
+    val onDone: (String) -> Unit,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -93,6 +107,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val ioLock = Mutex()
 
     init {
+        _state.update { it.copy(lastListId = prefs.getString(KEY_LAST_LIST, null)) }
         val saved = prefs.getString(KEY_TREE, null)?.toUri()
         when {
             saved == null -> _state.update { it.copy(folder = FolderState.None) }
@@ -125,7 +140,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (folder != null) io { loadNow() }
     }
 
-    fun navigate(screen: Screen) = _state.update { it.copy(screen = screen) }
+    fun navigate(screen: Screen) {
+        if (screen is Screen.ListView) rememberList(screen.id)
+        _state.update { it.copy(screen = screen) }
+    }
+
+    private fun rememberList(id: String) {
+        prefs.edit { putString(KEY_LAST_LIST, id) }
+        _state.update { it.copy(lastListId = id) }
+    }
 
     fun back(): Boolean {
         val target = when (val s = _state.value.screen) {
@@ -305,6 +328,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadNow()
     }
 
+    /** Article créé depuis une liste (fiche courte), puis ajouté à cette liste. */
+    fun createProductAndAdd(listId: String, name: String, brand: String?, category: String?, quantity: Double?) = io {
+        val f = folder!!
+        val now = Timestamps.now()
+        val product = Product(id = newId(), name = name.trim(), brand = brand, category = category, createdAt = now, updatedAt = now)
+        f.saveProduct(product)
+        f.saveItem(listId, ListItem(id = newId(), productId = product.id, quantity = quantity, createdAt = now, updatedAt = now))
+        loadNow()
+    }
+
+    /** « Ajouter à une liste » depuis l'onglet Articles ou la fiche d'un article. */
+    fun addToList(listId: String, product: Product) {
+        rememberList(listId)
+        addItem(listId, product, null, null)
+        val list = (state.value.folder as? FolderState.Ready)?.snapshot?.list(listId)?.name ?: return
+        viewModelScope.launch { toast(getApplication<Application>().getString(R.string.added_to_list, product.name, list)) }
+    }
+
     fun saveItem(listId: String, item: ListItem, original: Stored<ListItem>) = io {
         folder!!.saveItem(listId, item.copy(updatedAt = Timestamps.now()), original.raw)
         loadNow()
@@ -394,17 +435,80 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val pendingPhotos = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
 
-    /** Petite photo d'icône : côté long réduit à 256 px (DATA_FORMAT.md § 7). */
-    fun addIconPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, 256, onSaved)
+    /** Petite photo d'icône : recadrage carré, côté réduit à 256 px (DATA_FORMAT.md § 7). */
+    fun addIconPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, 1f, 256, onSaved)
 
-    /** Prépare une photo (réduction, sans EXIF) et renvoie sa clé provisoire sur le fil principal. */
-    fun addPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, 1280, onSaved)
+    /** Recto ou verso d'une carte : recadrage au format carte bancaire. */
+    fun addPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, CARD_RATIO, 1280, onSaved)
 
-    private fun stagePhoto(uri: Uri, maxSide: Int, onSaved: (String) -> Unit) = io {
-        val jpeg = PhotoProcessor.prepare(getApplication<Application>().contentResolver, uri, maxSide)
+    /** Photo d'article : recadrage libre. */
+    fun addProductPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, null, 1280, onSaved)
+
+    /** Charge l'image puis ouvre le recadrage ; la photo préparée (sans EXIF) reçoit une clé provisoire. */
+    private fun stagePhoto(uri: Uri, aspect: Float?, maxSide: Int, onSaved: (String) -> Unit) = io {
+        val bitmap = PhotoProcessor.load(getApplication<Application>().contentResolver, uri)
+        _state.update { it.copy(crop = CropRequest(bitmap, aspect, maxSide, onSaved)) }
+    }
+
+    /** Fin du recadrage : [rect] en pixels de l'image, null pour annuler. */
+    fun finishCrop(rect: android.graphics.Rect?) {
+        val request = _state.value.crop ?: return
+        _state.update { it.copy(crop = null) }
+        if (rect == null) return
+        io {
+            val key = stage(PhotoProcessor.encode(request.bitmap, rect, request.maxSide))
+            withContext(Dispatchers.Main) { request.onDone(key) }
+        }
+    }
+
+    private fun stage(jpeg: ByteArray): String {
         val key = "$PENDING${java.util.UUID.randomUUID()}"
         pendingPhotos[key] = jpeg
-        withContext(Dispatchers.Main) { onSaved(key) }
+        return key
+    }
+
+    /** Octets d'une photo (enregistrée ou provisoire), pour la partager (Google Lens). */
+    suspend fun photoBytes(key: String): ByteArray? = withContext(Dispatchers.IO) {
+        pendingPhotos[key] ?: folder?.readPhoto(key)
+    }
+
+    /**
+     * Cherche [code] dans Open Food Facts (0.5.1). Renvoie le produit trouvé et la clé provisoire de sa photo
+     * (null si absente), ou null. Une erreur réseau est signalée comme un produit inconnu, avec son message.
+     */
+    fun lookupOpenFoodFacts(code: String, onResult: (OffProduct?, String?, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val url = OpenFoodFacts.url(code) ?: return@runCatching Triple<OffProduct?, String?, String?>(null, null, null)
+                    val product = OpenFoodFacts.parse(httpGet(url).toString(Charsets.UTF_8))
+                    val photo = product?.imageUrl?.let { img ->
+                        runCatching { stage(PhotoProcessor.encode(PhotoProcessor.load(httpGet(img)), null, 1280)) }.getOrNull()
+                    }
+                    Triple(product, photo, null)
+                }.getOrElse { Triple(null, null, it.message ?: it.toString()) }
+            }
+            onResult(result.first, result.second, result.third)
+        }
+    }
+
+    private val versionName: String by lazy {
+        val app = getApplication<Application>()
+        runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"
+    }
+
+    private fun httpGet(url: String): ByteArray {
+        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        try {
+            conn.connectTimeout = 8000
+            conn.readTimeout = 10000
+            // Open Food Facts demande un User-Agent qui nomme l'application.
+            conn.setRequestProperty("User-Agent", "MarkGo/$versionName (https://github.com/GregZero/MarkGo)")
+            if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
+            return conn.inputStream.use { it.readBytes() }
+        } finally {
+            conn.disconnect()
+        }
     }
 
     /** Écrit ou efface les photos d'une fiche ([photos] : nom → chemin actuel, clé provisoire ou null). À appeler dans [io]. */
@@ -498,6 +602,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val KEY_TREE = "treeUri"
         const val KEY_DEVICE = "deviceId"
+        const val KEY_LAST_LIST = "lastListId"
+        const val CARD_RATIO = 1.586f
         const val PENDING = "pending:"
     }
 }

@@ -165,7 +165,8 @@
     <string name="product_unit_hint">kg, paquet…</string>
     <string name="product_store">Magasin habituel</string>
     <string name="product_no_store">Aucun magasin habituel</string>
-    <string name="product_notes">Notes (marque, taille…)</string>
+    <string name="product_notes">Notes (taille, goût…)</string>
+    <string name="product_brand">Marque</string>
     <string name="product_from_scan">Code inconnu : une fois enregistré, l\'article sera ajouté à la liste.</string>
     <string name="product_delete_title">Supprimer l\'article ?</string>
     <string name="product_delete_text">« %1$s » ira dans la corbeille. Les listes qui le citent l\'afficheront encore par son nom tant qu\'il y est.</string>
@@ -199,4 +200,23 @@
     <string name="list_add_to_catalogue">Ajouter au catalogue</string>
     <string name="list_added_to_catalogue">« %1$s » ajouté aux articles.</string>
     <string name="trash_lists">Listes (%1$d)</string>
+
+    <!-- 0.5.1 -->
+    <string name="crop_hint">Déplacez le cadre ou tirez ses coins, puis validez.</string>
+    <string name="crop_whole">Toute l’image</string>
+    <string name="crop_ok">Valider</string>
+    <string name="list_create_product">+ Créer l’article « %1$s »</string>
+    <string name="list_create_and_add">Créer et ajouter</string>
+    <string name="add_to_list_action">Ajouter à une liste</string>
+    <string name="add_to_list_title">Ajouter « %1$s » à…</string>
+    <string name="add_to_list_none">Aucune liste en cours. Créez-en une dans l’onglet Listes.</string>
+    <string name="add_to_list_last">dernière utilisée</string>
+    <string name="added_to_list">« %1$s » ajouté à « %2$s »</string>
+    <string name="off_lookup">Chercher sur Open Food Facts</string>
+    <string name="off_searching">Recherche sur Open Food Facts…</string>
+    <string name="off_found">Trouvé sur Open Food Facts</string>
+    <string name="off_unknown">Code inconnu d’Open Food Facts.</string>
+    <string name="off_unreachable">Open Food Facts injoignable</string>
+    <string name="lens_search">Rechercher avec Google Lens</string>
+    <string name="lens_missing">Google Lens n’est pas installé.</string>
 </resources>

@@ -1,6 +1,12 @@
 package com.gregzero.markgo.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import java.io.File
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,23 +25,29 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Barcode
+import com.gregzero.markgo.core.OffProduct
+import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.BarcodeFormats
 import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Product
@@ -59,9 +71,20 @@ fun ProductEditScreen(
     onDelete: (Stored<Product>) -> Unit,
     onAddPhoto: (Uri, (String) -> Unit) -> Unit,
     loadPhoto: PhotoLoader,
+    lists: List<ShoppingList> = emptyList(),
+    lastListId: String? = null,
+    onAddToList: (String, Product) -> Unit = { _, _ -> },
+    /** Recherche Open Food Facts : code, puis (produit, clé de la photo, erreur). */
+    onLookup: (String, (OffProduct?, String?, String?) -> Unit) -> Unit = { _, _ -> },
+    photoBytes: suspend (String) -> ByteArray? = { null },
 ) {
     val product = original?.value
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(product?.name ?: "") }
+    var brand by rememberSaveable { mutableStateOf(product?.brand ?: "") }
+    var offStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var addToList by rememberSaveable { mutableStateOf(false) }
     var barcodeValue by rememberSaveable { mutableStateOf(product?.barcode?.value ?: preset?.value ?: "") }
     var barcodeFormat by rememberSaveable { mutableStateOf(product?.barcode?.format ?: preset?.format ?: "EAN_13") }
     var category by rememberSaveable { mutableStateOf(product?.category ?: "") }
@@ -83,6 +106,7 @@ fun ProductEditScreen(
         onSave(
             base.copy(
                 name = name.trim(),
+                brand = brand.clean(),
                 barcode = barcodeValue.clean()?.let { Barcode(it, barcodeFormat) },
                 category = category.clean(),
                 defaultUnit = unit.clean(),
@@ -92,6 +116,59 @@ fun ProductEditScreen(
             original,
             mapOf(PhotoSlot.PHOTO to photoKey),
         )
+    }
+
+    val searching = stringResource(R.string.off_searching)
+    val unknown = stringResource(R.string.off_unknown)
+    val foundText = stringResource(R.string.off_found)
+    val unreachable = stringResource(R.string.off_unreachable)
+    /** Pré-remplit les champs vides depuis Open Food Facts (nom, marque, photo). */
+    fun lookup() {
+        val code = barcodeValue.trim()
+        if (code.isEmpty()) return
+        offStatus = searching
+        onLookup(code) { found, offPhoto, error ->
+            when {
+                error != null -> offStatus = "$unreachable ($error)"
+                found == null -> offStatus = unknown
+                else -> {
+                    if (name.isBlank()) found.name?.let { name = it }
+                    if (brand.isBlank()) found.brand?.let { brand = it }
+                    if (photoKey == null && offPhoto != null) photoKey = offPhoto
+                    offStatus = (listOf(foundText) + listOfNotNull(found.name, found.brand)).joinToString(" · ")
+                }
+            }
+        }
+    }
+    // Code inconnu tout juste scanné : on interroge Open Food Facts tout de suite.
+    LaunchedEffect(Unit) { if (original == null && preset != null && offStatus == null) lookup() }
+
+    val lensMissing = stringResource(R.string.lens_missing)
+    /** Envoie la photo de l'article à Google Lens (ou à l'appli Google, sinon au choix du système). */
+    fun openLens(key: String) {
+        scope.launch {
+            val bytes = photoBytes(key) ?: return@launch
+            val dir = File(context.cacheDir, "photos").apply { mkdirs() }
+            val file = File(dir, "lens.jpg").apply { writeBytes(bytes) }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+            fun send(pkg: String?): Boolean {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/jpeg"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    if (pkg != null) setPackage(pkg)
+                }
+                return try {
+                    context.startActivity(if (pkg == null) Intent.createChooser(intent, null) else intent)
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    false
+                }
+            }
+            if (!send("com.google.ar.lens") && !send("com.google.android.googlequicksearchbox") && !send(null)) {
+                Toast.makeText(context, lensMissing, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     if (scanning) {
@@ -145,6 +222,15 @@ fun ProductEditScreen(
                 PhotoSlot(stringResource(R.string.product_photo), photoKey, loadPhoto, onAddPhoto, Modifier.width(96.dp)) { photoKey = it }
             }
 
+            OutlinedTextField(
+                value = brand,
+                onValueChange = { brand = it },
+                label = { Text(stringResource(R.string.product_brand)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
             Row(verticalAlignment = Alignment.Top) {
                 OutlinedTextField(
                     value = barcodeValue,
@@ -156,6 +242,20 @@ fun ProductEditScreen(
                 FilledTonalButton(onClick = { scanning = true }, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) {
                     Text(stringResource(R.string.scan_action))
                 }
+            }
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(onClick = ::lookup, enabled = barcodeValue.isNotBlank()) {
+                    Text(stringResource(R.string.off_lookup))
+                }
+                OutlinedButton(onClick = { photoKey?.let(::openLens) }, enabled = photoKey != null) {
+                    Text(stringResource(R.string.lens_search))
+                }
+            }
+            offStatus?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (barcodeValue.isNotBlank()) {
                 Picker(
@@ -201,6 +301,11 @@ fun ProductEditScreen(
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (original != null) {
+                OutlinedButton(onClick = { addToList = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.add_to_list_action))
+                }
+            }
             if (preset != null && original == null) {
                 Text(
                     stringResource(R.string.product_from_scan),
@@ -209,6 +314,16 @@ fun ProductEditScreen(
                 )
             }
         }
+    }
+
+    if (addToList && original != null) {
+        AddToListDialog(
+            product = original.value,
+            lists = lists,
+            lastListId = lastListId,
+            onDismiss = { addToList = false },
+            onPick = { listId -> addToList = false; onAddToList(listId, original.value) },
+        )
     }
 
     if (confirmDelete && original != null) {

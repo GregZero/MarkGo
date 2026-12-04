@@ -71,6 +71,8 @@ fun MarkGoApp(vm: AppViewModel = viewModel()) {
             }
             is FolderState.Ready -> ReadyContent(vm, state, folder, pickFolder)
         }
+        // Recadrage par-dessus l'écran en cours, qui garde sa saisie.
+        state.crop?.let { CropScreen(it, vm::finishCrop) }
     }
 
     state.info?.let { (title, message) ->
@@ -120,7 +122,10 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onOpenList = { vm.navigate(Screen.ListView(it)) },
                 onCreateList = { name, storeId -> vm.saveList(name, storeId, null) },
                 onOpenHistory = { vm.navigate(Screen.History) },
+                onAddToList = vm::addToList,
             ),
+            lists = sortedLists(snapshot, state.lastListId),
+            lastListId = state.lastListId,
             loadPhoto = vm::loadPhoto,
         )
         Screen.Trash -> TrashScreen(
@@ -148,8 +153,13 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onBack = { vm.back() },
                     onSave = { product, original, photos -> vm.saveProduct(product, original, photos, screen.addToList, screen.check) },
                     onDelete = vm::deleteProduct,
-                    onAddPhoto = vm::addPhoto,
+                    onAddPhoto = vm::addProductPhoto,
                     loadPhoto = vm::loadPhoto,
+                    lists = sortedLists(snapshot, state.lastListId),
+                    lastListId = state.lastListId,
+                    onAddToList = vm::addToList,
+                    onLookup = vm::lookupOpenFoodFacts,
+                    photoBytes = vm::photoBytes,
                 )
             }
         }
@@ -175,6 +185,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         onDeleteItem = { vm.deleteItem(id, it) },
                         onOpenProduct = { vm.navigate(Screen.ProductEdit(it)) },
                         onAddToCatalogue = { vm.addToCatalogue(id, it) },
+                        onCreateProduct = { name, brand, category, qty -> vm.createProductAndAdd(id, name, brand, category, qty) },
                         onScanned = { vm.scanInList(id, it) },
                         onSaveList = { name, storeId -> vm.saveList(name, storeId, listFolder.list) },
                         onArchive = { vm.setArchived(listFolder.list, it) },
@@ -233,6 +244,10 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
         }
     }
 }
+
+/** Listes en cours, la dernière utilisée en premier, pour « Ajouter à une liste ». */
+private fun sortedLists(snapshot: com.gregzero.markgo.core.Snapshot, lastListId: String?) =
+    snapshot.activeLists().sortedWith(compareBy<com.gregzero.markgo.core.ShoppingList> { it.id != lastListId }.thenBy { it.name.lowercase() })
 
 @Composable
 private fun Banners(folder: FolderState.Ready) {

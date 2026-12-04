@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.media.ExifInterface
 import android.net.Uri
 import java.io.ByteArrayOutputStream
@@ -11,14 +12,17 @@ import java.io.IOException
 import kotlin.math.max
 
 /**
- * Prépare une photo avant enregistrement (DATA_FORMAT.md § 7) : orientation appliquée,
+ * Prépare une photo avant enregistrement (DATA_FORMAT.md § 7) : orientation appliquée, recadrage éventuel,
  * côté long réduit à 1280 px, JPEG qualité 80. Le réencodage supprime toutes les métadonnées EXIF (GPS compris).
  */
 object PhotoProcessor {
     private const val MAX_SIDE = 1280
     private const val QUALITY = 80
+    /** Taille de travail pour le recadrage : assez grande pour garder 1280 px après un recadrage modéré. */
+    private const val WORK_SIDE = 2560
 
-    fun prepare(resolver: ContentResolver, uri: Uri, maxSide: Int = MAX_SIDE): ByteArray {
+    /** Image de [uri], orientée, côté long réduit à [maxSide] au plus. */
+    fun load(resolver: ContentResolver, uri: Uri, maxSide: Int = WORK_SIDE): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("image illisible")
@@ -38,21 +42,39 @@ object PhotoProcessor {
                 else -> 0f
             }
         } ?: 0f
+        return transform(decoded, null, maxSide, rotation)
+    }
 
-        val scale = minOf(1f, maxSide.toFloat() / max(decoded.width, decoded.height))
-        val matrix = Matrix().apply {
-            postScale(scale, scale)
-            postRotate(rotation)
-        }
-        val result = if (scale < 1f || rotation != 0f) {
-            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-        } else {
-            decoded
-        }
+    /** Image décodée depuis des octets (photo téléchargée), côté long réduit à [maxSide]. */
+    fun load(bytes: ByteArray, maxSide: Int = WORK_SIDE): Bitmap {
+        val bitmap = decode(bytes, maxSide) ?: throw IOException("image illisible")
+        return transform(bitmap, null, maxSide, 0f)
+    }
+
+    /** JPEG de [bitmap], recadré sur [crop] (pixels de l'image, null : toute l'image), côté long réduit à [maxSide]. */
+    fun encode(bitmap: Bitmap, crop: Rect?, maxSide: Int = MAX_SIDE): ByteArray {
+        val result = transform(bitmap, crop, maxSide, 0f)
         return ByteArrayOutputStream().use { out ->
             result.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
             out.toByteArray()
         }
+    }
+
+    /** Ancienne entrée, sans recadrage. */
+    fun prepare(resolver: ContentResolver, uri: Uri, maxSide: Int = MAX_SIDE): ByteArray =
+        encode(load(resolver, uri), null, maxSide)
+
+    private fun transform(source: Bitmap, crop: Rect?, maxSide: Int, rotation: Float): Bitmap {
+        val r = crop?.let {
+            Rect(it.left.coerceIn(0, source.width - 1), it.top.coerceIn(0, source.height - 1), it.right.coerceIn(1, source.width), it.bottom.coerceIn(1, source.height))
+        } ?: Rect(0, 0, source.width, source.height)
+        val scale = minOf(1f, maxSide.toFloat() / max(r.width(), r.height()))
+        if (scale >= 1f && rotation == 0f && r.width() == source.width && r.height() == source.height) return source
+        val matrix = Matrix().apply {
+            postScale(scale, scale)
+            postRotate(rotation)
+        }
+        return Bitmap.createBitmap(source, r.left, r.top, r.width().coerceAtLeast(1), r.height().coerceAtLeast(1), matrix, true)
     }
 
     /** Miniature pour l'affichage, à partir d'un JPEG du dossier. */

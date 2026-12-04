@@ -75,6 +75,8 @@ class ListActions(
     val onDeleteItem: (Stored<MarkGoItem>) -> Unit,
     val onOpenProduct: (String) -> Unit,
     val onAddToCatalogue: (Stored<MarkGoItem>) -> Unit,
+    /** Fiche courte d'un nouvel article : nom, marque, rayon, quantité ; ajouté à la liste. */
+    val onCreateProduct: (String, String?, String?, Double?) -> Unit,
     val onScanned: (Barcode) -> Unit,
     val onSaveList: (String, String?) -> Unit,
     val onArchive: (Boolean) -> Unit,
@@ -255,7 +257,7 @@ private fun ItemRow(
 ) {
     val product = snapshot.product(item.productId)
     val photo = product?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it.id, PhotoSlot.PHOTO) }
-    val detail = listOfNotNull(quantityText(item.quantity, item.unit), item.notes).joinToString(" · ")
+    val detail = listOfNotNull(product?.brand, quantityText(item.quantity, item.unit), item.notes).joinToString(" · ")
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = { Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled) },
@@ -280,6 +282,7 @@ private fun ItemRow(
 private fun AddItemRow(snapshot: Snapshot, actions: ListActions) {
     var text by rememberSaveable { mutableStateOf("") }
     var qty by rememberSaveable { mutableStateOf("") }
+    var creating by rememberSaveable { mutableStateOf<String?>(null) }
     val products = snapshot.activeProducts().sortedBy { it.name.lowercase() }
     val query = text.trim().lowercase()
     val matches = if (query.isEmpty()) emptyList() else products.filter { query in it.name.lowercase() }.take(5)
@@ -320,6 +323,14 @@ private fun AddItemRow(snapshot: Snapshot, actions: ListActions) {
         FilledTonalButton(onClick = ::submit, enabled = text.isNotBlank(), modifier = Modifier.align(Alignment.End).padding(top = 4.dp)) {
             Text(stringResource(R.string.list_add))
         }
+        val typed = text.trim()
+        // Aucun article ne porte ce nom : on propose de le créer (0.5.1).
+        if (typed.isNotEmpty() && !BARCODE_RE.matches(typed) && products.none { it.name.equals(typed, ignoreCase = true) }) {
+            ListItem(
+                modifier = Modifier.clickable { creating = typed },
+                headlineContent = { Text(stringResource(R.string.list_create_product, typed), color = MaterialTheme.colorScheme.primary) },
+            )
+        }
         matches.filter { !it.name.equals(text.trim(), ignoreCase = true) }.forEach { p ->
             val category = p.category
             ListItem(
@@ -335,6 +346,72 @@ private fun AddItemRow(snapshot: Snapshot, actions: ListActions) {
             )
         }
     }
+    creating?.let { name ->
+        val categories = products.mapNotNull { it.category }.distinct().sortedBy { it.lowercase() }
+        QuickProductDialog(name, categories, onDismiss = { creating = null }) { n, brand, category ->
+            creating = null
+            actions.onCreateProduct(n, brand, category, parseQuantity(qty))
+            text = ""
+            qty = ""
+        }
+    }
+}
+
+/** Fiche courte d'un nouvel article, créé depuis une liste. */
+@Composable
+private fun QuickProductDialog(initial: String, categories: List<String>, onDismiss: () -> Unit, onCreate: (String, String?, String?) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(initial) }
+    var brand by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.product_new_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.product_name)) }, singleLine = true)
+                OutlinedTextField(value = brand, onValueChange = { brand = it }, label = { Text(stringResource(R.string.product_brand)) }, singleLine = true)
+                OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text(stringResource(R.string.product_category)) }, singleLine = true)
+                val others = categories.filter { it != category.trim() }
+                if (others.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        others.forEach { c -> AssistChip(onClick = { category = c }, label = { Text(c) }) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onCreate(name.trim(), brand.clean(), category.clean()) }, enabled = name.isNotBlank()) {
+                Text(stringResource(R.string.list_create_and_add))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** « Ajouter à une liste » : [lists] déjà triées, la dernière utilisée en premier. */
+@Composable
+fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_to_list_title, product.name)) },
+        text = {
+            Column {
+                if (lists.isEmpty()) Text(stringResource(R.string.add_to_list_none))
+                lists.forEach { l ->
+                    ListItem(
+                        modifier = Modifier.clickable { onPick(l.id) },
+                        leadingContent = { OutlineIcon(IconShape.List, l.name, null, height = 28.dp) },
+                        supportingContent = if (l.id == lastListId) {
+                            { Text(stringResource(R.string.add_to_list_last)) }
+                        } else null,
+                        headlineContent = { Text(l.name) },
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 /** Modification d'un article de la liste : quantité, unité, précision ; retrait. */

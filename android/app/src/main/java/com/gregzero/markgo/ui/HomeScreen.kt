@@ -1,6 +1,8 @@
 package com.gregzero.markgo.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -75,6 +77,7 @@ class HomeActions(
     val onOpenList: (String) -> Unit,
     val onCreateList: (String, String?) -> Unit,
     val onOpenHistory: () -> Unit,
+    val onAddToList: (String, Product) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,7 +89,11 @@ fun HomeScreen(
     banners: @Composable () -> Unit,
     actions: HomeActions,
     loadPhoto: PhotoLoader,
+    /** Listes en cours, la dernière utilisée en premier. */
+    lists: List<ShoppingList> = emptyList(),
+    lastListId: String? = null,
 ) {
+    var addToList by remember { mutableStateOf<Product?>(null) }
     var menu by remember { mutableStateOf(false) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var productQuery by rememberSaveable { mutableStateOf("") }
@@ -195,13 +202,19 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     }
-                    products(snapshot, productQuery, readOnly, loadPhoto, actions.onOpenProduct)
+                    products(snapshot, productQuery, readOnly, loadPhoto, actions.onOpenProduct) { addToList = it }
                 }
                 Tab.Lists -> lists(snapshot, loadPhoto, actions.onOpenList)
             }
         }
     }
 
+    addToList?.let { product ->
+        AddToListDialog(product, lists, lastListId, onDismiss = { addToList = null }) { listId ->
+            addToList = null
+            actions.onAddToList(listId, product)
+        }
+    }
     if (newList) {
         ListEditDialog(null, snapshot.activeStores().sortedBy { it.name.lowercase() }, onDismiss = { newList = false }) { name, storeId ->
             newList = false
@@ -267,19 +280,32 @@ private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, loadPhot
     }
 }
 
-private fun LazyListScope.products(snapshot: Snapshot, query: String, readOnly: Boolean, loadPhoto: PhotoLoader, onOpen: (String) -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyListScope.products(
+    snapshot: Snapshot,
+    query: String,
+    readOnly: Boolean,
+    loadPhoto: PhotoLoader,
+    onOpen: (String) -> Unit,
+    onLongPress: (Product) -> Unit,
+) {
     val q = query.trim().lowercase()
     val all = snapshot.activeProducts().sortedBy { it.name.lowercase() }
     fun subtitle(p: Product) = listOfNotNull(p.category, snapshot.store(p.storeId)?.name, p.barcode?.value).joinToString(" · ")
-    val products = if (q.isEmpty()) all else all.filter { "${it.name} ${subtitle(it)} ${it.notes.orEmpty()}".lowercase().contains(q) }
+    fun search(p: Product) = "${p.name} ${p.brand.orEmpty()} ${subtitle(p)} ${p.notes.orEmpty()}"
+    val products = if (q.isEmpty()) all else all.filter { search(it).lowercase().contains(q) }
     if (products.isEmpty()) empty(if (q.isEmpty()) R.string.products_empty else R.string.products_no_match)
     items(products, key = { it.id }) { p ->
         ListItem(
-            modifier = if (readOnly) Modifier else Modifier.clickable { onOpen(p.id) },
+            // Appui long : ajouter à une liste (0.5.1).
+            modifier = if (readOnly) Modifier else Modifier.combinedClickable(onClick = { onOpen(p.id) }, onLongClick = { onLongPress(p) }),
             leadingContent = { EntityIcon(IconShape.Product, p.name, null, null, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), loadPhoto) },
             supportingContent = {
                 val demo = if (p.demo) stringResource(R.string.demo_label) else null
-                listOfNotNull(demo, subtitle(p).ifEmpty { null }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 1) }
+                Column {
+                    p.brand?.let { Text(it, maxLines = 1) }
+                    listOfNotNull(demo, subtitle(p).ifEmpty { null }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 1) }
+                }
             },
         ) {
             Text(p.name)
