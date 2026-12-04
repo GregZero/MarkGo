@@ -4,6 +4,13 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.5.3] - 2026-12-04
+
+### Ajouté
+- **Parcourir le catalogue par rayon** : dans une liste, le bouton « Parcourir » ouvre les articles groupés par rayon, avec un filtre par rayon et par texte ; chaque article s'ajoute d'un toucher, et la fenêtre reste ouverte pour en ajouter plusieurs. Ceux déjà dans la liste sont marqués.
+- **Onglet Articles** : les articles sont groupés par rayon, et des puces (« Tous », chaque rayon avec son nombre d'articles, « Sans rayon ») filtrent la liste, en plus de la recherche.
+- **Autres bases libres** : un code inconnu d'Open Food Facts est cherché ensuite dans Open Beauty Facts, Open Pet Food Facts et Open Products Facts (gratuites, sans compte). La fiche indique quelle base a trouvé le produit.
+
 ## [0.5.2] - 2026-12-04
 
 ### Corrigé
