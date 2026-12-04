@@ -137,9 +137,9 @@ internal fun BrowseDialog(
 @Composable
 internal fun GroupHeader(text: String) {
     Text(
-        text.uppercase(),
+        text.uppercase(java.util.Locale.FRANCE),
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
     )
 }

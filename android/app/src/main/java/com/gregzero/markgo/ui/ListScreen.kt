@@ -237,15 +237,6 @@ fun ListScreen(
     }
 }
 
-@Composable
-private fun GroupHeader(text: String) {
-    Text(
-        text.uppercase(Locale.FRANCE),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
-    )
-}
 
 @Composable
 private fun ItemRow(
