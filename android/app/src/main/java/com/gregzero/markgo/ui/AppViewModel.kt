@@ -310,6 +310,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadNow()
     }
 
+    /** Article en texte libre : crée l'article du catalogue de même nom et l'y relie. */
+    fun addToCatalogue(listId: String, stored: Stored<ListItem>) = io {
+        val f = folder!!
+        val item = stored.value
+        val name = item.name?.trim().orEmpty().ifEmpty { return@io }
+        val now = Timestamps.now()
+        val product = Product(id = newId(), name = name, createdAt = now, updatedAt = now)
+        f.saveProduct(product)
+        f.saveItem(listId, item.copy(productId = product.id, name = null, updatedAt = now), stored.raw)
+        loadNow()
+        toast(getApplication<Application>().getString(R.string.list_added_to_catalogue, name))
+    }
+
     fun deleteItem(listId: String, stored: Stored<ListItem>) = io {
         folder!!.deleteItem(listId, stored)
         loadNow()

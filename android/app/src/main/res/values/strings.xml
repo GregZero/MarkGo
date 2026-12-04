@@ -196,5 +196,7 @@
     <string name="history_hint">Chaque article coché est noté ici, sur tous vos appareils. Les suggestions « À racheter » en sont tirées.</string>
     <string name="history_empty">Aucun achat pour l\'instant.</string>
     <string name="trash_products">Articles (%1$d)</string>
+    <string name="list_add_to_catalogue">Ajouter au catalogue</string>
+    <string name="list_added_to_catalogue">« %1$s » ajouté aux articles.</string>
     <string name="trash_lists">Listes (%1$d)</string>
 </resources>

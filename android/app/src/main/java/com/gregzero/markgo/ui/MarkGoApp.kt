@@ -174,6 +174,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         onSaveItem = { item, stored -> vm.saveItem(id, item, stored) },
                         onDeleteItem = { vm.deleteItem(id, it) },
                         onOpenProduct = { vm.navigate(Screen.ProductEdit(it)) },
+                        onAddToCatalogue = { vm.addToCatalogue(id, it) },
                         onScanned = { vm.scanInList(id, it) },
                         onSaveList = { name, storeId -> vm.saveList(name, storeId, listFolder.list) },
                         onArchive = { vm.setArchived(listFolder.list, it) },

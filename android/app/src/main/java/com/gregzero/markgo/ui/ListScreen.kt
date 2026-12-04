@@ -74,6 +74,7 @@ class ListActions(
     val onSaveItem: (MarkGoItem, Stored<MarkGoItem>) -> Unit,
     val onDeleteItem: (Stored<MarkGoItem>) -> Unit,
     val onOpenProduct: (String) -> Unit,
+    val onAddToCatalogue: (Stored<MarkGoItem>) -> Unit,
     val onScanned: (Barcode) -> Unit,
     val onSaveList: (String, String?) -> Unit,
     val onArchive: (Boolean) -> Unit,
@@ -352,6 +353,7 @@ private fun ItemDialog(snapshot: Snapshot, stored: Stored<MarkGoItem>, actions: 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (product == null) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.product_name)) }, singleLine = true)
+                    TextButton(onClick = { onDismiss(); actions.onAddToCatalogue(stored) }) { Text(stringResource(R.string.list_add_to_catalogue)) }
                 } else {
                     TextButton(onClick = { onDismiss(); actions.onOpenProduct(product.id) }) { Text(stringResource(R.string.list_open_product)) }
                 }
