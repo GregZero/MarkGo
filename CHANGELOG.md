@@ -4,6 +4,17 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.4.3] - 2026-12-04
+
+### Ajouté
+- Icône personnalisée, sur Android et sur le web : texte libre (6 caractères au plus, l'initiale reste par défaut) ou petite photo qui remplit l'intérieur de l'icône.
+- Corbeille (menu ⋮), sur Android et sur le web : liste des cartes et magasins supprimés, restauration, et « Vider la corbeille » qui efface définitivement leurs fichiers et les photos qu'eux seuls utilisaient.
+- Format : champs optionnels `iconText` et `iconPhoto` (cartes, magasins), corbeille décrite au § 5.1 de `docs/DATA_FORMAT.md`.
+
+### Corrigé
+- Un emoji en début de nom s'affiche entier dans l'icône (il donnait un « ? »).
+- Web sur smartphone : le menu ⋮ reste dans l'écran, et glisser vers le bas ne recharge plus la page.
+
 ## [0.4.2] - 2026-12-03
 
 ### Modifié
