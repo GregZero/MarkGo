@@ -240,6 +240,46 @@
     return hash;
   }
 
+  /** Restaure un objet de la corbeille (§ 5.1). */
+  async function restore(folder, dir, obj) {
+    return save(folder, dir, { ...obj, deletedAt: null });
+  }
+
+  /** Vide la corbeille (§ 5.1) : efface cartes et magasins supprimés, puis les photos qu'eux seuls utilisaient. */
+  async function emptyTrash(folder, snapshot) {
+    const all = (map) => [...map.values()];
+    const cards = all(snapshot.cards).filter(isDeleted);
+    const stores = all(snapshot.stores).filter(isDeleted);
+    const kept = new Set();
+    for (const c of all(snapshot.cards).filter((o) => !isDeleted(o))) [c.photoFront, c.photoBack, c.iconPhoto].forEach((h) => h && kept.add(h));
+    for (const s of all(snapshot.stores).filter((o) => !isDeleted(o))) if (s.iconPhoto) kept.add(s.iconPhoto);
+    for (const p of all(snapshot.products)) if (p.photo) kept.add(p.photo);
+    const orphans = new Set();
+    for (const c of cards) [c.photoFront, c.photoBack, c.iconPhoto].forEach((h) => h && !kept.has(h) && orphans.add(h));
+    for (const s of stores) if (s.iconPhoto && !kept.has(s.iconPhoto)) orphans.add(s.iconPhoto);
+    for (const c of cards) await folder.delete(`cards/${c.id}.json`);
+    for (const s of stores) await folder.delete(`stores/${s.id}.json`);
+    for (const h of orphans) if (PHOTO_RE.test(`${h}.jpg`)) await folder.delete(`photos/${h}.jpg`);
+    return cards.length + stores.length;
+  }
+
+  const ICON_TEXT_MAX = 6;
+
+  function graphemes(text) {
+    if (typeof Intl !== "undefined" && Intl.Segmenter) {
+      return [...new Intl.Segmenter("fr", { granularity: "grapheme" }).segment(text)].map((s) => s.segment);
+    }
+    return Array.from(text);
+  }
+
+  /** Texte de l'icône (même règle qu'Android, IconLabel.kt) : iconText coupé à 6 caractères, sinon l'initiale du nom. */
+  function iconLabel(name, iconText) {
+    const custom = (iconText || "").trim();
+    if (custom) return graphemes(custom).slice(0, ICON_TEXT_MAX).join("");
+    const first = graphemes((name || "").trim())[0];
+    return first ? first.toLocaleUpperCase("fr") : "?";
+  }
+
   /** Crée markgo.json dans un dossier vide. */
   async function initialize(folder) {
     await folder.writeText("markgo.json", JSON.stringify({ schemaVersion: SCHEMA_VERSION }, null, 2) + "\n");
@@ -266,6 +306,10 @@
     savePhoto,
     initialize,
     now,
+    restore,
+    emptyTrash,
+    iconLabel,
+    ICON_TEXT_MAX,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

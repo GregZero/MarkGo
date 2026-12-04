@@ -24,6 +24,9 @@ interface FolderStore {
     /** Écrit un fichier sans qu'un lecteur puisse voir un contenu partiel (DATA_FORMAT.md § 6.1). Crée les dossiers parents. */
     fun writeBytesAtomic(path: String, bytes: ByteArray)
 
+    /** Efface définitivement un fichier s'il existe (vidage de la corbeille seulement, § 5). */
+    fun delete(path: String)
+
     /** Contenu d'un fichier texte UTF-8, ou `null` s'il n'existe pas. */
     fun readText(path: String): String? = readBytes(path)?.toString(Charsets.UTF_8)
 
@@ -58,6 +61,10 @@ class LocalFolderStore(private val root: Path) : FolderStore {
         } finally {
             Files.deleteIfExists(tmp)
         }
+    }
+
+    override fun delete(path: String) {
+        Files.deleteIfExists(resolve(path))
     }
 
     private fun resolve(path: String): Path = if (path.isEmpty()) root else root.resolve(path)

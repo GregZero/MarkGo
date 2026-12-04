@@ -21,6 +21,7 @@ function nodeFolder(rootDir) {
   return {
     writeBytes,
     writeText: (p, text) => writeBytes(p, Buffer.from(text, "utf8")),
+    delete: (p) => fs.rm(path.join(rootDir, p), { force: true }),
     async list(dir) {
       try {
         const entries = await fs.readdir(path.join(rootDir, dir), { withFileTypes: true });
@@ -221,4 +222,34 @@ test("données de démonstration : ajout puis retrait", async () => {
   assert.deepEqual(core.active(s.cards).map((c) => c.id), [mine.id]);
   assert.equal(tools.ean("400638133393"), "4006381333931");
   assert.equal(tools.ean("9638507"), "96385074");
+});
+
+test("icône : initiale par défaut, emoji entier, texte libre coupé", () => {
+  assert.equal(core.iconLabel("  carrefour", null), "C");
+  assert.equal(core.iconLabel("carrefour", "   "), "C");
+  assert.equal(core.iconLabel("", null), "?");
+  assert.equal(core.iconLabel("🐧\n🐧", null), "🐧");
+  assert.equal(core.iconLabel("Lidl", " LIDL "), "LIDL");
+  assert.equal(core.iconLabel("x", "ABCDEFGH"), "ABCDEF");
+});
+
+test("corbeille : restaurer puis vider, photos orphelines effacées", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-"));
+  const folder = nodeFolder(dir);
+  await core.initialize(folder);
+  const shared = await core.savePhoto(folder, new Uint8Array([1, 2, 3]));
+  const own = await core.savePhoto(folder, new Uint8Array([4, 5, 6]));
+  const kept = await core.save(folder, "cards", core.create({ name: "Gardée", photoFront: shared }));
+  const gone = await core.save(folder, "cards", core.create({ name: "Jetée", photoFront: shared, iconPhoto: own }));
+  const back = await core.save(folder, "cards", core.create({ name: "Restaurée" }));
+  await core.remove(folder, "cards", gone);
+  await core.remove(folder, "cards", back);
+  let s = await core.load(folder);
+  await core.restore(folder, "cards", s.cards.get(back.id));
+  s = await core.load(folder);
+  assert.deepEqual(core.active(s.cards).map((c) => c.name).sort(), ["Gardée", "Restaurée"]);
+  assert.equal(await core.emptyTrash(folder, s), 1);
+  s = await core.load(folder);
+  assert.deepEqual([...s.cards.keys()].sort(), [kept.id, back.id].sort());
+  assert.deepEqual([...s.photos], [shared]);
 });

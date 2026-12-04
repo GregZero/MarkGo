@@ -90,6 +90,29 @@ class WriteTest {
     }
 
     @Test
+    fun trashRestoreAndEmpty() {
+        val dir = Files.createTempDirectory("markgo")
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        folder.initialize()
+        val shared = folder.savePhoto(byteArrayOf(1, 2, 3))
+        val own = folder.savePhoto(byteArrayOf(4, 5, 6))
+        val kept = Card.create("Gardée").copy(photoFront = shared)
+        val gone = Card.create("Jetée").copy(photoFront = shared, iconPhoto = own)
+        val restored = Card.create("Restaurée")
+        listOf(kept, gone, restored).forEach { folder.saveCard(it) }
+        folder.load().cards.let { folder.deleteCard(it.getValue(gone.id)); folder.deleteCard(it.getValue(restored.id)) }
+
+        folder.restoreCard(folder.load().cards.getValue(restored.id))
+        assertEquals(setOf("Gardée", "Restaurée"), folder.load().activeCards().map { it.name }.toSet())
+
+        assertEquals(1, folder.emptyTrash(folder.load()))
+        val after = folder.load()
+        assertEquals(setOf(kept.id, restored.id), after.cards.keys)
+        // La photo encore utilisée par une autre carte reste ; celle de la carte effacée part.
+        assertEquals(setOf(shared), after.photos)
+    }
+
+    @Test
     fun photosAreStoredOnceByHash() {
         val dir = Files.createTempDirectory("markgo")
         val folder = MarkGoFolder(LocalFolderStore(dir))

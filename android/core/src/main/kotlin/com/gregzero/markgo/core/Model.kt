@@ -54,6 +54,10 @@ data class Card(
     val color: String? = null,
     /** Couleur de l'initiale dans l'icône ; nulle : celle de [color]. */
     val textColor: String? = null,
+    /** Texte court affiché dans l'icône à la place de l'initiale (DATA_FORMAT.md § 4.1). */
+    val iconText: String? = null,
+    /** Petite photo affichée dans l'icône (empreinte, § 7). */
+    val iconPhoto: String? = null,
     val notes: String? = null,
     val favorite: Boolean = false,
     override val createdAt: Instant,
@@ -75,6 +79,10 @@ data class Store(
     val color: String? = null,
     /** Couleur de l'initiale dans l'icône ; nulle : celle de [color]. */
     val textColor: String? = null,
+    /** Texte court affiché dans l'icône à la place de l'initiale (DATA_FORMAT.md § 4.1). */
+    val iconText: String? = null,
+    /** Petite photo affichée dans l'icône (empreinte, § 7). */
+    val iconPhoto: String? = null,
     val notes: String? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,

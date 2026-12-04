@@ -41,7 +41,7 @@
       else if (k === "value") node.value = v;
       else node.setAttribute(k, v === true ? "" : v);
     }
-    for (const child of children.flat()) {
+    for (const child of children.flat(Infinity)) {
       if (child == null || child === false) continue;
       node.append(child instanceof Node ? child : document.createTextNode(String(child)));
     }
@@ -74,9 +74,29 @@
     list: { width: 82, letterY: 54, paths: ["M0 0 H62 L82 20 V80 H0 Z", "M62 0 V20 H82", "M10 16 l5 5 l10 -10", "M32 16 H50"] },
   };
 
-  /** Icône en contour : trait de la couleur de l'élément, initiale centrée de sa couleur de lettre (par défaut celle du trait). */
-  function icon(kind, name, hex, textHex, height) {
+  // Zone de la photo d'icône et largeur utile du texte, par forme (mêmes valeurs qu'Android, Icons.kt).
+  const ICON_INNER = {
+    card: { x: 8, y: 25, w: 84, h: 48 },
+    store: { x: 14, y: 28, w: 72, h: 46 },
+    list: { x: 8, y: 27, w: 66, h: 46 },
+  };
+  let clipId = 0;
+
+  /** Taille de police selon la longueur du texte, pour qu'il tienne dans la largeur utile. */
+  function iconFontSize(label, width) {
+    const count = typeof Intl !== "undefined" && Intl.Segmenter
+      ? [...new Intl.Segmenter("fr", { granularity: "grapheme" }).segment(label)].length
+      : Array.from(label).length;
+    return Math.min(34, Math.floor((0.9 * width) / (count * 0.62)));
+  }
+
+  /**
+   * Icône en contour d'un objet ({ name, color, textColor, iconText, iconPhoto }) : trait de sa couleur,
+   * puis sa petite photo, sinon son texte (initiale par défaut) dans la couleur de la lettre.
+   */
+  function icon(kind, obj, height) {
     const shape = ICON_SHAPES[kind];
+    const inner = ICON_INNER[kind];
     const h = height || 40;
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", `-2 -2 ${shape.width + 4} 84`);
@@ -84,7 +104,7 @@
     svg.setAttribute("height", String(h));
     svg.setAttribute("class", "icon");
     svg.setAttribute("aria-hidden", "true");
-    const stroke = color(hex) || "currentColor";
+    const stroke = color(obj.color) || "currentColor";
     for (const d of shape.paths) {
       const path = document.createElementNS(SVG, "path");
       path.setAttribute("d", d);
@@ -95,16 +115,36 @@
       path.setAttribute("stroke-linejoin", "round");
       svg.append(path);
     }
+    const label = core.iconLabel(obj.name, obj.iconText);
     const text = document.createElementNS(SVG, "text");
     text.setAttribute("x", String(shape.width / 2));
     text.setAttribute("y", String(shape.letterY));
     text.setAttribute("text-anchor", "middle");
     text.setAttribute("dominant-baseline", "central");
-    text.setAttribute("font-size", "34");
+    text.setAttribute("font-size", String(iconFontSize(label, inner.w)));
     text.setAttribute("font-weight", "700");
-    text.setAttribute("fill", color(textHex) || stroke);
-    text.textContent = ((name || "").trim()[0] || "?").toUpperCase();
+    text.setAttribute("fill", color(obj.textColor) || stroke);
+    text.textContent = label;
     svg.append(text);
+    if (obj.iconPhoto && snapshot && snapshot.photos.has(obj.iconPhoto)) {
+      // La photo remplace le texte une fois chargée.
+      photoUrl(obj.iconPhoto).then((url) => {
+        if (!url) return;
+        const id = `icon-clip-${++clipId}`;
+        const clip = document.createElementNS(SVG, "clipPath");
+        clip.setAttribute("id", id);
+        const rect = document.createElementNS(SVG, "rect");
+        for (const [k, v] of Object.entries({ x: inner.x, y: inner.y, width: inner.w, height: inner.h, rx: 6 })) rect.setAttribute(k, String(v));
+        clip.append(rect);
+        const image = document.createElementNS(SVG, "image");
+        for (const [k, v] of Object.entries({ x: inner.x, y: inner.y, width: inner.w, height: inner.h })) image.setAttribute(k, String(v));
+        image.setAttribute("href", url);
+        image.setAttribute("preserveAspectRatio", "xMidYMid slice");
+        image.setAttribute("clip-path", `url(#${id})`);
+        text.remove();
+        svg.append(clip, image);
+      });
+    }
     return svg;
   }
 
@@ -174,9 +214,9 @@
   }
 
   /** Prépare une photo (DATA_FORMAT.md § 7) : orientation appliquée, 1280 px max, JPEG 80, sans EXIF. */
-  async function preparePhoto(file) {
+  async function preparePhoto(file, maxSide) {
     const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, (maxSide || 1280) / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bitmap.width * scale);
     canvas.height = Math.round(bitmap.height * scale);
@@ -262,6 +302,8 @@
     renderStores();
     renderLists();
     $("menu-demo-remove").hidden = !tools.hasDemoData(snapshot);
+    const trash = [...snapshot.cards.values(), ...snapshot.stores.values()].filter(core.isDeleted).length;
+    $("menu-trash").textContent = trash ? `Corbeille (${trash})` : "Corbeille";
   }
 
   function renderBanners() {
@@ -315,7 +357,7 @@
         el(
           "button",
           { type: "button", class: "tile", onclick: () => openCard(card.id) },
-          icon("card", card.name, card.color, card.textColor),
+          icon("card", card),
           el(
             "div",
             { class: "info" },
@@ -356,7 +398,7 @@
       el(
         "div",
         { class: "detail-head" },
-        icon("card", card.name, card.color, card.textColor, 56),
+        icon("card", card, 56),
         el("div", {}, el("h2", {}, card.name), store && el("div", { class: "sub" }, store.name)),
       ),
       card.barcode && barcodeBox(card.barcode),
@@ -453,21 +495,37 @@
   function iconColors(kind, draft, form) {
     const preview = el("div", { class: "icon-preview" });
     const paint = () => {
-      const input = form.elements.namedItem("name");
-      preview.replaceChildren(icon(kind, (input && input.value) || draft.name || "?", draft.color, draft.textColor, 48));
+      const val = (n) => {
+        const input = form.elements.namedItem(n);
+        return input ? input.value : null;
+      };
+      preview.replaceChildren(icon(kind, { ...draft, name: val("name") || draft.name || "?", iconText: val("iconText") }, 48));
     };
     form.addEventListener("input", paint);
-    paint();
+    setTimeout(paint);
     return [
-      el("div", { class: "icon-row" }, preview, el("div", { class: "label" }, "Couleur du contour")),
+      el("h3", {}, "Icône"),
+      el(
+        "div",
+        { class: "icon-row" },
+        preview,
+        el(
+          "label",
+          { class: "input grow" },
+          el("span", {}, "Texte de l'icône (vide : initiale)"),
+          el("input", { name: "iconText", value: draft.iconText || "", maxlength: 12, placeholder: core.iconLabel(draft.name || "", null) }),
+        ),
+        photoSlot("Photo", draft.iconPhoto, (h) => ((draft.iconPhoto = h), paint()), 256, true),
+      ),
+      el("div", { class: "label" }, "Couleur du contour"),
       colorPicker(draft.color, (c) => ((draft.color = c), paint())),
-      el("div", { class: "label" }, "Couleur de la lettre (∅ : comme le contour)"),
+      el("div", { class: "label" }, "Couleur du texte (∅ : comme le contour)"),
       colorPicker(draft.textColor, (c) => ((draft.textColor = c), paint()), "Comme le contour"),
     ];
   }
 
-  function photoSlot(label, hash, onChange) {
-    const preview = el("div", { class: "photo-slot" }, "+");
+  function photoSlot(label, hash, onChange, maxSide, small) {
+    const preview = el("div", { class: small ? "photo-slot small" : "photo-slot" }, "+");
     const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
     const removeBtn = el("button", { type: "button", class: "link", hidden: !hash }, "Retirer");
     const paint = async (h) => {
@@ -482,7 +540,7 @@
       const file = fileInput.files[0];
       if (!file) return;
       try {
-        const newHash = await core.savePhoto(folder, await preparePhoto(file));
+        const newHash = await core.savePhoto(folder, await preparePhoto(file, maxSide));
         snapshot.photos.add(newHash);
         onChange(newHash);
         await paint(newHash);
@@ -573,6 +631,8 @@
           cardNumber: value("cardNumber"),
           color: draft.color || null,
           textColor: draft.textColor || null,
+          iconText: value("iconText"),
+          iconPhoto: draft.iconPhoto || null,
           favorite: f.get("favorite") === "on",
           photoFront: draft.photoFront || null,
           photoBack: draft.photoBack || null,
@@ -605,7 +665,7 @@
         el(
           "button",
           { type: "button", class: "row tile", onclick: () => !readOnly && editStore(s) },
-          icon("store", s.name, s.color, s.textColor),
+          icon("store", s),
           el(
             "div",
             { class: "info" },
@@ -658,7 +718,7 @@
       if (!value("name")) return;
       $("edit-dialog").close();
       await write(async () => {
-        const fields = { name: value("name"), address: value("address"), color: draft.color || null, textColor: draft.textColor || null, notes: value("notes") };
+        const fields = { name: value("name"), address: value("address"), color: draft.color || null, textColor: draft.textColor || null, iconText: value("iconText"), iconPhoto: draft.iconPhoto || null, notes: value("notes") };
         await core.save(folder, "stores", isNew ? core.create(fields) : { ...store, ...fields });
       });
     });
@@ -684,7 +744,7 @@
     return el(
       "div",
       { class: "list" },
-      el("div", { class: "list-head" }, icon("list", meta.name, null, null, 32), el("h3", {}, meta.name)),
+      el("div", { class: "list-head" }, icon("list", meta, 32), el("h3", {}, meta.name)),
       el("div", { class: "sub" }, [store && store.name, `${done} / ${items.length} pris`].filter(Boolean).join(" · ")),
       items.length
         ? el(
@@ -735,6 +795,67 @@
     }
   }
 
+  // --- Corbeille (DATA_FORMAT.md § 5.1) ---
+
+  function openTrash() {
+    const byDate = (a, b) => Date.parse(b.deletedAt) - Date.parse(a.deletedAt);
+    const cards = [...snapshot.cards.values()].filter(core.isDeleted).sort(byDate);
+    const stores = [...snapshot.stores.values()].filter(core.isDeleted).sort(byDate);
+    const day = (iso) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+    const row = (kind, dir, obj) =>
+      el(
+        "div",
+        { class: "trash-row" },
+        icon(kind, obj, 32),
+        el("div", { class: "info" }, el("div", { class: "name" }, obj.name), el("div", { class: "sub" }, `Supprimé le ${day(obj.deletedAt)}`)),
+        el(
+          "button",
+          {
+            type: "button",
+            onclick: async () => {
+              $("edit-dialog").close();
+              await write(() => core.restore(folder, dir, obj));
+              toast(`« ${obj.name} » restauré.`);
+              openTrash();
+            },
+          },
+          "Restaurer",
+        ),
+      );
+    let confirmEmpty = false;
+    const emptyBtn = el("button", { type: "button", class: "danger", hidden: !cards.length && !stores.length }, "Vider la corbeille");
+    emptyBtn.addEventListener("click", async () => {
+      if (!confirmEmpty) {
+        confirmEmpty = true;
+        emptyBtn.textContent = "Confirmer : effacer définitivement";
+        return;
+      }
+      $("edit-dialog").close();
+      let n = 0;
+      await write(async () => {
+        n = await core.emptyTrash(folder, snapshot);
+      });
+      toast(`${plural(n, "élément effacé", "éléments effacés")} définitivement.`);
+    });
+    const box = el(
+      "div",
+      { class: "editor" },
+      el("h2", {}, "Corbeille"),
+      el("p", { class: "hint" }, "Les éléments supprimés restent ici, sur tous vos appareils, jusqu'à ce que vous vidiez la corbeille."),
+      cards.length ? [el("h3", {}, `Cartes (${cards.length})`), cards.map((c) => row("card", "cards", c))] : null,
+      stores.length ? [el("h3", {}, `Magasins (${stores.length})`), stores.map((st) => row("store", "stores", st))] : null,
+      !cards.length && !stores.length ? el("p", { class: "empty" }, "La corbeille est vide.") : null,
+      el(
+        "div",
+        { class: "dialog-actions" },
+        emptyBtn,
+        el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Fermer"),
+      ),
+    );
+    $("edit-dialog").replaceChildren(box);
+    $("edit-dialog").showModal();
+  }
+
   // --- Événements ---
 
   $("btn-pick").addEventListener("click", pick);
@@ -749,6 +870,7 @@
     e.target.value = "";
     if (file) await importLoyalty(file);
   });
+  $("menu-trash").addEventListener("click", openTrash);
   $("menu-demo-add").addEventListener("click", () => write(() => tools.addDemoData(folder)));
   $("menu-demo-remove").addEventListener("click", () => write(() => tools.removeDemoData(folder, snapshot)));
   for (const item of document.querySelectorAll("#menu button")) {

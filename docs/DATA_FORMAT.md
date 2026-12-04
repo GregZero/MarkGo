@@ -101,6 +101,8 @@ Une carte de fidélité ou un compte client.
 | `photoBack` | empreinte | non | Photo du verso |
 | `color` | chaîne | non | Couleur d'affichage, `#RRGGBB` |
 | `textColor` | chaîne | non | Couleur de l'initiale dans l'icône, `#RRGGBB` ; absente : même couleur que `color` (depuis 0.4.2) |
+| `iconText` | chaîne | non | Texte court affiché dans l'icône (6 caractères visibles au plus, un emoji compte pour un) ; absent : première lettre du nom, en majuscule (depuis 0.4.3) |
+| `iconPhoto` | empreinte | non | Petite photo affichée dans l'icône à la place du texte, 256 px au plus (depuis 0.4.3) |
 | `notes` | chaîne | non | Notes libres |
 | `favorite` | booléen | non | Carte favorite, affichée en tête de liste |
 
@@ -122,6 +124,8 @@ Objet `account` :
 | `address` | chaîne | non | Adresse libre |
 | `color` | chaîne | non | Couleur d'affichage, `#RRGGBB` |
 | `textColor` | chaîne | non | Couleur de l'initiale dans l'icône, `#RRGGBB` ; absente : même couleur que `color` (depuis 0.4.2) |
+| `iconText` | chaîne | non | Texte court affiché dans l'icône (6 caractères visibles au plus, un emoji compte pour un) ; absent : première lettre du nom, en majuscule (depuis 0.4.3) |
+| `iconPhoto` | empreinte | non | Petite photo affichée dans l'icône à la place du texte, 256 px au plus (depuis 0.4.3) |
 | `notes` | chaîne | non | Notes libres (horaires, rayons…) |
 
 ### 4.3 Produit (`products/<id>.json`)
@@ -171,7 +175,11 @@ Un objet n'est **jamais effacé** du dossier. Pour le supprimer, l'application p
 
 Les objets supprimés sont masqués partout. Une référence vers un objet supprimé ou absent (`storeId`, `productId`…) est traitée comme vide, sans erreur.
 
-Une purge des objets supprimés depuis longtemps pourra être ajoutée plus tard ; elle n'existe pas en version 1.
+### 5.1 Corbeille
+
+Les objets supprimés forment la corbeille. **Restaurer** un objet retire `deletedAt` et met à jour `updatedAt`.
+
+**Vider la corbeille** (action explicite de l'utilisateur, depuis 0.4.3) efface pour de bon les fichiers des cartes et des magasins supprimés, puis les photos que seuls ces objets utilisaient. Syncthing propage ces effacements. Limite connue : un appareil resté hors ligne qui aurait modifié un de ces objets entre-temps le fera réapparaître ; il suffit alors de le supprimer à nouveau.
 
 ## 6. Écriture et conflits
 
@@ -216,7 +224,8 @@ Pour un journal `history/*.jsonl`, un conflit ne devrait pas arriver (un seul é
 - Les métadonnées EXIF sont **supprimées** (notamment la position GPS), après avoir appliqué l'orientation à l'image.
 - Le nom du fichier est l'empreinte SHA-256 des octets enregistrés : deux photos identiques ne sont stockées qu'une fois, et un fichier photo n'est jamais modifié.
 - Une photo référencée mais absente (synchronisation en cours) s'affiche comme un emplacement vide, sans erreur.
-- Une photo qui n'est plus référencée reste dans le dossier en version 1 (pas de nettoyage automatique).
+- Une photo qui n'est plus référencée reste dans le dossier, sauf au vidage de la corbeille (§ 5.1).
+- Photo d'icône (`iconPhoto`) : mêmes règles, côté le plus long réduit à **256 px**.
 
 ## 8. Historique d'achat (`history/<deviceId>.jsonl`)
 

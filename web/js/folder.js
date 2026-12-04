@@ -90,6 +90,16 @@
       writeText(path, text) {
         return this.writeBytes(path, new TextEncoder().encode(text));
       },
+      /** Efface un fichier s'il existe (vidage de la corbeille seulement). */
+      async delete(path) {
+        const parts = path.split("/");
+        const name = parts.pop();
+        try {
+          await (await dirHandle(parts.join("/"))).removeEntry(name);
+        } catch (e) {
+          if (!missing(e)) throw e;
+        }
+      },
       async readBlob(path) {
         try {
           return await (await fileHandle(path)).getFile();

@@ -153,6 +153,35 @@ class MarkGoFolder(private val store: FolderStore) {
     fun deleteStore(stored: Stored<Store>, now: Instant = Timestamps.now()) =
         saveStore(stored.value.copy(deletedAt = now, updatedAt = now), stored.raw)
 
+    fun restoreCard(stored: Stored<Card>, now: Instant = Timestamps.now()) =
+        saveCard(stored.value.copy(deletedAt = null, updatedAt = now), stored.raw)
+
+    fun restoreStore(stored: Stored<Store>, now: Instant = Timestamps.now()) =
+        saveStore(stored.value.copy(deletedAt = null, updatedAt = now), stored.raw)
+
+    /**
+     * Vide la corbeille (§ 5.1) : efface les fichiers des cartes et magasins supprimés, puis les photos
+     * qu'eux seuls utilisaient. Renvoie le nombre d'objets effacés.
+     */
+    fun emptyTrash(snapshot: Snapshot): Int {
+        check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
+        val cards = snapshot.cards.values.map { it.value }.filter { it.isDeleted }
+        val stores = snapshot.stores.values.map { it.value }.filter { it.isDeleted }
+        val keptCards = snapshot.cards.values.map { it.value }.filterNot { it.isDeleted }
+        val keptStores = snapshot.stores.values.map { it.value }.filterNot { it.isDeleted }
+        val kept = buildSet {
+            keptCards.forEach { addAll(listOfNotNull(it.photoFront, it.photoBack, it.iconPhoto)) }
+            keptStores.forEach { addAll(listOfNotNull(it.iconPhoto)) }
+            snapshot.products.values.forEach { addAll(listOfNotNull(it.value.photo)) }
+        }
+        val orphans = (cards.flatMap { listOfNotNull(it.photoFront, it.photoBack, it.iconPhoto) } +
+            stores.mapNotNull { it.iconPhoto }).toSet() - kept
+        cards.forEach { store.delete("$CARDS/${it.id}.json") }
+        stores.forEach { store.delete("$STORES/${it.id}.json") }
+        orphans.filter { PHOTO_RE.matches("$it.jpg") }.forEach { store.delete("$PHOTOS/$it.jpg") }
+        return cards.size + stores.size
+    }
+
     private fun <T> save(path: String, serializer: KSerializer<T>, value: T, raw: JsonObject?) {
         check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
         store.writeTextAtomic(path, Codec.encode(serializer, value, raw))
