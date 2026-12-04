@@ -366,15 +366,31 @@ test("courses : cocher, décocher, scanner, refaire une liste, corbeille", async
   assert.equal(s.products.size, 0);
 });
 
-test("Open Food Facts : nom, marque et photo, ou null", async () => {
+test("Open Facts : nom, marque et photo, ou null", async () => {
   const reply = (body, ok = true, status = ok ? 200 : 404) => async (url) => {
     assert.match(url, /^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/3000000000017\.json\?fields=/);
     return { ok, status, json: async () => body };
   };
-  const found = await tools.lookupOpenFoodFacts("3000000000017", reply({ status: 1, product: { product_name: "Choco", product_name_fr: "Pâte à tartiner", brands: "Marque A, Marque B", image_front_url: "https://images.example/x.jpg" } }));
-  assert.deepEqual(found, { name: "Pâte à tartiner", brand: "Marque A", imageUrl: "https://images.example/x.jpg" });
-  assert.equal(await tools.lookupOpenFoodFacts("3000000000017", reply({ status: 0 })), null);
-  assert.equal(await tools.lookupOpenFoodFacts("3000000000017", reply({}, false)), null);
-  assert.equal(await tools.lookupOpenFoodFacts("BP-0042", reply({})), null);
-  await assert.rejects(tools.lookupOpenFoodFacts("3000000000017", reply({}, false, 503)), /HTTP 503/);
+  // Seule la première base connaît le produit.
+  const food = (body, ok, status) => async (url) => (url.includes("openfoodfacts") ? reply(body, ok, status)(url) : { ok: false, status: 404, json: async () => ({}) });
+  const found = await tools.lookupOpenFacts("3000000000017", food({ status: 1, product: { product_name: "Choco", product_name_fr: "Pâte à tartiner", brands: "Marque A, Marque B", image_front_url: "https://images.example/x.jpg" } }));
+  assert.deepEqual(found, { name: "Pâte à tartiner", brand: "Marque A", imageUrl: "https://images.example/x.jpg", source: "Open Food Facts" });
+  assert.equal(await tools.lookupOpenFacts("3000000000017", food({ status: 0 })), null);
+  assert.equal(await tools.lookupOpenFacts("3000000000017", food({}, false)), null);
+  assert.equal(await tools.lookupOpenFacts("BP-0042", food({})), null);
+});
+
+test("Open Facts : un code inconnu de l'alimentaire est cherché dans les autres bases", async () => {
+  const asked = [];
+  const fetchFn = async (url) => {
+    asked.push(new URL(url).host);
+    if (url.includes("openbeautyfacts")) throw new Error("réseau");
+    if (url.includes("openpetfoodfacts")) return { ok: true, status: 200, json: async () => ({ status: 1, product: { product_name: "Croquettes", brands: "Chat" } }) };
+    return { ok: false, status: 404, json: async () => ({ status: 0 }) };
+  };
+  const found = await tools.lookupOpenFacts("3000000000017", fetchFn);
+  assert.deepEqual(found, { name: "Croquettes", brand: "Chat", imageUrl: null, source: "Open Pet Food Facts" });
+  assert.deepEqual(asked, ["world.openfoodfacts.org", "world.openbeautyfacts.org", "world.openpetfoodfacts.org"]);
+  // Toutes les bases en panne : l'erreur remonte.
+  await assert.rejects(tools.lookupOpenFacts("3000000000017", async () => ({ ok: false, status: 503 })), /HTTP 503/);
 });

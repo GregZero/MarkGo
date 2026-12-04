@@ -28,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -180,7 +181,7 @@ fun ListScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            if (editable) item { AddItemRow(snapshot, actions) }
+            if (editable) item { AddItemRow(snapshot, actions, todo.mapNotNull { it.productId }.toSet(), loadPhoto) }
             if (suggestions.isNotEmpty()) {
                 item {
                     Row(
@@ -279,8 +280,9 @@ private fun ItemRow(
 
 /** Saisie d'un article : nom (catalogue proposé pendant la frappe), code-barres ou texte libre, et quantité. */
 @Composable
-private fun AddItemRow(snapshot: Snapshot, actions: ListActions) {
+private fun AddItemRow(snapshot: Snapshot, actions: ListActions, inList: Set<String>, loadPhoto: PhotoLoader) {
     var text by rememberSaveable { mutableStateOf("") }
+    var browsing by rememberSaveable { mutableStateOf(false) }
     var qty by rememberSaveable { mutableStateOf("") }
     var creating by rememberSaveable { mutableStateOf<String?>(null) }
     val products = snapshot.activeProducts().sortedBy { it.name.lowercase() }
@@ -320,8 +322,15 @@ private fun AddItemRow(snapshot: Snapshot, actions: ListActions) {
                 modifier = Modifier.width(72.dp),
             )
         }
-        FilledTonalButton(onClick = ::submit, enabled = text.isNotBlank(), modifier = Modifier.align(Alignment.End).padding(top = 4.dp)) {
-            Text(stringResource(R.string.list_add))
+        Row(Modifier.align(Alignment.End).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Parcourir le catalogue par rayon (0.5.3).
+            OutlinedButton(onClick = { browsing = true }) { Text(stringResource(R.string.browse_action)) }
+            FilledTonalButton(onClick = ::submit, enabled = text.isNotBlank()) {
+                Text(stringResource(R.string.list_add))
+            }
+        }
+        if (browsing) {
+            BrowseDialog(snapshot, inList, loadPhoto, onAdd = { actions.onAdd(it, null, null) }, onDismiss = { browsing = false })
         }
         val typed = text.trim()
         // Aucun article ne porte ce nom : on propose de le créer (0.5.1).

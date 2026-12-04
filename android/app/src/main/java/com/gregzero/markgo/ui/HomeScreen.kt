@@ -97,6 +97,7 @@ fun HomeScreen(
     var menu by remember { mutableStateOf(false) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var productQuery by rememberSaveable { mutableStateOf("") }
+    var productCategory by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -202,7 +203,7 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     }
-                    products(snapshot, productQuery, readOnly, loadPhoto, actions.onOpenProduct) { addToList = it }
+                    products(snapshot, productQuery, productCategory, { productCategory = it }, readOnly, loadPhoto, actions.onOpenProduct) { addToList = it }
                 }
                 Tab.Lists -> lists(snapshot, loadPhoto, actions.onOpenList)
             }
@@ -284,17 +285,41 @@ private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, loadPhot
 private fun LazyListScope.products(
     snapshot: Snapshot,
     query: String,
+    /** Rayon choisi (0.5.3) : null = tous, "" = sans rayon. */
+    category: String?,
+    onCategory: (String?) -> Unit,
     readOnly: Boolean,
     loadPhoto: PhotoLoader,
     onOpen: (String) -> Unit,
     onLongPress: (Product) -> Unit,
 ) {
-    val q = query.trim().lowercase()
     val all = snapshot.activeProducts().sortedBy { it.name.lowercase() }
+    val selected = category?.takeIf { c -> all.any { (it.category ?: "") == c } }
     fun subtitle(p: Product) = listOfNotNull(p.category, snapshot.store(p.storeId)?.name, p.barcode?.value).joinToString(" · ")
-    fun search(p: Product) = "${p.name} ${p.brand.orEmpty()} ${subtitle(p)} ${p.notes.orEmpty()}"
-    val products = if (q.isEmpty()) all else all.filter { search(it).lowercase().contains(q) }
-    if (products.isEmpty()) empty(if (q.isEmpty()) R.string.products_empty else R.string.products_no_match)
+    val products = filterProducts(all, query, selected) { "${it.name} ${it.brand.orEmpty()} ${subtitle(it)} ${it.notes.orEmpty()}" }
+    if (all.isNotEmpty()) {
+        item(key = "categories") {
+            CategoryChips(all, selected, onCategory, Modifier.padding(horizontal = 16.dp))
+        }
+    }
+    if (products.isEmpty()) empty(if (all.isEmpty()) R.string.products_empty else R.string.products_no_match)
+    val groups = if (selected == null) groupByCategory(products) else listOf(selected to products)
+    groups.forEach { (c, group) ->
+        if (selected == null) item(key = "h:$c") { GroupHeader(c.ifEmpty { stringResource(R.string.category_none) }) }
+        productItems(snapshot, group, readOnly, loadPhoto, onOpen, onLongPress, ::subtitle)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun LazyListScope.productItems(
+    snapshot: Snapshot,
+    products: List<Product>,
+    readOnly: Boolean,
+    loadPhoto: PhotoLoader,
+    onOpen: (String) -> Unit,
+    onLongPress: (Product) -> Unit,
+    subtitle: (Product) -> String,
+) {
     items(products, key = { it.id }) { p ->
         ListItem(
             // Appui long : ajouter à une liste (0.5.1).

@@ -210,14 +210,41 @@
   }
 
   /**
-   * Cherche un code-barres dans Open Food Facts (base libre, sans compte), pour pré-remplir un article (0.5.1).
-   * Renvoie { name, brand, imageUrl } (champs absents possibles), ou null si le produit est inconnu.
+   * Bases libres de la famille Open Food Facts, sans compte et avec la même API, interrogées dans cet ordre (0.5.3).
+   */
+  const OPEN_FACTS = [
+    { name: "Open Food Facts", host: "world.openfoodfacts.org" },
+    { name: "Open Beauty Facts", host: "world.openbeautyfacts.org" },
+    { name: "Open Pet Food Facts", host: "world.openpetfoodfacts.org" },
+    { name: "Open Products Facts", host: "world.openproductsfacts.org" },
+  ];
+
+  /**
+   * Cherche un code-barres dans les bases Open Facts, l'une après l'autre, pour pré-remplir un article.
+   * Renvoie { name, brand, imageUrl, source } (champs absents possibles), ou null si aucune ne le connaît.
+   * Une base en panne n'empêche pas d'essayer les suivantes ; l'erreur n'est levée que si aucune n'a répondu.
    * `fetchFn` : fetch du navigateur, ou une fonction de test.
    */
-  async function lookupOpenFoodFacts(code, fetchFn) {
+  async function lookupOpenFacts(code, fetchFn) {
     const value = String(code || "").trim();
     if (!/^\d{8,14}$/.test(value)) return null;
-    const url = `https://world.openfoodfacts.org/api/v2/product/${value}.json?fields=product_name,product_name_fr,brands,image_front_url,image_url`;
+    let error = null;
+    let answered = false;
+    for (const base of OPEN_FACTS) {
+      try {
+        const found = await lookupOpenFactsBase(base.host, value, fetchFn);
+        answered = true;
+        if (found) return { ...found, source: base.name };
+      } catch (e) {
+        error = error || e;
+      }
+    }
+    if (!answered && error) throw error;
+    return null;
+  }
+
+  async function lookupOpenFactsBase(host, value, fetchFn) {
+    const url = `https://${host}/api/v2/product/${value}.json?fields=product_name,product_name_fr,brands,image_front_url,image_url`;
     const res = await fetchFn(url);
     // L'API répond 404 quand le code est inconnu : ce n'est pas une panne.
     if (res.status === 404) return null;
@@ -232,7 +259,7 @@
     return { name: name || null, brand: brand || null, imageUrl };
   }
 
-  const api = { lookupOpenFoodFacts, parseCsv, acceptsLoyaltyCard, parseLoyaltyCard, importLoyaltyCard, argbToHex, ean, addDemoData, hasDemoData, removeDemoData };
+  const api = { lookupOpenFacts, OPEN_FACTS, parseCsv, acceptsLoyaltyCard, parseLoyaltyCard, importLoyaltyCard, argbToHex, ean, addDemoData, hasDemoData, removeDemoData };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MarkGoTools = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

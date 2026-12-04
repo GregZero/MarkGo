@@ -1,7 +1,9 @@
 package com.gregzero.markgo.core
 
 import kotlin.test.Test
+import java.io.IOException
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class OpenFoodFactsTest {
@@ -16,5 +18,22 @@ class OpenFoodFactsTest {
             "https://world.openfoodfacts.org/api/v2/product/3000000000017.json?fields=product_name,product_name_fr,brands,image_front_url,image_url",
             OpenFoodFacts.url(" 3000000000017 "),
         )
+    }
+
+    @Test
+    fun triesTheOtherBasesInOrder() {
+        val asked = mutableListOf<String>()
+        val found = OpenFoodFacts.lookup("3000000000017") { url ->
+            asked += java.net.URI(url).host
+            when {
+                "openbeautyfacts" in url -> throw IOException("réseau")
+                "openpetfoodfacts" in url -> """{"status":1,"product":{"product_name":"Croquettes","brands":"Chat"}}"""
+                else -> null
+            }
+        }
+        assertEquals(OffProduct("Croquettes", "Chat", null, "Open Pet Food Facts"), found)
+        assertEquals(listOf("world.openfoodfacts.org", "world.openbeautyfacts.org", "world.openpetfoodfacts.org"), asked)
+        assertNull(OpenFoodFacts.lookup("3000000000017") { null })
+        assertFailsWith<IOException> { OpenFoodFacts.lookup("3000000000017") { throw IOException("HTTP 503") } }
     }
 }

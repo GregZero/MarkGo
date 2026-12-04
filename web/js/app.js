@@ -889,40 +889,135 @@
     return [p.demo && "Démo", p.brand, p.category, store && store.name, p.barcode && p.barcode.value].filter(Boolean).join(" · ");
   }
 
+  /** Rayon choisi dans l'onglet Articles : null = tous, "" = sans rayon (0.5.3). */
+  let productCategory = null;
+
+  /** Articles filtrés par texte et par rayon (null = tous, "" = sans rayon). */
+  function filterProducts(all, query, category) {
+    const q = query.trim().toLocaleLowerCase("fr");
+    return all.filter(
+      (p) =>
+        (category === null || (p.category || "") === category) &&
+        (!q || [p.name, productSubtitle(p), p.notes].join(" ").toLocaleLowerCase("fr").includes(q)),
+    );
+  }
+
+  /** Articles groupés par rayon, rayons dans l'ordre alphabétique, « Sans rayon » à la fin. */
+  function groupByCategory(products) {
+    const groups = new Map();
+    for (const p of [...products].sort((a, b) => !a.category - !b.category || (a.category || "").localeCompare(b.category || "", "fr"))) {
+      const c = p.category || "";
+      if (!groups.has(c)) groups.set(c, []);
+      groups.get(c).push(p);
+    }
+    return [...groups];
+  }
+
+  /** Puces des rayons : « Tous », chaque rayon avec son nombre d'articles, « Sans rayon ». */
+  function categoryChips(all, selected, onSelect) {
+    const counts = new Map();
+    for (const p of all) counts.set(p.category || "", (counts.get(p.category || "") || 0) + 1);
+    const options = [[null, `Tous (${all.length})`], ...categories().map((c) => [c, `${c} (${counts.get(c) || 0})`])];
+    if (counts.get("")) options.push(["", `Sans rayon (${counts.get("")})`]);
+    return options.map(([value, label]) =>
+      el("button", { type: "button", class: "chip" + (value === selected ? " selected" : ""), "aria-pressed": String(value === selected), onclick: () => onSelect(value) }, label),
+    );
+  }
+
   function renderProducts() {
     const all = core.sortedProducts(snapshot);
     $("count-products").textContent = `(${all.length})`;
-    const query = $("product-search").value.trim().toLocaleLowerCase("fr");
-    const products = query
-      ? all.filter((p) => [p.name, productSubtitle(p), p.notes].join(" ").toLocaleLowerCase("fr").includes(query))
-      : all;
+    if (productCategory !== null && !all.some((p) => (p.category || "") === productCategory)) productCategory = null;
+    $("product-cats").replaceChildren(
+      ...(all.length ? categoryChips(all, productCategory, (c) => ((productCategory = c), renderProducts())) : []),
+    );
+    const query = $("product-search").value;
+    const products = filterProducts(all, query, productCategory);
     const box = $("products");
     box.replaceChildren();
     if (!products.length) {
-      box.append(el("p", { class: "empty" }, query ? "Aucun article ne correspond." : "Aucun article. Ajoutez ceux que vous achetez souvent."));
+      box.append(el("p", { class: "empty" }, all.length ? "Aucun article ne correspond." : "Aucun article. Ajoutez ceux que vous achetez souvent."));
       return;
     }
-    for (const p of products) {
-      box.append(
-        el(
-          "div",
-          { class: "product-row" },
-          el(
-            "button",
-            {
-              type: "button",
-              class: "row tile",
-              onclick: () => !readOnly && editProduct(p),
-              // Clic droit (ou appui long) : ajouter à une liste.
-              oncontextmenu: (e) => !readOnly && (e.preventDefault(), addToListDialog(p)),
-            },
-            icon("product", p),
-            el("div", { class: "info" }, el("div", { class: "name" }, p.name), el("div", { class: "sub" }, productSubtitle(p))),
-          ),
-          el("button", { type: "button", class: "add-to-list edit-only", title: "Ajouter à une liste", onclick: () => addToListDialog(p) }, "+ Liste"),
-        ),
-      );
+    const grouped = productCategory === null ? groupByCategory(products) : [[productCategory, products]];
+    for (const [c, group] of grouped) {
+      if (productCategory === null) box.append(el("h3", { class: "group" }, c || "Sans rayon"));
+      for (const p of group) box.append(productRow(p));
     }
+  }
+
+  function productRow(p) {
+    return (
+      el(
+        "div",
+        { class: "product-row" },
+        el(
+          "button",
+          {
+            type: "button",
+            class: "row tile",
+            onclick: () => !readOnly && editProduct(p),
+            // Clic droit (ou appui long) : ajouter à une liste.
+            oncontextmenu: (e) => !readOnly && (e.preventDefault(), addToListDialog(p)),
+          },
+          icon("product", p),
+          el("div", { class: "info" }, el("div", { class: "name" }, p.name), el("div", { class: "sub" }, productSubtitle(p))),
+        ),
+        el("button", { type: "button", class: "add-to-list edit-only", title: "Ajouter à une liste", onclick: () => addToListDialog(p) }, "+ Liste"),
+      )
+    );
+  }
+
+  /** Parcourir le catalogue par rayon et cocher ce qu'on ajoute à la liste ; le dialogue reste ouvert (0.5.3). */
+  function browseCatalog(listId) {
+    let category = null;
+    const search = el("input", { type: "search", class: "search", placeholder: "Filtrer…", "aria-label": "Filtrer les articles" });
+    const chips = el("div", { class: "chips" });
+    const rows = el("div", { class: "rows browse-rows" });
+    const draw = () => {
+      const all = core.sortedProducts(snapshot);
+      const inList = new Set(core.listItems(snapshot, listId).filter((i) => !i.checked).map((i) => i.productId));
+      chips.replaceChildren(...categoryChips(all, category, (c) => ((category = c), draw())));
+      const products = filterProducts(all, search.value, category);
+      rows.replaceChildren();
+      if (!products.length) rows.append(el("p", { class: "empty" }, all.length ? "Aucun article ne correspond." : "Le catalogue est vide."));
+      for (const [c, group] of category === null ? groupByCategory(products) : [[category, products]]) {
+        if (category === null) rows.append(el("h3", { class: "group" }, c || "Sans rayon"));
+        for (const p of group) {
+          const added = inList.has(p.id);
+          rows.append(
+            el(
+              "button",
+              {
+                type: "button",
+                class: "row tile" + (added ? " added" : ""),
+                disabled: added,
+                onclick: async () => {
+                  await write(() => addItem(listId, p, null, null));
+                  draw();
+                },
+              },
+              icon("product", p, 32),
+              el("div", { class: "info" }, el("div", { class: "name" }, p.name), el("div", { class: "sub" }, [p.brand, p.defaultUnit].filter(Boolean).join(" · "))),
+              el("span", { class: "tag" }, added ? "✓ dans la liste" : "+ Ajouter"),
+            ),
+          );
+        }
+      }
+    };
+    search.addEventListener("input", draw);
+    const box = el(
+      "div",
+      { class: "editor browse" },
+      el("h2", {}, "Parcourir les articles"),
+      search,
+      chips,
+      rows,
+      el("div", { class: "dialog-actions" }, el("button", { type: "button", class: "primary", onclick: () => $("edit-dialog").close() }, "Terminé")),
+    );
+    draw();
+    $("edit-dialog").replaceChildren(box);
+    $("edit-dialog").showModal();
   }
 
   function categories() {
@@ -957,15 +1052,15 @@
     storeSelect.options[0].textContent = "Aucun magasin habituel";
     const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), 1280, false, null);
     const offStatus = el("p", { class: "hint", hidden: true });
-    /** Pré-remplit les champs vides depuis Open Food Facts (nom, marque, photo). */
+    /** Pré-remplit les champs vides depuis les bases Open Facts (nom, marque, photo). */
     const fromOff = async () => {
       const code = form.elements.namedItem("barcodeValue").value.trim();
       offStatus.hidden = false;
-      offStatus.textContent = "Recherche sur Open Food Facts…";
+      offStatus.textContent = "Recherche dans Open Food Facts et ses bases sœurs…";
       try {
-        const found = await tools.lookupOpenFoodFacts(code, fetch);
+        const found = await tools.lookupOpenFacts(code, fetch);
         if (!found) {
-          offStatus.textContent = "Produit inconnu d'Open Food Facts : complétez la fiche à la main.";
+          offStatus.textContent = "Produit inconnu d'Open Food, Beauty, Pet Food et Products Facts : complétez la fiche à la main.";
           return;
         }
         const setIfEmpty = (n, v) => {
@@ -986,7 +1081,7 @@
             // Photo inaccessible : on garde le reste.
           }
         }
-        offStatus.textContent = `Trouvé sur Open Food Facts : ${[found.name, found.brand].filter(Boolean).join(" · ")}${photo}. Vérifiez avant d'enregistrer.`;
+        offStatus.textContent = `Trouvé sur ${found.source} : ${[found.name, found.brand].filter(Boolean).join(" · ")}${photo}. Vérifiez avant d'enregistrer.`;
       } catch (e) {
         offStatus.textContent = `Open Food Facts injoignable (${e.message}).`;
       }
@@ -1046,7 +1141,7 @@
     });
     $("edit-dialog").replaceChildren(form);
     $("edit-dialog").showModal();
-    // Code inconnu tout juste saisi : on interroge Open Food Facts tout de suite.
+    // Code inconnu tout juste saisi : on interroge les bases Open Facts tout de suite.
     if (isNew && draft.barcode && draft.barcode.value) fromOff();
   }
 
@@ -1320,6 +1415,7 @@
       qty,
       data,
       el("button", { type: "submit", class: "primary" }, "Ajouter"),
+      el("button", { type: "button", title: "Parcourir les articles par rayon", onclick: () => browseCatalog(listId) }, "Parcourir"),
     );
     form.addEventListener("submit", async (e) => {
       e.preventDefault();

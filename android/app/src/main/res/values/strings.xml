@@ -213,10 +213,21 @@
     <string name="add_to_list_last">dernière utilisée</string>
     <string name="added_to_list">« %1$s » ajouté à « %2$s »</string>
     <string name="off_lookup">Chercher sur Open Food Facts</string>
-    <string name="off_searching">Recherche sur Open Food Facts…</string>
-    <string name="off_found">Trouvé sur Open Food Facts</string>
-    <string name="off_unknown">Code inconnu d’Open Food Facts.</string>
+    <string name="off_searching">Recherche dans Open Food Facts et ses bases sœurs…</string>
+    <string name="off_found">Trouvé sur</string>
+    <string name="off_unknown">Code inconnu d’Open Food, Beauty, Pet Food et Products Facts : complétez la fiche à la main.</string>
     <string name="off_unreachable">Open Food Facts injoignable</string>
     <string name="lens_search">Rechercher avec Google Lens</string>
     <string name="lens_missing">Google Lens n’est pas installé.</string>
+
+    <!-- 0.5.3 -->
+    <string name="category_all">Tous (%1$d)</string>
+    <string name="category_none">Sans rayon</string>
+    <string name="category_none_count">Sans rayon (%1$d)</string>
+    <string name="browse_action">Parcourir</string>
+    <string name="browse_title">Parcourir les articles</string>
+    <string name="browse_filter">Filtrer…</string>
+    <string name="browse_add">+ Ajouter</string>
+    <string name="browse_in_list">✓ Dans la liste</string>
+    <string name="browse_done">Terminé</string>
 </resources>

@@ -5,16 +5,45 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
-/** Produit trouvé dans Open Food Facts, pour pré-remplir un article (0.5.1). */
-data class OffProduct(val name: String?, val brand: String?, val imageUrl: String?)
+/** Produit trouvé dans une base Open Facts ([source] : son nom), pour pré-remplir un article (0.5.1). */
+data class OffProduct(val name: String?, val brand: String?, val imageUrl: String?, val source: String = "Open Food Facts")
 
 /** Recherche d'un code-barres dans Open Food Facts (base libre, sans compte). Même règle que web/js/tools.js. */
 object OpenFoodFacts {
     private val CODE_RE = Regex("^\\d{8,14}$")
 
-    /** Adresse de l'API pour [code], ou null si ce n'est pas un code de produit (EAN, UPC). */
-    fun url(code: String): String? = code.trim().takeIf { CODE_RE.matches(it) }?.let {
-        "https://world.openfoodfacts.org/api/v2/product/$it.json?fields=product_name,product_name_fr,brands,image_front_url,image_url"
+    /** Bases libres de la même famille, sans compte et avec la même API, interrogées dans cet ordre (0.5.3). */
+    val BASES = listOf(
+        "Open Food Facts" to "world.openfoodfacts.org",
+        "Open Beauty Facts" to "world.openbeautyfacts.org",
+        "Open Pet Food Facts" to "world.openpetfoodfacts.org",
+        "Open Products Facts" to "world.openproductsfacts.org",
+    )
+
+    /** Adresse de l'API de la base [host] pour [code], ou null si ce n'est pas un code de produit (EAN, UPC). */
+    fun url(code: String, host: String = BASES[0].second): String? = code.trim().takeIf { CODE_RE.matches(it) }?.let {
+        "https://$host/api/v2/product/$it.json?fields=product_name,product_name_fr,brands,image_front_url,image_url"
+    }
+
+    /**
+     * Cherche [code] dans chaque base tour à tour. [get] télécharge une adresse et rend null pour un 404 (code inconnu).
+     * Une base en panne n'empêche pas d'essayer les suivantes ; l'erreur n'est relancée que si aucune n'a répondu.
+     */
+    fun lookup(code: String, get: (String) -> String?): OffProduct? {
+        var error: Throwable? = null
+        var answered = false
+        for ((name, host) in BASES) {
+            val url = url(code, host) ?: return null
+            val text = try {
+                get(url).also { answered = true }
+            } catch (e: Exception) {
+                if (error == null) error = e
+                continue
+            }
+            text?.let(::parse)?.let { return it.copy(source = name) }
+        }
+        if (!answered) error?.let { throw it }
+        return null
     }
 
     /** Lit la réponse de l'API ; null si le produit est inconnu. */

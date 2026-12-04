@@ -473,16 +473,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Cherche [code] dans Open Food Facts (0.5.1). Renvoie le produit trouvé et la clé provisoire de sa photo
+     * Cherche [code] dans Open Food Facts puis ses bases sœurs (0.5.3). Renvoie le produit trouvé et la clé provisoire de sa photo
      * (null si absente), ou null. Une erreur réseau est signalée comme un produit inconnu, avec son message.
      */
     fun lookupOpenFoodFacts(code: String, onResult: (OffProduct?, String?, String?) -> Unit) {
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val url = OpenFoodFacts.url(code) ?: return@runCatching Triple<OffProduct?, String?, String?>(null, null, null)
                     // L'API répond 404 quand le code est inconnu : produit non trouvé, pas une erreur.
-                    val product = httpGet(url, notFoundIsNull = true)?.let { OpenFoodFacts.parse(it.toString(Charsets.UTF_8)) }
+                    val product = OpenFoodFacts.lookup(code) { url -> httpGet(url, notFoundIsNull = true)?.toString(Charsets.UTF_8) }
                     val photo = product?.imageUrl?.let { img ->
                         runCatching { stage(PhotoProcessor.encode(PhotoProcessor.load(httpGet(img)!!), null, 1280)) }.getOrNull()
                     }

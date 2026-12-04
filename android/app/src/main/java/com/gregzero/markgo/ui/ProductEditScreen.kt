@@ -135,7 +135,7 @@ fun ProductEditScreen(
                     if (name.isBlank()) found.name?.let { name = it }
                     if (brand.isBlank()) found.brand?.let { brand = it }
                     if (photoKey == null && offPhoto != null) photoKey = offPhoto
-                    offStatus = (listOf(foundText) + listOfNotNull(found.name, found.brand)).joinToString(" · ")
+                    offStatus = "$foundText ${found.source} : " + listOfNotNull(found.name, found.brand).joinToString(" · ")
                 }
             }
         }
