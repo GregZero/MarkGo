@@ -22,6 +22,7 @@ import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.Snapshot
 import com.gregzero.markgo.core.Stored
 import com.gregzero.markgo.core.Timestamps
+import com.gregzero.markgo.core.photoPath
 import com.gregzero.markgo.data.SafFolderStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -125,9 +126,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun saveCard(card: Card, original: Stored<Card>?) = io {
+    fun saveCard(card: Card, original: Stored<Card>?, photos: Map<String, String?>) = io {
         val now = Timestamps.now()
         folder!!.saveCard(card.copy(updatedAt = now), original?.raw)
+        applyPhotos(MarkGoFolder.CARDS, card.id, photos)
         loadNow()
         _state.update { it.copy(screen = Screen.CardDetail(card.id)) }
     }
@@ -155,8 +157,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadNow()
     }
 
-    fun saveStore(store: Store, original: Stored<Store>?) = io {
+    fun saveStore(store: Store, original: Stored<Store>?, photos: Map<String, String?>) = io {
         folder!!.saveStore(store.copy(updatedAt = Timestamps.now()), original?.raw)
+        applyPhotos(MarkGoFolder.STORES, store.id, photos)
         loadNow()
         _state.update { it.copy(screen = Screen.Home(Tab.Stores)) }
     }
@@ -216,30 +219,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Photos choisies pendant une modification, gardées en mémoire jusqu'à l'enregistrement de la fiche
+     * (clé `pending:<uuid>`), pour ne rien écrire si l'on annule.
+     */
+    private val pendingPhotos = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
     /** Petite photo d'icône : côté long réduit à 256 px (DATA_FORMAT.md § 7). */
-    fun addIconPhoto(uri: Uri, onSaved: (String) -> Unit) = io {
-        val jpeg = PhotoProcessor.prepare(getApplication<Application>().contentResolver, uri, maxSide = 256)
-        val hash = folder!!.savePhoto(jpeg)
-        withContext(Dispatchers.Main) { onSaved(hash) }
+    fun addIconPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, 256, onSaved)
+
+    /** Prépare une photo (réduction, sans EXIF) et renvoie sa clé provisoire sur le fil principal. */
+    fun addPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, 1280, onSaved)
+
+    private fun stagePhoto(uri: Uri, maxSide: Int, onSaved: (String) -> Unit) = io {
+        val jpeg = PhotoProcessor.prepare(getApplication<Application>().contentResolver, uri, maxSide)
+        val key = "$PENDING${java.util.UUID.randomUUID()}"
+        pendingPhotos[key] = jpeg
+        withContext(Dispatchers.Main) { onSaved(key) }
     }
 
-    /** Prépare (réduction, sans EXIF) et enregistre une photo, puis renvoie son empreinte sur le fil principal. */
-    fun addPhoto(uri: Uri, onSaved: (String) -> Unit) = io {
-        val jpeg = PhotoProcessor.prepare(getApplication<Application>().contentResolver, uri)
-        val hash = folder!!.savePhoto(jpeg)
-        withContext(Dispatchers.Main) { onSaved(hash) }
+    /** Écrit ou efface les photos d'une fiche ([photos] : nom → chemin actuel, clé provisoire ou null). À appeler dans [io]. */
+    private fun applyPhotos(dir: String, id: String, photos: Map<String, String?>) {
+        val f = folder!!
+        val existing = f.load().photos
+        for ((slot, value) in photos) {
+            val target = photoPath(dir, id, slot)
+            if (value == target) continue
+            val bytes = value?.let { pendingPhotos.remove(it) }
+            when {
+                bytes != null -> f.savePhoto(target, bytes)
+                value == null && target in existing -> f.deletePhoto(target)
+            }
+        }
     }
 
     private val photoCache = object : LinkedHashMap<String, ImageBitmap>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 24
     }
 
-    suspend fun loadPhoto(hash: String): ImageBitmap? {
-        synchronized(photoCache) { photoCache[hash] }?.let { return it }
+    /** Photo du dossier (chemin) ou photo choisie pas encore enregistrée (clé provisoire). */
+    suspend fun loadPhoto(key: String): ImageBitmap? {
+        synchronized(photoCache) { photoCache[key] }?.let { return it }
         val f = folder ?: return null
         return withContext(Dispatchers.IO) {
-            runCatching { f.readPhoto(hash)?.let { PhotoProcessor.decode(it, 1280)?.asImageBitmap() } }.getOrNull()
-        }?.also { synchronized(photoCache) { photoCache[hash] = it } }
+            runCatching {
+                val bytes = pendingPhotos[key] ?: f.readPhoto(key)
+                bytes?.let { PhotoProcessor.decode(it, 1280)?.asImageBitmap() }
+            }.getOrNull()
+        }?.also { synchronized(photoCache) { photoCache[key] = it } }
     }
 
     fun clearInfo() = _state.update { it.copy(info = null) }
@@ -258,7 +285,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadNow() {
         val f = folder ?: return
         store?.invalidate()
-        val next = when (val status = f.status()) {
+        // Une photo peut avoir changé sous le même nom (autre appareil, Syncthing).
+        synchronized(photoCache) { photoCache.clear() }
+        var status = f.status()
+        if (status is FolderStatus.Ready && status.needsMigration && !status.readOnly) {
+            val moved = f.migrate()
+            status = f.status()
+            if (moved > 0) {
+                val app = getApplication<Application>()
+                _state.update { it.copy(info = app.getString(R.string.migration_title) to app.resources.getQuantityString(R.plurals.migration_photos, moved, moved)) }
+            }
+        }
+        val next = when (status) {
             FolderStatus.Empty -> {
                 f.initialize()
                 FolderState.Ready(f.load(), readOnly = false)
@@ -290,5 +328,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val KEY_TREE = "treeUri"
+        const val PENDING = "pending:"
     }
 }

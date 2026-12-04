@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Card
+import com.gregzero.markgo.core.MarkGoFolder
+import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Snapshot
 import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.Stored
@@ -93,7 +95,7 @@ fun TrashScreen(
                 items(cards, key = { "c" + it.value.id }) { stored ->
                     val c = stored.value
                     TrashRow(
-                        icon = { EntityIcon(IconShape.Card, c.name, c.color, c.textColor, c.iconText, c.iconPhoto, loadPhoto, height = 32.dp, bgColor = c.bgColor) },
+                        icon = { EntityIcon(IconShape.Card, c.name, c.color, c.textColor, c.iconText, snapshot.photo(MarkGoFolder.CARDS, c.id, PhotoSlot.ICON), loadPhoto, height = 32.dp, bgColor = c.bgColor) },
                         name = c.name,
                         date = day(c.deletedAt),
                         onRestore = { onRestoreCard(stored) },
@@ -105,7 +107,7 @@ fun TrashScreen(
                 items(stores, key = { "s" + it.value.id }) { stored ->
                     val s = stored.value
                     TrashRow(
-                        icon = { EntityIcon(IconShape.Store, s.name, s.color, s.textColor, s.iconText, s.iconPhoto, loadPhoto, height = 32.dp, bgColor = s.bgColor) },
+                        icon = { EntityIcon(IconShape.Store, s.name, s.color, s.textColor, s.iconText, snapshot.photo(MarkGoFolder.STORES, s.id, PhotoSlot.ICON), loadPhoto, height = 32.dp, bgColor = s.bgColor) },
                         name = s.name,
                         date = day(s.deletedAt),
                         onRestore = { onRestoreStore(stored) },

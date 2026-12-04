@@ -44,6 +44,8 @@ import com.gregzero.markgo.core.Card as MarkGoCard
 import com.gregzero.markgo.core.DemoData
 import com.gregzero.markgo.core.ListItem as MarkGoItem
 import com.gregzero.markgo.core.ShoppingList
+import com.gregzero.markgo.core.MarkGoFolder
+import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Snapshot
 
 /** Onglets de l'écran principal, dans l'ordre de la barre du bas. */
@@ -185,7 +187,7 @@ private fun LazyListScope.cards(snapshot: Snapshot, loadPhoto: PhotoLoader, onOp
     items(cards, key = { it.id }) { card ->
         ListItem(
             modifier = Modifier.clickable { onOpen(card.id) },
-            leadingContent = { EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, card.iconPhoto, loadPhoto, bgColor = card.bgColor) },
+            leadingContent = { EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON), loadPhoto, bgColor = card.bgColor) },
             supportingContent = {
                 val store = snapshot.store(card.storeId)?.name
                 val code = card.cardNumber ?: card.barcode?.value
@@ -210,7 +212,7 @@ private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, loadPhot
         val count = cardsByStore[store.id] ?: 0
         ListItem(
             modifier = if (readOnly) Modifier else Modifier.clickable { onOpen(store.id) },
-            leadingContent = { EntityIcon(IconShape.Store, store.name, store.color, store.textColor, store.iconText, store.iconPhoto, loadPhoto, bgColor = store.bgColor) },
+            leadingContent = { EntityIcon(IconShape.Store, store.name, store.color, store.textColor, store.iconText, snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON), loadPhoto, bgColor = store.bgColor) },
             supportingContent = {
                 val demo = if (store.demo) stringResource(R.string.demo_label) else null
                 val cards = if (count > 0) pluralStringResource(R.plurals.store_cards, count, count) else null

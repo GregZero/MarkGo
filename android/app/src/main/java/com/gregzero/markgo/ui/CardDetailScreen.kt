@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Card
+import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.Stored
 
@@ -48,6 +49,8 @@ fun CardDetailScreen(
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
     loadPhoto: PhotoLoader,
+    /** Chemin de la photo nommée (front, back, icon) de la carte, ou null. */
+    photo: (String) -> String?,
 ) {
     val card = stored.value
     var confirmDelete by remember { mutableStateOf(false) }
@@ -87,7 +90,7 @@ fun CardDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, card.iconPhoto, loadPhoto, height = 56.dp, bgColor = card.bgColor)
+                EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, photo(PhotoSlot.ICON), loadPhoto, height = 56.dp, bgColor = card.bgColor)
                 Column(Modifier.padding(start = 16.dp)) {
                     Text(card.name, style = MaterialTheme.typography.headlineSmall)
                     store?.let { Text(it.name, style = MaterialTheme.typography.bodyLarge) }
@@ -110,7 +113,7 @@ fun CardDetailScreen(
             }
             Field(stringResource(R.string.card_notes), card.notes)
 
-            val photos = listOfNotNull(card.photoFront, card.photoBack)
+            val photos = listOfNotNull(photo(PhotoSlot.FRONT), photo(PhotoSlot.BACK))
             if (photos.isNotEmpty()) {
                 Text(stringResource(R.string.card_photos), style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

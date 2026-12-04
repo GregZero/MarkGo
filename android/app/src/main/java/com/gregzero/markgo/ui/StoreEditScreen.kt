@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Store
+import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Stored
 import com.gregzero.markgo.core.Timestamps
 import com.gregzero.markgo.core.newId
@@ -38,7 +39,9 @@ import com.gregzero.markgo.core.newId
 fun StoreEditScreen(
     original: Stored<Store>?,
     onBack: () -> Unit,
-    onSave: (Store, Stored<Store>?) -> Unit,
+    /** Photos actuelles du magasin (nom → chemin), vides pour un nouveau magasin. */
+    photos: Map<String, String?>,
+    onSave: (Store, Stored<Store>?, Map<String, String?>) -> Unit,
     onDelete: (Stored<Store>) -> Unit,
     onAddIconPhoto: (android.net.Uri, (String) -> Unit) -> Unit,
     loadPhoto: PhotoLoader,
@@ -51,7 +54,7 @@ fun StoreEditScreen(
     var textColor by rememberSaveable { mutableStateOf(store?.textColor) }
     var bgColor by rememberSaveable { mutableStateOf(store?.bgColor) }
     var iconText by rememberSaveable { mutableStateOf(store?.iconText ?: "") }
-    var iconPhoto by rememberSaveable { mutableStateOf(store?.iconPhoto) }
+    var iconPhoto by rememberSaveable { mutableStateOf(photos[PhotoSlot.ICON]) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
@@ -71,9 +74,9 @@ fun StoreEditScreen(
                 textColor = textColor,
                 bgColor = bgColor,
                 iconText = iconText.trim().ifEmpty { null },
-                iconPhoto = iconPhoto,
             ),
             original,
+            mapOf(PhotoSlot.ICON to iconPhoto),
         )
     }
 

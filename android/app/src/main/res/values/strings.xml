@@ -141,6 +141,11 @@
     <string name="trash_empty">Vider</string>
     <string name="trash_empty_title">Vider la corbeille ?</string>
     <string name="trash_empty_text">Les éléments de la corbeille et les photos qu\'ils étaient seuls à utiliser seront effacés définitivement, sur tous vos appareils synchronisés.</string>
+    <string name="migration_title">Nouveau format du dossier</string>
+    <plurals name="migration_photos">
+        <item quantity="one">%d photo a été rangée à côté de sa fiche, dans le dossier MarkGo.</item>
+        <item quantity="other">%d photos ont été rangées à côté de leur fiche, dans le dossier MarkGo.</item>
+    </plurals>
     <plurals name="trash_emptied">
         <item quantity="one">%d élément effacé définitivement.</item>
         <item quantity="other">%d éléments effacés définitivement.</item>

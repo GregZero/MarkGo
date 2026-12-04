@@ -62,6 +62,7 @@ import com.gregzero.markgo.core.Barcode
 import com.gregzero.markgo.core.BarcodeFormats
 import com.gregzero.markgo.core.Card
 import com.gregzero.markgo.core.Store
+import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Stored
 import com.gregzero.markgo.core.iconLabel
 
@@ -71,7 +72,9 @@ fun CardEditScreen(
     original: Stored<Card>?,
     stores: List<Store>,
     onBack: () -> Unit,
-    onSave: (Card, Stored<Card>?) -> Unit,
+    /** Photos actuelles de la carte (nom → chemin), vides pour une nouvelle carte. */
+    photos: Map<String, String?>,
+    onSave: (Card, Stored<Card>?, Map<String, String?>) -> Unit,
     onCreateStore: (String) -> String,
     onAddPhoto: (Uri, (String) -> Unit) -> Unit,
     onAddIconPhoto: (Uri, (String) -> Unit) -> Unit,
@@ -80,8 +83,8 @@ fun CardEditScreen(
     val card = original?.value
     var name by rememberSaveable { mutableStateOf(card?.name ?: "") }
     var storeId by rememberSaveable { mutableStateOf(card?.storeId) }
-    var photoFront by rememberSaveable { mutableStateOf(card?.photoFront) }
-    var photoBack by rememberSaveable { mutableStateOf(card?.photoBack) }
+    var photoFront by rememberSaveable { mutableStateOf(photos[PhotoSlot.FRONT]) }
+    var photoBack by rememberSaveable { mutableStateOf(photos[PhotoSlot.BACK]) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     var barcodeValue by rememberSaveable { mutableStateOf(card?.barcode?.value ?: "") }
     var barcodeFormat by rememberSaveable { mutableStateOf(card?.barcode?.format ?: "EAN_13") }
@@ -94,7 +97,7 @@ fun CardEditScreen(
     var textColor by rememberSaveable { mutableStateOf(card?.textColor) }
     var bgColor by rememberSaveable { mutableStateOf(card?.bgColor) }
     var iconText by rememberSaveable { mutableStateOf(card?.iconText ?: "") }
-    var iconPhoto by rememberSaveable { mutableStateOf(card?.iconPhoto) }
+    var iconPhoto by rememberSaveable { mutableStateOf(photos[PhotoSlot.ICON]) }
     var favorite by rememberSaveable { mutableStateOf(card?.favorite ?: false) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var newStoreDialog by rememberSaveable { mutableStateOf(false) }
@@ -120,13 +123,11 @@ fun CardEditScreen(
                 textColor = textColor,
                 bgColor = bgColor,
                 iconText = iconText.clean(),
-                iconPhoto = iconPhoto,
-                photoFront = photoFront,
-                photoBack = photoBack,
                 notes = notes.clean(),
                 favorite = favorite,
             ),
             original,
+            mapOf(PhotoSlot.FRONT to photoFront, PhotoSlot.BACK to photoBack, PhotoSlot.ICON to iconPhoto),
         )
     }
 

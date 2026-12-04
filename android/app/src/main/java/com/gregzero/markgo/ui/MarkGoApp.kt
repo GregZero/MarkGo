@@ -33,6 +33,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gregzero.markgo.R
+import com.gregzero.markgo.core.MarkGoFolder
+import com.gregzero.markgo.core.PhotoSlot
 
 @Composable
 fun MarkGoApp(vm: AppViewModel = viewModel()) {
@@ -138,6 +140,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onToggleFavorite = { vm.toggleFavorite(stored) },
                     onDelete = { vm.deleteCard(stored) },
                     loadPhoto = vm::loadPhoto,
+                    photo = { slot -> snapshot.photo(MarkGoFolder.CARDS, screen.id, slot) },
                 )
             }
         }
@@ -145,6 +148,9 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             original = screen.id?.let { snapshot.cards[it] },
             stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
             onBack = { vm.back() },
+            photos = screen.id?.let { id ->
+                listOf(PhotoSlot.FRONT, PhotoSlot.BACK, PhotoSlot.ICON).associateWith { snapshot.photo(MarkGoFolder.CARDS, id, it) }
+            }.orEmpty(),
             onSave = vm::saveCard,
             onCreateStore = vm::createStore,
             onAddPhoto = vm::addPhoto,
@@ -159,6 +165,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 StoreEditScreen(
                     original = stored,
                     onBack = { vm.back() },
+                    photos = mapOf(PhotoSlot.ICON to screen.id?.let { snapshot.photo(MarkGoFolder.STORES, it, PhotoSlot.ICON) }),
                     onSave = vm::saveStore,
                     onDelete = vm::deleteStore,
                     onAddIconPhoto = vm::addIconPhoto,
