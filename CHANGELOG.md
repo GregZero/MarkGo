@@ -4,6 +4,14 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.4.5] - 2026-12-04
+
+### Modifié
+- **Format du dossier, schéma 2** : chaque photo est rangée à côté de sa fiche (`cards/<id>.front.jpg`, `.back.jpg`, `.icon.jpg`, `stores/<id>.icon.jpg`, `products/<id>.photo.jpg`). Le JSON ne mentionne plus les photos, et le dossier `photos/` n'est plus utilisé.
+- **Migration automatique** à la première ouverture, sur Android comme sur le web : les photos sont déplacées et les fiches nettoyées. Une version antérieure de MarkGo passe ensuite en lecture seule sur ce dossier : mettre à jour l'application et la page web ensemble.
+- Une photo choisie n'est écrite qu'à l'enregistrement de la fiche : annuler ne laisse plus de fichier.
+- Vider la corbeille efface les fiches avec leurs photos.
+
 ## [0.4.4] - 2026-12-04
 
 ### Ajouté
