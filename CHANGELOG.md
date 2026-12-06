@@ -4,6 +4,15 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.5.4] - 2026-12-06
+
+### Ajouté
+- **Pivoter une photo** : bouton « ↻ Pivoter » (quart de tour) dans l'écran de recadrage, sur Android et sur le web.
+- **Retoucher une photo déjà enregistrée** : depuis la fiche en modification (carte, magasin, icône, article), « Retoucher » rouvre la photo actuelle pour la recadrer et la pivoter. Le réenregistrement la réduit aussi à la taille prévue, ce qui allège les anciennes photos.
+
+### Modifié
+- **Photos d'articles plus légères** : côté le plus long ramené de 1280 à 800 px (prise, choix de fichier et photo Open Food Facts), sur Android et sur le web. Les photos de cartes restent à 1280 px pour garder les petits caractères lisibles, les icônes à 256 px.
+
 ## [0.5.3] - 2026-12-04
 
 ### Ajouté

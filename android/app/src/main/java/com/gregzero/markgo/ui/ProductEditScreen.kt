@@ -69,7 +69,7 @@ fun ProductEditScreen(
     onBack: () -> Unit,
     onSave: (Product, Stored<Product>?, Map<String, String?>) -> Unit,
     onDelete: (Stored<Product>) -> Unit,
-    onAddPhoto: (Uri, (String) -> Unit) -> Unit,
+    onAddPhoto: PhotoInput,
     loadPhoto: PhotoLoader,
     lists: List<ShoppingList> = emptyList(),
     lastListId: String? = null,

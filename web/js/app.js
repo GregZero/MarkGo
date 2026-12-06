@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.5.3";
+  const VERSION = "0.5.4";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -20,6 +20,8 @@
   let readOnly = false;
   const photoUrls = new Map(); // chemin de photo (ou clé « pending: ») -> URL d'objet
   const pendingPhotos = new Map(); // clé « pending: » -> octets JPEG pas encore enregistrés
+  /** Côté long d'une photo d'article (DATA_FORMAT.md § 7) : petite vignette, inutile de garder 1280 px. */
+  const PRODUCT_PHOTO_SIDE = 800;
 
   const CARD_COLORS = [
     "#D32F2F", "#C2185B", "#7B1FA2", "#303F9F", "#1976D2", "#0097A7",
@@ -258,7 +260,7 @@
 
   /**
    * Prépare une photo (DATA_FORMAT.md § 7) : orientation appliquée, recadrage éventuel ({ x, y, w, h } en pixels
-   * de l'image), 1280 px max, JPEG 80, sans EXIF.
+   * de l'image), côté long réduit à `maxSide` (1280 px par défaut), JPEG 80, sans EXIF.
    */
   async function preparePhoto(source, maxSide, crop) {
     const bitmap = source instanceof ImageBitmap ? source : await createImageBitmap(source, { imageOrientation: "from-image" });
@@ -579,34 +581,55 @@
     ];
   }
 
+  /** Image tournée d'un quart de tour dans le sens des aiguilles d'une montre. */
+  async function rotateBitmap(bitmap) {
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.height;
+    canvas.height = bitmap.width;
+    const ctx = canvas.getContext("2d");
+    ctx.translate(canvas.width, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(bitmap, 0, 0);
+    return createImageBitmap(canvas);
+  }
+
   /**
    * Recadrage d'une image (0.5.1) : cadre déplaçable et redimensionnable par ses coins, au rapport `aspect`
-   * (largeur / hauteur) ou libre si `aspect` est nul. Renvoie { x, y, w, h } en pixels de l'image, ou null (annulé).
+   * (largeur / hauteur) ou libre si `aspect` est nul ; bouton de rotation d'un quart de tour (0.5.4). Avec `whole`,
+   * le cadre part de toute l'image (retouche d'une photo déjà recadrée). Renvoie { bitmap, crop } (image
+   * éventuellement tournée, cadre { x, y, w, h } en pixels de cette image), ou null (annulé).
    */
-  function cropImage(bitmap, aspect) {
+  function cropImage(source, aspect, whole) {
     return new Promise((resolve) => {
       const dialog = $("crop-dialog");
-      const maxW = Math.min(window.innerWidth * 0.8, 640);
-      const maxH = window.innerHeight * 0.6;
-      const k = Math.min(maxW / bitmap.width, maxH / bitmap.height, 1);
-      const W = Math.round(bitmap.width * k);
-      const H = Math.round(bitmap.height * k);
-      const canvas = el("canvas", { width: W, height: H });
-      canvas.getContext("2d").drawImage(bitmap, 0, 0, W, H);
+      const stage = el("div", { class: "crop-stage" });
+      let bitmap = source;
+      let k, W, H, r;
       const box = el("div", { class: "crop-box" }, ["nw", "ne", "sw", "se"].map((c) => el("span", { class: `crop-handle ${c}`, "data-corner": c })));
-      const stage = el("div", { class: "crop-stage" }, canvas, box);
-      stage.style.width = `${W}px`;
-      stage.style.height = `${H}px`;
-      // Cadre initial : le plus grand possible au rapport voulu, centré (90 % de l'image si libre).
-      let r;
-      if (aspect) {
-        const w = Math.min(W, H * aspect);
-        r = { x: (W - w) / 2, y: (H - w / aspect) / 2, w, h: w / aspect };
-      } else {
-        r = { x: W * 0.05, y: H * 0.05, w: W * 0.9, h: H * 0.9 };
-      }
       const paint = () => Object.assign(box.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
-      paint();
+      const setup = () => {
+        const maxW = Math.min(window.innerWidth * 0.8, 640);
+        const maxH = window.innerHeight * 0.6;
+        k = Math.min(maxW / bitmap.width, maxH / bitmap.height, 1);
+        W = Math.round(bitmap.width * k);
+        H = Math.round(bitmap.height * k);
+        const canvas = el("canvas", { width: W, height: H });
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, W, H);
+        stage.replaceChildren(canvas, box);
+        stage.style.width = `${W}px`;
+        stage.style.height = `${H}px`;
+        // Cadre initial : le plus grand possible au rapport voulu, centré (90 % de l'image si libre).
+        if (aspect) {
+          const w = Math.min(W, H * aspect);
+          r = { x: (W - w) / 2, y: (H - w / aspect) / 2, w, h: w / aspect };
+        } else if (whole) {
+          r = { x: 0, y: 0, w: W, h: H };
+        } else {
+          r = { x: W * 0.05, y: H * 0.05, w: W * 0.9, h: H * 0.9 };
+        }
+        paint();
+      };
+      setup();
       let drag = null;
       box.addEventListener("pointerdown", (e) => {
         e.preventDefault();
@@ -640,11 +663,15 @@
       });
       box.addEventListener("pointerup", () => (drag = null));
       let done = false;
-      const finish = (value) => {
+      const finish = (crop) => {
         if (done) return;
         done = true;
         dialog.close();
-        resolve(value);
+        resolve(crop && { bitmap, crop });
+      };
+      const rotate = async () => {
+        bitmap = await rotateBitmap(bitmap);
+        setup();
       };
       fill(
         dialog,
@@ -657,6 +684,7 @@
           el(
             "div",
             { class: "dialog-actions" },
+            el("button", { type: "button", onclick: rotate, title: "Pivoter d'un quart de tour" }, "↻ Pivoter"),
             el("button", { type: "button", onclick: () => finish(null) }, "Annuler"),
             el("button", { type: "button", onclick: () => finish({ x: 0, y: 0, w: bitmap.width, h: bitmap.height }) }, "Toute l'image"),
             el("button", { type: "button", class: "primary", onclick: () => finish({ x: r.x / k, y: r.y / k, w: r.w / k, h: r.h / k }) }, "Valider"),
@@ -675,13 +703,25 @@
   function photoSlot(label, hash, onChange, maxSide, small, aspect) {
     const preview = el("div", { class: small ? "photo-slot small" : "photo-slot" }, "+");
     const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
+    const editBtn = el("button", { type: "button", class: "link", hidden: !hash, title: "Recadrer, pivoter, réduire" }, "Retoucher");
     const removeBtn = el("button", { type: "button", class: "link", hidden: !hash }, "Retirer");
+    let current = hash;
     const paint = async (h) => {
+      current = h;
       preview.replaceChildren();
       const url = h && (await photoUrl(h));
       if (url) preview.append(el("img", { src: url, alt: label }));
       else preview.append("+");
       removeBtn.hidden = !h;
+      editBtn.hidden = !h;
+    };
+    /** Recadrage puis enregistrement provisoire (réduit à `maxSide`). */
+    const crop = async (bitmap, whole) => {
+      const result = await cropImage(bitmap, aspect, whole);
+      if (!result) return;
+      const key = stagePhoto(await preparePhoto(result.bitmap, maxSide, result.crop));
+      onChange(key);
+      await paint(key);
     };
     preview.addEventListener("click", () => fileInput.click());
     fileInput.addEventListener("change", async () => {
@@ -689,19 +729,24 @@
       fileInput.value = "";
       if (!file) return;
       try {
-        const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-        const crop = await cropImage(bitmap, aspect);
-        if (!crop) return;
-        const key = stagePhoto(await preparePhoto(bitmap, maxSide, crop));
-        onChange(key);
-        await paint(key);
+        await crop(await createImageBitmap(file, { imageOrientation: "from-image" }), false);
+      } catch (e) {
+        toast(`Photo illisible : ${e.message}`, true);
+      }
+    });
+    // Retouche de la photo actuelle (0.5.4) : recadrer, pivoter ; le réenregistrement la réduit aussi.
+    editBtn.addEventListener("click", async () => {
+      try {
+        const url = await photoUrl(current);
+        if (!url) return;
+        await crop(await createImageBitmap(await (await fetch(url)).blob()), true);
       } catch (e) {
         toast(`Photo illisible : ${e.message}`, true);
       }
     });
     removeBtn.addEventListener("click", () => (onChange(null), paint(null)));
     paint(hash);
-    const field = el("div", { class: "photo-field" }, el("div", { class: "label" }, label), preview, fileInput, removeBtn);
+    const field = el("div", { class: "photo-field" }, el("div", { class: "label" }, label), preview, fileInput, el("div", { class: "photo-actions" }, editBtn, removeBtn));
     field.set = (key) => (onChange(key), paint(key));
     return field;
   }
@@ -1050,7 +1095,7 @@
     const cats = el("datalist", { id: "category-list" }, categories().map((c) => el("option", { value: c })));
     const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId).filter((o) => o.value !== "__new__"));
     storeSelect.options[0].textContent = "Aucun magasin habituel";
-    const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), 1280, false, null);
+    const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), PRODUCT_PHOTO_SIDE, false, null);
     const offStatus = el("p", { class: "hint", hidden: true });
     /** Pré-remplit les champs vides depuis les bases Open Facts (nom, marque, photo). */
     const fromOff = async () => {
@@ -1074,7 +1119,7 @@
           try {
             const res = await fetch(found.imageUrl);
             if (res.ok) {
-              photoField.set(stagePhoto(await preparePhoto(await res.blob(), 1280)));
+              photoField.set(stagePhoto(await preparePhoto(await res.blob(), PRODUCT_PHOTO_SIDE)));
               photo = ", photo";
             }
           } catch (e) {

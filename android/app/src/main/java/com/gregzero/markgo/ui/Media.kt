@@ -48,6 +48,16 @@ import com.gregzero.markgo.media.BarcodeRenderer
 /** Chargeur de photo du dossier, fourni par le ViewModel. */
 typealias PhotoLoader = suspend (hash: String) -> ImageBitmap?
 
+/** Origine d'une photo à recadrer : image prise ou choisie, ou photo actuelle de la fiche à retoucher (0.5.4). */
+sealed interface PhotoSource {
+    data class Picked(val uri: android.net.Uri) : PhotoSource
+    /** Chemin dans le dossier ou clé provisoire. */
+    data class Existing(val key: String) : PhotoSource
+}
+
+/** Prépare une photo (recadrage) puis rend sa clé provisoire au rappel. */
+typealias PhotoInput = (PhotoSource, (String) -> Unit) -> Unit
+
 /** Code-barres dessiné noir sur fond blanc (lisible en caisse même en thème sombre), ou sa valeur en texte. */
 @Composable
 fun BarcodeImage(barcode: Barcode, modifier: Modifier = Modifier) {

@@ -17,6 +17,10 @@ import kotlin.math.max
  */
 object PhotoProcessor {
     private const val MAX_SIDE = 1280
+    /** Photo d'article : petite vignette, 800 px suffisent (0.5.4). */
+    const val PRODUCT_SIDE = 800
+    const val ICON_SIDE = 256
+    const val CARD_SIDE = MAX_SIDE
     private const val QUALITY = 80
     /** Taille de travail pour le recadrage : assez grande pour garder 1280 px après un recadrage modéré. */
     private const val WORK_SIDE = 2560
@@ -59,6 +63,10 @@ object PhotoProcessor {
             out.toByteArray()
         }
     }
+
+    /** [bitmap] tourné d'un quart de tour dans le sens des aiguilles d'une montre. */
+    fun rotate(bitmap: Bitmap): Bitmap =
+        Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { postRotate(90f) }, true)
 
     /** Ancienne entrée, sans recadrage. */
     fun prepare(resolver: ContentResolver, uri: Uri, maxSide: Int = MAX_SIDE): ByteArray =

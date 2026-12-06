@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
+import com.gregzero.markgo.media.PhotoProcessor
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
@@ -43,11 +45,12 @@ import kotlin.math.roundToInt
 
 /**
  * Recadrage d'une photo (0.5.1), même comportement que la page web : cadre déplaçable, redimensionnable par
- * ses coins, au rapport [CropRequest.aspect] ou libre. [onDone] reçoit le cadre en pixels de l'image, ou null.
+ * ses coins, au rapport [CropRequest.aspect] ou libre ; bouton de rotation d'un quart de tour (0.5.4).
+ * [onDone] reçoit l'image (éventuellement tournée) et le cadre en pixels de cette image, ou null.
  */
 @Composable
-fun CropScreen(request: CropRequest, onDone: (android.graphics.Rect?) -> Unit) {
-    val bitmap = request.bitmap
+fun CropScreen(request: CropRequest, onDone: (android.graphics.Bitmap, android.graphics.Rect?) -> Unit) {
+    var bitmap by remember(request) { mutableStateOf(request.bitmap) }
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     val iw = bitmap.width.toFloat()
     val ih = bitmap.height.toFloat()
@@ -59,12 +62,14 @@ fun CropScreen(request: CropRequest, onDone: (android.graphics.Rect?) -> Unit) {
                 val w = min(iw, ih * aspect)
                 val h = w / aspect
                 Rect(Offset((iw - w) / 2, (ih - h) / 2), Size(w, h))
+            } else if (request.whole) {
+                Rect(0f, 0f, iw, ih)
             } else {
                 Rect(iw * 0.05f, ih * 0.05f, iw * 0.95f, ih * 0.95f)
             },
         )
     }
-    BackHandler { onDone(null) }
+    BackHandler { onDone(bitmap, null) }
 
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Text(
@@ -152,12 +157,17 @@ fun CropScreen(request: CropRequest, onDone: (android.graphics.Rect?) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { onDone(null) }) { Text(stringResource(R.string.cancel), color = Color.White) }
-            TextButton(onClick = { onDone(android.graphics.Rect(0, 0, bitmap.width, bitmap.height)) }) {
+            TextButton(onClick = { bitmap = PhotoProcessor.rotate(bitmap) }) {
+                Text(stringResource(R.string.crop_rotate), color = Color.White)
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { onDone(bitmap, null) }) { Text(stringResource(R.string.cancel), color = Color.White) }
+            TextButton(onClick = { onDone(bitmap, android.graphics.Rect(0, 0, bitmap.width, bitmap.height)) }) {
                 Text(stringResource(R.string.crop_whole), color = Color.White)
             }
             Button(onClick = {
                 onDone(
+                    bitmap,
                     android.graphics.Rect(
                         crop.left.roundToInt(), crop.top.roundToInt(),
                         crop.right.roundToInt().coerceAtMost(bitmap.width), crop.bottom.roundToInt().coerceAtMost(bitmap.height),

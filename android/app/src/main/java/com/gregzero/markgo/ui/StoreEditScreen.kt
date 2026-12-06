@@ -43,7 +43,7 @@ fun StoreEditScreen(
     photos: Map<String, String?>,
     onSave: (Store, Stored<Store>?, Map<String, String?>) -> Unit,
     onDelete: (Stored<Store>) -> Unit,
-    onAddIconPhoto: (android.net.Uri, (String) -> Unit) -> Unit,
+    onAddIconPhoto: PhotoInput,
     loadPhoto: PhotoLoader,
 ) {
     val store = original?.value

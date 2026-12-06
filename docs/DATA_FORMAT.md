@@ -238,7 +238,7 @@ Depuis le schéma 2 (MarkGo 0.4.5), chaque photo est un fichier rangé **à côt
 | Produit | `products/<id>.photo.jpg` | Photo du produit |
 
 - La photo existe si le fichier existe ; le JSON ne la mentionne pas. Changer une photo réécrit le fichier (écriture atomique, § 6.1) ; la retirer efface le fichier.
-- Format **JPEG**, côté le plus long réduit à **1280 px** au maximum (**256 px** pour une photo d'icône), qualité 80 environ.
+- Format **JPEG**, côté le plus long réduit à **1280 px** au maximum pour le recto et le verso d'une carte, **800 px** pour la photo d'un produit (depuis 0.5.4) et **256 px** pour une photo d'icône, qualité 80 environ. Un lecteur accepte toute taille.
 - Les métadonnées EXIF sont **supprimées** (notamment la position GPS), après avoir appliqué l'orientation à l'image.
 - Une photo absente (synchronisation en cours) s'affiche comme un emplacement vide, sans erreur.
 - Un objet supprimé garde ses photos jusqu'au vidage de la corbeille (§ 5.1).

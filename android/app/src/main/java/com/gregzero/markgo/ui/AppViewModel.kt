@@ -88,12 +88,16 @@ data class UiState(
     val lastListId: String? = null,
 )
 
-/** Recadrage demandé : [aspect] largeur / hauteur (null : libre), puis réduction à [maxSide]. */
+/**
+ * Recadrage demandé : [aspect] largeur / hauteur (null : libre), puis réduction à [maxSide]. [whole] : le cadre part
+ * de toute l'image (retouche d'une photo déjà recadrée).
+ */
 class CropRequest(
     val bitmap: android.graphics.Bitmap,
     val aspect: Float?,
     val maxSide: Int,
     val onDone: (String) -> Unit,
+    val whole: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -436,27 +440,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val pendingPhotos = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
 
     /** Petite photo d'icône : recadrage carré, côté réduit à 256 px (DATA_FORMAT.md § 7). */
-    fun addIconPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, 1f, 256, onSaved)
+    fun addIconPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, 1f, PhotoProcessor.ICON_SIDE, onSaved)
 
     /** Recto ou verso d'une carte : recadrage au format carte bancaire. */
-    fun addPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, CARD_RATIO, 1280, onSaved)
+    fun addPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, CARD_RATIO, PhotoProcessor.CARD_SIDE, onSaved)
 
-    /** Photo d'article : recadrage libre. */
-    fun addProductPhoto(uri: Uri, onSaved: (String) -> Unit) = stagePhoto(uri, null, 1280, onSaved)
+    /** Photo d'article : recadrage libre, côté long 800 px. */
+    fun addProductPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, null, PhotoProcessor.PRODUCT_SIDE, onSaved)
 
-    /** Charge l'image puis ouvre le recadrage ; la photo préparée (sans EXIF) reçoit une clé provisoire. */
-    private fun stagePhoto(uri: Uri, aspect: Float?, maxSide: Int, onSaved: (String) -> Unit) = io {
-        val bitmap = PhotoProcessor.load(getApplication<Application>().contentResolver, uri)
-        _state.update { it.copy(crop = CropRequest(bitmap, aspect, maxSide, onSaved)) }
+    /**
+     * Charge l'image (prise, choisie, ou photo actuelle à retoucher) puis ouvre le recadrage ; la photo préparée
+     * (sans EXIF, réduite à [maxSide]) reçoit une clé provisoire.
+     */
+    private fun stagePhoto(source: PhotoSource, aspect: Float?, maxSide: Int, onSaved: (String) -> Unit) = io {
+        val bitmap = when (source) {
+            is PhotoSource.Picked -> PhotoProcessor.load(getApplication<Application>().contentResolver, source.uri)
+            is PhotoSource.Existing -> PhotoProcessor.load(photoBytes(source.key) ?: throw IOException("photo introuvable"))
+        }
+        _state.update { it.copy(crop = CropRequest(bitmap, aspect, maxSide, onSaved, whole = source is PhotoSource.Existing)) }
     }
 
-    /** Fin du recadrage : [rect] en pixels de l'image, null pour annuler. */
-    fun finishCrop(rect: android.graphics.Rect?) {
+    /** Fin du recadrage : [bitmap] éventuellement tourné, [rect] en pixels de cette image ; null pour annuler. */
+    fun finishCrop(bitmap: android.graphics.Bitmap, rect: android.graphics.Rect?) {
         val request = _state.value.crop ?: return
         _state.update { it.copy(crop = null) }
         if (rect == null) return
         io {
-            val key = stage(PhotoProcessor.encode(request.bitmap, rect, request.maxSide))
+            val key = stage(PhotoProcessor.encode(bitmap, rect, request.maxSide))
             withContext(Dispatchers.Main) { request.onDone(key) }
         }
     }
@@ -483,7 +493,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // L'API répond 404 quand le code est inconnu : produit non trouvé, pas une erreur.
                     val product = OpenFoodFacts.lookup(code) { url -> httpGet(url, notFoundIsNull = true)?.toString(Charsets.UTF_8) }
                     val photo = product?.imageUrl?.let { img ->
-                        runCatching { stage(PhotoProcessor.encode(PhotoProcessor.load(httpGet(img)!!), null, 1280)) }.getOrNull()
+                        runCatching { stage(PhotoProcessor.encode(PhotoProcessor.load(httpGet(img)!!), null, PhotoProcessor.PRODUCT_SIDE)) }.getOrNull()
                     }
                     Triple(product, photo, null)
                 }.getOrElse { Triple(null, null, it.message ?: it.toString()) }

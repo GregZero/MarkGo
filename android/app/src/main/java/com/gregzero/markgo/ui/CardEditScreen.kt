@@ -76,8 +76,8 @@ fun CardEditScreen(
     photos: Map<String, String?>,
     onSave: (Card, Stored<Card>?, Map<String, String?>) -> Unit,
     onCreateStore: (String) -> String,
-    onAddPhoto: (Uri, (String) -> Unit) -> Unit,
-    onAddIconPhoto: (Uri, (String) -> Unit) -> Unit,
+    onAddPhoto: PhotoInput,
+    onAddIconPhoto: PhotoInput,
     loadPhoto: PhotoLoader,
 ) {
     val card = original?.value
@@ -312,7 +312,7 @@ internal fun PhotoSlot(
     label: String,
     hash: String?,
     loadPhoto: PhotoLoader,
-    onAddPhoto: (Uri, (String) -> Unit) -> Unit,
+    onAddPhoto: PhotoInput,
     modifier: Modifier,
     onChange: (String?) -> Unit,
 ) {
@@ -321,14 +321,14 @@ internal fun PhotoSlot(
     var menu by remember { mutableStateOf(false) }
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = pendingUri
-        if (ok && uri != null) onAddPhoto(uri) { onChange(it) }
+        if (ok && uri != null) onAddPhoto(PhotoSource.Picked(uri)) { onChange(it) }
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) pendingUri = newCaptureUri(context).also { take.launch(it) }
         else Toast.makeText(context, R.string.camera_permission_denied, Toast.LENGTH_SHORT).show()
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onAddPhoto(uri) { onChange(it) }
+        if (uri != null) onAddPhoto(PhotoSource.Picked(uri)) { onChange(it) }
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
@@ -353,6 +353,10 @@ internal fun PhotoSlot(
                     pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 })
                 if (hash != null) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.photo_edit)) }, onClick = {
+                        menu = false
+                        onAddPhoto(PhotoSource.Existing(hash)) { onChange(it) }
+                    })
                     DropdownMenuItem(text = { Text(stringResource(R.string.photo_remove)) }, onClick = {
                         menu = false
                         onChange(null)
@@ -436,7 +440,7 @@ internal fun IconEditor(
     name: String,
     draft: IconDraft,
     loadPhoto: PhotoLoader,
-    onAddIconPhoto: (Uri, (String) -> Unit) -> Unit,
+    onAddIconPhoto: PhotoInput,
     onChange: (IconDraft) -> Unit,
 ) {
     Text(stringResource(R.string.icon_title), style = MaterialTheme.typography.titleSmall)

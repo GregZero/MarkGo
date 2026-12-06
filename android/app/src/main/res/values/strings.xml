@@ -48,6 +48,7 @@
     <string name="photo_take">Prendre une photo</string>
     <string name="photo_pick">Choisir une image</string>
     <string name="photo_remove">Retirer</string>
+    <string name="photo_edit">Retoucher (recadrer, pivoter)</string>
     <string name="scan_action">Scanner</string>
     <string name="scan_hint">Placez le code-barres dans le cadre</string>
     <string name="scan_permission_denied">MarkGo a besoin de la caméra pour scanner. Autorisez-la, ou saisissez le code à la main.</string>
@@ -205,6 +206,7 @@
     <string name="crop_hint">Déplacez le cadre ou tirez ses coins, puis validez.</string>
     <string name="crop_whole">Toute l’image</string>
     <string name="crop_ok">Valider</string>
+    <string name="crop_rotate">↻ Pivoter</string>
     <string name="list_create_product">+ Créer l’article « %1$s »</string>
     <string name="list_create_and_add">Créer et ajouter</string>
     <string name="add_to_list_action">Ajouter à une liste</string>
