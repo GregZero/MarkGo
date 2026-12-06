@@ -32,10 +32,33 @@ sealed interface FolderStatus {
 enum class ConflictNewest { ORIGINAL, COPY, UNKNOWN }
 
 /** Fichier `*.sync-conflict-*` créé par Syncthing à côté de [originalPath] (DATA_FORMAT.md § 6.3). */
-data class SyncConflict(val originalPath: String, val copyPath: String, val newest: ConflictNewest)
+data class SyncConflict(val originalPath: String, val copyPath: String, val newest: ConflictNewest) {
+    /** Appareil Syncthing (7 premiers caractères de son identifiant) qui a produit la copie, d'après son nom. */
+    val device: String? get() = CONFLICT_NAME_RE.find(copyPath)?.groupValues?.get(3)
 
-/** Fichier ignoré ou illisible, à signaler sans bloquer la lecture. */
-data class Problem(val path: String, val message: String)
+    /** Date de la copie d'après son nom (heure locale de l'appareil qui l'a créée), par exemple `2026-12-01 09:15`. */
+    val date: String?
+        get() = CONFLICT_NAME_RE.find(copyPath)?.groupValues?.let { (_, d, t) ->
+            "${d.substring(0, 4)}-${d.substring(4, 6)}-${d.substring(6, 8)} ${t.substring(0, 2)}:${t.substring(2, 4)}"
+        }
+}
+
+/**
+ * Fichier ignoré ou illisible, à signaler sans bloquer la lecture (§ 6.4).
+ * [message] est destiné à l'utilisateur, [detail] est le message technique d'origine.
+ */
+data class Problem(val path: String, val message: String, val detail: String? = null)
+
+/** Une différence entre deux versions d'un objet en conflit : valeurs lisibles, null si le champ est absent. */
+data class FieldDiff(val field: String, val original: String?, val copy: String?)
+
+/** Les deux versions d'un fichier en conflit, null si illisible, et leurs différences (hors horodatages). */
+data class ConflictDetail(
+    val conflict: SyncConflict,
+    val original: JsonObject?,
+    val copy: JsonObject?,
+    val differences: List<FieldDiff>,
+)
 
 data class ListFolder(
     val list: Stored<ShoppingList>,
@@ -94,6 +117,8 @@ fun <T : Entity> Collection<Stored<T>>.active(): List<T> = map { it.value }.filt
 
 private val UUID_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 private val CONFLICT_RE = Regex("""\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+""")
+private val CONFLICT_NAME_RE = Regex("""\.sync-conflict-(\d{8})-(\d{6})-([A-Za-z0-9]+)""")
+private val JSON_PATH_RE = Regex("""^(cards|stores|products|lists/[0-9a-f-]{36})/[^/]+\.json$""")
 private val PHOTO_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.[a-z]+\\.jpg$")
 private val HASH_RE = Regex("^[0-9a-f]{64}$")
 
@@ -139,7 +164,14 @@ class MarkGoFolder(private val store: FolderStore) {
         for (entry in store.list(LISTS)) {
             if (!entry.isDirectory || !UUID_RE.matches(entry.name)) continue
             val dir = "$LISTS/${entry.name}"
-            val meta = readObject("$dir/$LIST_META", ShoppingList.serializer(), problems)
+            var meta = readObject("$dir/$LIST_META", ShoppingList.serializer(), problems)
+            // Conflit sur `_list.json` lui-même : même règle que pour les autres objets (§ 6.3).
+            for (copyName in store.list(dir).map { it.name }.filter { CONFLICT_RE.containsMatchIn(it) && it.replace(CONFLICT_RE, "") == LIST_META }) {
+                val copy = readObject("$dir/$copyName", ShoppingList.serializer(), problems)
+                val newest = newest(meta, copy)
+                if (newest == ConflictNewest.COPY && copy!!.value.id == entry.name) meta = copy.copy(path = "$dir/$LIST_META")
+                conflicts += SyncConflict("$dir/$LIST_META", "$dir/$copyName", newest)
+            }
             if (meta == null) {
                 ignored += entry.name
                 continue
@@ -203,14 +235,15 @@ class MarkGoFolder(private val store: FolderStore) {
 
     fun loadHistory(): History {
         val texts = store.list(HISTORY)
-            .filter { !it.isDirectory && it.name.endsWith(".jsonl") && !it.name.startsWith(".") && !CONFLICT_RE.containsMatchIn(it.name) }
+            // Les copies de conflit d'un journal sont lues aussi ; les événements sont réunis sans doublon (§ 6.3).
+            .filter { !it.isDirectory && it.name.endsWith(".jsonl") && !it.name.startsWith(".") }
             .mapNotNull { store.readText("$HISTORY/${it.name}") }
         return Histories.parse(texts)
     }
 
     /** Ajoute un événement au journal de cet appareil, en ajout seul (§ 8). */
     fun appendHistory(deviceId: String, fields: Map<String, Any?>, now: Instant = Timestamps.now()): String {
-        check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
+        check(!readOnly) { READ_ONLY }
         require(UUID_RE.matches(deviceId)) { "identifiant d'appareil invalide" }
         val id = newId()
         val obj = buildJsonObject {
@@ -260,14 +293,14 @@ class MarkGoFolder(private val store: FolderStore) {
 
     /** Enregistre une photo déjà préparée (JPEG réduit, sans EXIF, § 7) sous [path] (voir [photoPath]). */
     fun savePhoto(path: String, jpeg: ByteArray) {
-        check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
+        check(!readOnly) { READ_ONLY }
         require(PHOTO_RE.matches(path.substringAfterLast('/'))) { "nom de photo invalide : $path" }
         store.writeBytesAtomic(path, jpeg)
     }
 
     /** Retire une photo (efface son fichier). */
     fun deletePhoto(path: String) {
-        check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
+        check(!readOnly) { READ_ONLY }
         if (PHOTO_RE.matches(path.substringAfterLast('/'))) store.delete(path)
     }
 
@@ -293,13 +326,14 @@ class MarkGoFolder(private val store: FolderStore) {
      * ainsi que les articles retirés des listes. Renvoie le nombre d'objets effacés (hors articles de liste).
      */
     fun emptyTrash(snapshot: Snapshot): Int {
-        check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
+        check(!readOnly) { READ_ONLY }
         val gone = snapshot.cards.values.filter { it.value.isDeleted }.map { CARDS to it.value.id } +
             snapshot.stores.values.filter { it.value.isDeleted }.map { STORES to it.value.id } +
             snapshot.products.values.filter { it.value.isDeleted }.map { PRODUCTS to it.value.id }
         for ((dir, id) in gone) {
             store.delete("$dir/$id.json")
             snapshot.photos.filter { it.startsWith("$dir/$id.") }.forEach { store.delete(it) }
+            snapshot.conflicts.filter { it.originalPath == "$dir/$id.json" }.forEach { store.delete(it.copyPath) }
         }
         var count = gone.size
         for ((listId, folder) in snapshot.lists) {
@@ -310,6 +344,8 @@ class MarkGoFolder(private val store: FolderStore) {
                 count++
             } else {
                 folder.items.values.filter { it.value.isDeleted }.forEach { store.delete("$dir/${it.value.id}.json") }
+                val gonePaths = folder.items.values.filter { it.value.isDeleted }.map { "$dir/${it.value.id}.json" }.toSet()
+                snapshot.conflicts.filter { it.originalPath in gonePaths }.forEach { store.delete(it.copyPath) }
             }
         }
         return count
@@ -360,7 +396,7 @@ class MarkGoFolder(private val store: FolderStore) {
     }
 
     private fun <T> save(path: String, serializer: KSerializer<T>, value: T, raw: JsonObject?) {
-        check(!readOnly) { "Dossier en lecture seule : schéma plus récent que $SCHEMA_VERSION" }
+        check(!readOnly) { READ_ONLY }
         store.writeTextAtomic(path, Codec.encode(serializer, value, raw))
     }
 
@@ -378,8 +414,9 @@ class MarkGoFolder(private val store: FolderStore) {
             val name = entry.name
             if (entry.isDirectory || name.startsWith(".") || name.endsWith(".tmp") || name in skip) continue
             if (CONFLICT_RE.containsMatchIn(name)) {
-                // Les conflits sur une photo sont ignorés (§ 7).
-                if (name.endsWith(".json")) conflictCopies += name.replace(CONFLICT_RE, "") to name
+                // Les conflits sur une photo sont ignorés (§ 7) ; ceux de `_list.json` sont lus par [load].
+                val originalName = name.replace(CONFLICT_RE, "")
+                if (name.endsWith(".json") && originalName !in skip) conflictCopies += originalName to name
                 continue
             }
             if (photos != null && PHOTO_RE.matches(name)) {
@@ -400,12 +437,7 @@ class MarkGoFolder(private val store: FolderStore) {
             val id = originalName.removeSuffix(".json")
             val original = result[id]
             val copy = readObject("$dir/$copyName", serializer, problems)
-            val newest = when {
-                original == null && copy != null -> ConflictNewest.COPY
-                original == null || copy == null -> ConflictNewest.UNKNOWN
-                copy.value.updatedAt.isAfter(original.value.updatedAt) -> ConflictNewest.COPY
-                else -> ConflictNewest.ORIGINAL
-            }
+            val newest = newest(original, copy)
             // Affichage : la version la plus récente, copie de conflit comprise (§ 6.3).
             if (newest == ConflictNewest.COPY && copy != null && copy.value.id == id) {
                 result[id] = copy.copy(path = "$dir/$originalName")
@@ -415,15 +447,95 @@ class MarkGoFolder(private val store: FolderStore) {
         return result
     }
 
+    private fun <T : Entity> newest(original: Stored<T>?, copy: Stored<T>?) = when {
+        original == null && copy != null -> ConflictNewest.COPY
+        original == null || copy == null -> ConflictNewest.UNKNOWN
+        copy.value.updatedAt.isAfter(original.value.updatedAt) -> ConflictNewest.COPY
+        else -> ConflictNewest.ORIGINAL
+    }
+
+    /** Lit un objet ; un fichier abîmé est noté dans [problems] avec un message clair (§ 6.4), sans bloquer la lecture. */
     private fun <T : Entity> readObject(path: String, serializer: KSerializer<T>, problems: MutableList<Problem>): Stored<T>? {
-        val text = store.readText(path) ?: return null
+        val text = try {
+            store.readText(path) ?: return null
+        } catch (e: java.io.IOException) {
+            problems += Problem(path, "Fichier impossible à lire (accès refusé ou fichier en cours d'écriture).", e.message)
+            return null
+        }
+        if (text.isBlank()) {
+            problems += Problem(path, "Fichier vide : la synchronisation est peut-être incomplète.")
+            return null
+        }
+        val obj = try {
+            Codec.parseObject(text)
+        } catch (e: Exception) {
+            problems += Problem(path, "Contenu abîmé ou incomplet : ce n'est pas un objet JSON valide.", e.message)
+            return null
+        }
         return try {
-            val obj = Codec.parseObject(text)
             Stored(Codec.decode(serializer, obj), obj, path)
         } catch (e: Exception) {
-            problems += Problem(path, e.message ?: e.toString())
+            problems += Problem(path, "Champ obligatoire manquant ou invalide (id, name, createdAt, updatedAt…).", e.message)
             null
         }
+    }
+
+    private fun readRaw(path: String): JsonObject? =
+        runCatching { store.readText(path)?.takeIf { it.isNotBlank() }?.let(Codec::parseObject) }.getOrNull()
+
+    /** Exporte tout le dossier en zip dans [out] (§ 12) ; renvoie le nombre de fichiers. */
+    fun exportZip(out: java.io.OutputStream): Int = FolderExport.write(store, out)
+
+    // --- Conflits et fichiers abîmés (§ 6.3, § 6.4) ---
+
+    /** Les deux versions d'un conflit et leurs différences, pour laisser l'utilisateur choisir. */
+    fun conflictDetail(conflict: SyncConflict): ConflictDetail {
+        val original = readRaw(conflict.originalPath)
+        val copy = readRaw(conflict.copyPath)
+        val ignored = setOf("createdAt", "updatedAt")
+        val keys = (original?.keys.orEmpty() + copy?.keys.orEmpty()).filter { it !in ignored }.distinct()
+        val diffs = keys.mapNotNull { k ->
+            val a = original?.get(k)
+            val b = copy?.get(k)
+            if (a == b) null else FieldDiff(k, a?.let(::display), b?.let(::display))
+        }
+        return ConflictDetail(conflict, original, copy, diffs)
+    }
+
+    /**
+     * Résout un conflit (§ 6.3) : la version choisie ([keepCopy] ou l'originale) est réécrite sous le nom d'origine
+     * avec un nouveau `updatedAt`, pour l'emporter sur les autres appareils, puis la copie de conflit est effacée.
+     * Action de l'utilisateur uniquement.
+     */
+    fun resolveConflict(conflict: SyncConflict, keepCopy: Boolean, now: Instant = Timestamps.now()) {
+        check(!readOnly) { READ_ONLY }
+        require(CONFLICT_RE.containsMatchIn(conflict.copyPath) && JSON_PATH_RE.matches(conflict.originalPath)) { "conflit invalide" }
+        val chosen = readRaw(if (keepCopy) conflict.copyPath else conflict.originalPath)
+            ?: error("La version choisie est illisible : gardez l'autre.")
+        val updated = JsonObject(chosen + ("updatedAt" to JsonPrimitive(Timestamps.format(now))))
+        store.writeTextAtomic(conflict.originalPath, Codec.json.encodeToString(JsonObject.serializer(), updated) + "\n")
+        store.delete(conflict.copyPath)
+    }
+
+    /** Écrit une copie de conflit fictive de [card] (données de démo seulement), datée de [at]. */
+    fun saveDemoConflictCopy(card: Card, at: Instant) {
+        check(!readOnly) { READ_ONLY }
+        val stamp = java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(java.time.ZoneOffset.UTC).format(at)
+        store.writeTextAtomic("$CARDS/${card.id}.sync-conflict-$stamp-${DemoData.DEMO_DEVICE}.json", Codec.encode(Card.serializer(), card, null))
+    }
+
+    /** Efface une copie de conflit sans toucher à l'original (données de démo, corbeille). */
+    fun deleteConflictCopy(conflict: SyncConflict) {
+        check(!readOnly) { READ_ONLY }
+        require(CONFLICT_RE.containsMatchIn(conflict.copyPath)) { "pas une copie de conflit" }
+        store.delete(conflict.copyPath)
+    }
+
+    /** Efface un fichier illisible signalé dans [Snapshot.problems], sur demande de l'utilisateur. */
+    fun deleteProblemFile(problem: Problem) {
+        check(!readOnly) { READ_ONLY }
+        require(JSON_PATH_RE.matches(problem.path)) { "fichier inattendu : ${problem.path}" }
+        store.delete(problem.path)
     }
 
     companion object {
@@ -435,7 +547,12 @@ class MarkGoFolder(private val store: FolderStore) {
         const val LIST_META = "_list.json"
         const val HISTORY = "history"
         private val LINE_JSON = kotlinx.serialization.json.Json { explicitNulls = false }
+        private const val READ_ONLY = "Dossier en lecture seule : il a été créé par une version plus récente de MarkGo."
         /** Dossier des photos du schéma 1, lu seulement par la migration. */
         const val PHOTOS = "photos"
     }
 }
+
+/** Valeur JSON lisible : texte brut pour une chaîne ou un nombre, JSON compact pour un objet. */
+private fun display(e: kotlinx.serialization.json.JsonElement): String =
+    if (e is JsonPrimitive) e.content else e.toString()

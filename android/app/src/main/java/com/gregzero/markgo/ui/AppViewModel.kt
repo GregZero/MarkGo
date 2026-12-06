@@ -26,7 +26,10 @@ import com.gregzero.markgo.core.newId
 import com.gregzero.markgo.core.OffProduct
 import com.gregzero.markgo.core.OpenFoodFacts
 import android.widget.Toast
+import com.gregzero.markgo.core.ConflictDetail
 import com.gregzero.markgo.core.FolderStatus
+import com.gregzero.markgo.core.Problem
+import com.gregzero.markgo.core.SyncConflict
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.Snapshot
 import com.gregzero.markgo.core.Stored
@@ -60,6 +63,8 @@ sealed interface Screen {
     data class ProductEdit(val id: String?, val barcode: Barcode? = null, val addToList: String? = null, val check: Boolean = false) : Screen
     data class ListView(val id: String) : Screen
     data object History : Screen
+    /** Conflits Syncthing, fichiers illisibles et listes incomplètes (0.6.0). */
+    data object Problems : Screen
 
     companion object {
         val Cards = Home(Tab.Cards)
@@ -160,7 +165,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.Home -> Screen.Cards
             is Screen.CardDetail -> Screen.Cards
             is Screen.StoreEdit -> Screen.Home(Tab.Stores)
-            Screen.Trash, Screen.History -> Screen.Cards
+            Screen.Trash, Screen.History, Screen.Problems -> Screen.Cards
             is Screen.ProductEdit -> s.addToList?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Products)
             is Screen.ListView -> Screen.Home(Tab.Lists)
             is Screen.CardEdit -> s.id?.let { Screen.CardDetail(it) } ?: Screen.Cards
@@ -554,6 +559,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }?.also { synchronized(photoCache) { photoCache[key] = it } }
     }
 
+    // --- Problèmes du dossier et export (0.6.0) ---
+
+    /** Les deux versions d'un conflit, lues à la demande ; null si le dossier n'est plus accessible. */
+    suspend fun conflictDetail(conflict: SyncConflict): ConflictDetail? {
+        val f = folder ?: return null
+        return withContext(Dispatchers.IO) { runCatching { f.conflictDetail(conflict) }.getOrNull() }
+    }
+
+    fun resolveConflict(conflict: SyncConflict, keepCopy: Boolean) = io {
+        folder!!.resolveConflict(conflict, keepCopy)
+        loadNow()
+    }
+
+    fun deleteProblemFile(problem: Problem) = io {
+        folder!!.deleteProblemFile(problem)
+        loadNow()
+    }
+
+    /** Écrit tout le dossier en zip dans le fichier choisi par ACTION_CREATE_DOCUMENT. */
+    fun exportZip(uri: Uri) = io {
+        val app = getApplication<Application>()
+        val n = app.contentResolver.openOutputStream(uri)?.use { folder!!.exportZip(it) }
+            ?: throw IOException("création du fichier zip impossible")
+        _state.update { it.copy(info = app.getString(R.string.export_title) to app.resources.getQuantityString(R.plurals.export_done, n, n)) }
+    }
+
     fun clearInfo() = _state.update { it.copy(info = null) }
 
     fun clearError() = _state.update { it.copy(error = null) }
@@ -601,11 +632,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(folder = FolderState.PermissionLost) }
             } catch (e: Exception) {
                 showError(e)
+                // Relit le dossier pour que l'écran montre ce qui a vraiment été écrit.
+                withContext(Dispatchers.IO) { ioLock.withLock { runCatching { loadNow() } } }
             }
         }
     }
 
-    private fun showError(e: Throwable) = _state.update { it.copy(error = e.message ?: e.toString()) }
+    private fun showError(e: Throwable) = _state.update { it.copy(error = friendlyError(e)) }
+
+    /** Message clair en français pour une erreur de lecture ou d'écriture. */
+    private fun friendlyError(e: Throwable): String {
+        val app = getApplication<Application>()
+        val msg = e.message.orEmpty()
+        return when {
+            // Messages de MarkGoFolder, déjà rédigés pour l'utilisateur (lecture seule, version illisible…).
+            e is IllegalStateException && msg.isNotEmpty() -> msg
+            e is java.io.FileNotFoundException -> app.getString(R.string.error_not_found)
+            e is IOException && ("ENOSPC" in msg || "No space" in msg) -> app.getString(R.string.error_no_space)
+            e is IOException -> app.getString(R.string.error_io, msg.ifEmpty { e.javaClass.simpleName })
+            else -> app.getString(R.string.error_unexpected, msg.ifEmpty { e.javaClass.simpleName })
+        }
+    }
 
     private fun hasPermission(uri: Uri): Boolean =
         getApplication<Application>().contentResolver.persistedUriPermissions

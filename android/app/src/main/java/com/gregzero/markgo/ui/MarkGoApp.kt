@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gregzero.markgo.R
+import com.gregzero.markgo.core.FolderExport
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.PhotoSlot
 
@@ -99,12 +101,15 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) vm.importLoyaltyCard(uri)
     }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
+        if (uri != null) vm.exportZip(uri)
+    }
     when (val screen = state.screen) {
         is Screen.Home -> HomeScreen(
             tab = screen.tab,
             snapshot = snapshot,
             readOnly = folder.readOnly,
-            banners = { Banners(folder) },
+            banners = { Banners(folder) { vm.navigate(Screen.Problems) } },
             actions = HomeActions(
                 onSelectTab = { vm.navigate(Screen.Home(it)) },
                 onOpenCard = { vm.navigate(Screen.CardDetail(it)) },
@@ -123,6 +128,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onCreateList = { name, storeId -> vm.saveList(name, storeId, null) },
                 onOpenHistory = { vm.navigate(Screen.History) },
                 onAddToList = vm::addToList,
+                onOpenProblems = { vm.navigate(Screen.Problems) },
+                onExport = { exportLauncher.launch(FolderExport.fileName()) },
             ),
             lists = sortedLists(snapshot, state.lastListId),
             lastListId = state.lastListId,
@@ -139,6 +146,14 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onEmpty = vm::emptyTrash,
         )
         Screen.History -> HistoryScreen(snapshot, folder.history, onBack = { vm.back() })
+        Screen.Problems -> ProblemsScreen(
+            snapshot = snapshot,
+            readOnly = folder.readOnly,
+            onBack = { vm.back() },
+            loadDetail = vm::conflictDetail,
+            onResolve = vm::resolveConflict,
+            onDeleteFile = vm::deleteProblemFile,
+        )
         is Screen.ProductEdit -> {
             val stored = screen.id?.let { id -> snapshot.products[id]?.takeUnless { it.value.isDeleted } }
             if (screen.id != null && stored == null) {
@@ -250,30 +265,33 @@ private fun sortedLists(snapshot: com.gregzero.markgo.core.Snapshot, lastListId:
     snapshot.activeLists().sortedWith(compareBy<com.gregzero.markgo.core.ShoppingList> { it.id != lastListId }.thenBy { it.name.lowercase() })
 
 @Composable
-private fun Banners(folder: FolderState.Ready) {
+private fun Banners(folder: FolderState.Ready, onOpenProblems: () -> Unit) {
     val snapshot = folder.snapshot
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (folder.readOnly) Banner(stringResource(R.string.banner_read_only))
         if (snapshot.conflicts.isNotEmpty()) {
-            Banner(pluralStringResource(R.plurals.banner_conflicts, snapshot.conflicts.size, snapshot.conflicts.size))
+            Banner(pluralStringResource(R.plurals.banner_conflicts, snapshot.conflicts.size, snapshot.conflicts.size), onOpenProblems)
         }
         if (snapshot.problems.isNotEmpty()) {
-            Banner(pluralStringResource(R.plurals.banner_problems, snapshot.problems.size, snapshot.problems.size))
+            Banner(pluralStringResource(R.plurals.banner_problems, snapshot.problems.size, snapshot.problems.size), onOpenProblems)
         }
     }
 }
 
 @Composable
-private fun Banner(text: String) {
+private fun Banner(text: String, onClick: (() -> Unit)? = null) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconRes(R.drawable.ic_warning, null, MaterialTheme.colorScheme.onErrorContainer)
-            Text(text, modifier = Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(text, style = MaterialTheme.typography.bodyMedium)
+                if (onClick != null) Text(stringResource(R.string.banner_open_problems), style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }

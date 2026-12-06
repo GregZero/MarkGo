@@ -25,6 +25,48 @@
         <item quantity="other">%d fichiers illisibles ignorés.</item>
     </plurals>
 
+    <string name="banner_open_problems">Toucher pour voir et choisir</string>
+
+    <!-- Problèmes du dossier (0.6.0) -->
+    <string name="problems_title">Problèmes du dossier</string>
+    <string name="problems_menu">Problèmes du dossier</string>
+    <string name="problems_menu_count">Problèmes du dossier (%1$d)</string>
+    <string name="problems_none">Aucun problème : tous les fichiers sont lisibles et sans conflit.</string>
+    <string name="problems_hint">Syncthing crée une copie de conflit quand deux appareils modifient la même fiche avant de se synchroniser. MarkGo affiche la version la plus récente, mais ne supprime jamais rien sans vous : choisissez la version à garder.</string>
+    <string name="problems_conflicts">Conflits de synchronisation (%1$d)</string>
+    <string name="problems_original">Version de ce fichier</string>
+    <string name="problems_copy">Copie de conflit</string>
+    <string name="problems_copy_from">Copie de conflit, appareil %1$s, %2$s</string>
+    <string name="problems_newest">plus récente, affichée</string>
+    <string name="problems_modified">Modifiée le %1$s</string>
+    <string name="problems_unreadable_version">Illisible : impossible de la garder.</string>
+    <string name="problems_same">Les deux versions ont le même contenu.</string>
+    <string name="problems_keep">Garder celle-ci</string>
+    <string name="problems_keep_hint">La version gardée est réenregistrée comme la plus récente, sur tous vos appareils, et la copie de conflit est effacée.</string>
+    <string name="problems_empty_value">(vide)</string>
+    <string name="problems_files">Fichiers illisibles (%1$d)</string>
+    <string name="problems_files_hint">Ces fichiers sont ignorés. Souvent, la synchronisation n'est pas terminée : attendez, puis actualisez. Si le problème reste, vous pouvez effacer le fichier.</string>
+    <string name="problems_delete_file">Effacer</string>
+    <string name="problems_delete_title">Effacer ce fichier ?</string>
+    <string name="problems_delete_text">Le fichier %1$s sera effacé sur tous vos appareils synchronisés. Ce qu'il contenait sera perdu.</string>
+    <string name="problems_lists">Listes incomplètes (%1$d)</string>
+    <string name="problems_lists_hint">Le fichier _list.json de ces listes manque, sans doute en cours de synchronisation : elles sont masquées en attendant.</string>
+    <string name="problems_loading">Lecture des deux versions…</string>
+
+    <!-- Export -->
+    <string name="export_zip">Exporter en zip…</string>
+    <string name="export_title">Export terminé</string>
+    <plurals name="export_done">
+        <item quantity="one">%d fichier exporté (fiches, photos et historique).</item>
+        <item quantity="other">%d fichiers exportés (fiches, photos et historique).</item>
+    </plurals>
+
+    <!-- Erreurs -->
+    <string name="error_not_found">Fichier ou dossier introuvable : le dossier MarkGo a peut-être été déplacé ou supprimé. Rechoisissez-le dans le menu ⋮.</string>
+    <string name="error_no_space">Plus de place sur l'appareil : libérez de l'espace puis réessayez.</string>
+    <string name="error_io">Écriture impossible dans le dossier (%1$s). Vérifiez qu'il est toujours accessible, puis réessayez.</string>
+    <string name="error_unexpected">Erreur inattendue : %1$s</string>
+
     <!-- Liste des cartes -->
     <string name="cards_title">Mes cartes</string>
     <string name="cards_empty">Aucune carte pour l\'instant. Touchez + pour en ajouter une.</string>

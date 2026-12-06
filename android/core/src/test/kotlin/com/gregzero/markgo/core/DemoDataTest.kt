@@ -18,6 +18,10 @@ class DemoDataTest {
         DemoData.add(folder, device)
         val withDemo = folder.load()
         assertTrue(DemoData.hasActive(withDemo))
+        val conflict = withDemo.conflicts.single()
+        assertEquals(DemoData.DEMO_DEVICE, conflict.device)
+        assertEquals(ConflictNewest.ORIGINAL, conflict.newest)
+        assertTrue(folder.conflictDetail(conflict).differences.any { it.field == "notes" })
         assertEquals(6, withDemo.activeCards().size)
         assertEquals(3, withDemo.activeStores().size)
         assertEquals(6, withDemo.activeProducts().size)
@@ -39,6 +43,7 @@ class DemoDataTest {
         assertTrue(folder.loadHistory().purchases.isEmpty())
         assertFalse(DemoData.hasActive(after))
         assertTrue(after.activeLists().isEmpty() && after.activeProducts().isEmpty())
+        assertTrue(after.conflicts.isEmpty())
         assertEquals(listOf(mine.id), after.activeCards().map { it.id })
     }
 

@@ -113,6 +113,9 @@
     return digits + ((10 - (sum % 10)) % 10);
   }
 
+  /** Appareil Syncthing fictif des copies de conflit de démonstration (DemoData.DEMO_DEVICE). */
+  const DEMO_DEVICE = "DEMO000";
+
   /** Données de démonstration, identiques à celles de l'application Android (DemoData.kt). */
   /** `deviceId` : journal où écrire les achats de démonstration (aucun s'il est absent). */
   async function addDemoData(folder, deviceId) {
@@ -132,12 +135,20 @@
       notes: "Bon de réduction tous les 500 points",
     });
     await card({ name: "Brico Plus", storeId: diy.id, barcode: { value: "BP-0042-7781", format: "CODE_128" }, color: "#1976D2" });
-    await card({
+    const library = await card({
       name: "Médiathèque",
       barcode: { value: "https://example.org/carte/88213", format: "QR_CODE" },
       color: "#7B1FA2",
       notes: "Prêt de 10 documents",
     });
+    // Conflit Syncthing simulé (0.6.0) : la même carte modifiée sur un « autre appareil », pour essayer l'écran
+    // « Problèmes du dossier ». Copie plus ancienne d'une heure : la version d'origine reste affichée.
+    const earlier = new Date(Date.parse(library.updatedAt) - 3600000);
+    const stamp = earlier.toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+    await folder.writeText(
+      `cards/${library.id}.sync-conflict-${stamp}-${DEMO_DEVICE}.json`,
+      core.encode({ ...library, notes: "Prêt de 15 documents", color: "#00838F", updatedAt: earlier.toISOString() }),
+    );
     await card({ name: "Pharmacie des Halles", barcode: { value: ean("9638507"), format: "EAN_8" }, color: "#388E3C" });
     await card({ name: "Boulangerie Martin", storeId: bakery.id, cardNumber: "0815", color: "#F57C00", notes: "10 tampons = 1 baguette" });
 
@@ -192,7 +203,8 @@
   function hasDemoData(snapshot) {
     return (
       ["cards", "stores", "products"].some((dir) => core.active(snapshot[dir]).some((o) => o.demo)) ||
-      core.activeLists(snapshot).concat(core.archivedLists(snapshot)).some((l) => l.demo)
+      core.activeLists(snapshot).concat(core.archivedLists(snapshot)).some((l) => l.demo) ||
+      snapshot.conflicts.some((c) => core.conflictOrigin(c).device === DEMO_DEVICE)
     );
   }
 
@@ -202,6 +214,9 @@
     }
     for (const l of core.activeLists(snapshot).concat(core.archivedLists(snapshot)).filter((l) => l.demo)) {
       await core.saveList(folder, { ...l, deletedAt: core.now() });
+    }
+    for (const c of snapshot.conflicts) {
+      if (core.conflictOrigin(c).device === DEMO_DEVICE) await core.deleteConflictCopy(folder, c);
     }
     if (deviceId) {
       const history = await core.loadHistory(folder);

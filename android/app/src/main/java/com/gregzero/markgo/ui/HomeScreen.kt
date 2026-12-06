@@ -78,6 +78,8 @@ class HomeActions(
     val onCreateList: (String, String?) -> Unit,
     val onOpenHistory: () -> Unit,
     val onAddToList: (String, Product) -> Unit,
+    val onOpenProblems: () -> Unit,
+    val onExport: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,6 +141,15 @@ fun HomeScreen(
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.history_title)) },
                                 onClick = { menu = false; actions.onOpenHistory() },
+                            )
+                            val issues = snapshot.conflicts.size + snapshot.problems.size + snapshot.ignoredListFolders.size
+                            DropdownMenuItem(
+                                text = { Text(if (issues > 0) stringResource(R.string.problems_menu_count, issues) else stringResource(R.string.problems_menu)) },
+                                onClick = { menu = false; actions.onOpenProblems() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.export_zip)) },
+                                onClick = { menu = false; actions.onExport() },
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.folder_change)) },

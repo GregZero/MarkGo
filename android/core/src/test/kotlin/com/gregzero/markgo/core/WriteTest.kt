@@ -243,4 +243,66 @@ class WriteTest {
         assertEquals(1, s.lists[list.id]!!.items.size)
         assertTrue(s.products.isEmpty())
     }
+
+    @Test
+    fun resolveConflictsAndProblems() {
+        val dir = copyOfSamples()
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        var snapshot = folder.load()
+        val card = snapshot.conflicts.single { it.originalPath.startsWith("cards/") }
+        assertEquals("ABCDEFG", card.device)
+        assertEquals("2026-12-01 09:15", card.date)
+        val detail = folder.conflictDetail(card)
+        assertTrue(detail.differences.any { it.field == "notes" && it.copy!!.contains("7 tampons") })
+        assertTrue(detail.differences.none { it.field == "updatedAt" })
+
+        // Garder la copie : réécrite sous le nom d'origine avec un updatedAt neuf, copie effacée.
+        val now = Instant.parse("2026-12-06T10:00:00Z")
+        folder.resolveConflict(card, keepCopy = true, now = now)
+        val raw = Codec.parseObject(dir.resolve(card.originalPath).readText())
+        assertTrue(raw["notes"]!!.jsonPrimitive.content.contains("7 tampons"))
+        assertEquals("2026-12-06T10:00:00.000Z", raw["updatedAt"]!!.jsonPrimitive.content)
+        assertTrue(Files.notExists(dir.resolve(card.copyPath)))
+
+        // Garder l'original de la liste.
+        folder.resolveConflict(snapshot.conflicts.single { it.originalPath.endsWith("_list.json") }, keepCopy = false, now = now)
+        snapshot = folder.load()
+        assertTrue(snapshot.conflicts.isEmpty())
+        assertEquals("Courses de la semaine", snapshot.list("be91b6ea-8fed-5261-91f7-c443ca8505d3")!!.name)
+
+        // Copie vide : signalée, et impossible à garder.
+        val id = "11111111-2222-4333-8444-555555555555"
+        folder.saveCard(Card(id = id, name = "A", createdAt = now, updatedAt = now))
+        dir.resolve("cards/$id.sync-conflict-20261201-091500-XYZ.json").writeText("")
+        snapshot = folder.load()
+        val bad = snapshot.conflicts.single { it.originalPath == "cards/$id.json" }
+        assertEquals(ConflictNewest.UNKNOWN, bad.newest)
+        assertFailsWith<IllegalStateException> { folder.resolveConflict(bad, keepCopy = true) }
+        assertTrue(snapshot.problems.any { it.path == bad.copyPath && "vide" in it.message })
+
+        // Fichier abîmé effacé sur demande ; les chemins hors des fiches sont refusés.
+        val problem = snapshot.problems.single { it.path.startsWith("stores/") }
+        folder.deleteProblemFile(problem)
+        assertFailsWith<IllegalArgumentException> { folder.deleteProblemFile(Problem("markgo.json", "")) }
+        assertTrue(folder.load().problems.none { it.path == problem.path })
+    }
+
+    @Test
+    fun exportZip() {
+        val dir = copyOfSamples()
+        val out = java.io.ByteArrayOutputStream()
+        val count = MarkGoFolder(LocalFolderStore(dir)).exportZip(out)
+        val names = mutableListOf<String>()
+        java.util.zip.ZipInputStream(out.toByteArray().inputStream()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                names += e.name
+                if (e.name == "MarkGo/markgo.json") assertTrue(zip.readBytes().decodeToString().contains("schemaVersion"))
+            }
+        }
+        assertEquals(count, names.size)
+        assertTrue("MarkGo/cards/d923744d-ed0a-5777-9cd6-a5b4c12afb85.front.jpg" in names)
+        assertTrue(names.any { it.startsWith("MarkGo/history/") })
+        assertTrue(names.none { it.endsWith(".tmp") })
+    }
 }

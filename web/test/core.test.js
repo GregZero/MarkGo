@@ -103,12 +103,16 @@ test("samples/ correspond à expected.json", async (t) => {
     // La version affichée est la copie, plus récente.
     const id = path.basename(expected.conflicts[0].original, ".json");
     assert.match(s.cards.get(id).notes, /7 tampons/);
+    // Conflit sur _list.json : la copie, plus ancienne, n'est pas affichée.
+    assert.equal(s.lists.get("be91b6ea-8fed-5261-91f7-c443ca8505d3").list.name, "Courses de la semaine");
   });
 
   await t.test("historique et suggestions", async () => {
     const h = await core.loadHistory(folder);
     assert.equal(h.parsedLines, expected.history.parsedLines);
     assert.equal(h.ignoredLines, expected.history.ignoredLines);
+    // Le journal et sa copie de conflit sont réunis sans doublon.
+    assert.equal(h.purchases.length, expected.history.purchases);
     assert.deepEqual(sorted(h.cancelled), sorted(expected.history.cancelledPurchases));
     const nowMs = Date.parse(expected.suggestions.now);
     const all = core.suggestions(s, h, nowMs);
@@ -118,8 +122,9 @@ test("samples/ correspond à expected.json", async (t) => {
     assert.deepEqual(forList.map((x) => x.product.id), expected.suggestions.forList.order);
   });
 
-  await t.test("aucun fichier illisible", () => {
-    assert.deepEqual(s.problems, []);
+  await t.test("fichiers illisibles signalés", () => {
+    assert.deepEqual(s.problems.map((p) => p.path).sort(), sorted(expected.problems));
+    for (const p of s.problems) assert.match(p.message, /abîmé/);
   });
 });
 
@@ -272,6 +277,9 @@ test("données de démonstration : ajout puis retrait", async () => {
   assert.ok(sug.includes("Pain de mie") && sug.includes("Café moulu") && sug.includes("Lait demi-écrémé"));
   assert.ok(!core.suggestions(s, h, Date.now(), core.activeLists(s)[0].id).some((x) => x.product.name === "Lait demi-écrémé"));
   assert.ok(tools.hasDemoData(s));
+  assert.equal(s.conflicts.length, 1);
+  assert.equal(core.conflictOrigin(s.conflicts[0]).device, "DEMO000");
+  assert.equal(s.conflicts[0].newest, "original");
   assert.equal(core.active(s.cards).length, 6);
   assert.equal(core.active(s.stores).length, 3);
   assert.equal(core.active(s.products).length, 6);
@@ -282,6 +290,7 @@ test("données de démonstration : ajout puis retrait", async () => {
   assert.equal((await core.loadHistory(folder)).purchases.length, 0);
   assert.ok(!tools.hasDemoData(s));
   assert.equal(core.activeLists(s).length, 0);
+  assert.equal(s.conflicts.length, 0);
   assert.deepEqual(core.active(s.cards).map((c) => c.id), [mine.id]);
   assert.equal(tools.ean("400638133393"), "4006381333931");
   assert.equal(tools.ean("9638507"), "96385074");
@@ -393,4 +402,76 @@ test("Open Facts : un code inconnu de l'alimentaire est cherché dans les autres
   assert.deepEqual(asked, ["world.openfoodfacts.org", "world.openbeautyfacts.org", "world.openpetfoodfacts.org"]);
   // Toutes les bases en panne : l'erreur remonte.
   await assert.rejects(tools.lookupOpenFacts("3000000000017", async () => ({ ok: false, status: 503 })), /HTTP 503/);
+});
+
+test("conflits : différences, garder la copie ou l'original, fichiers abîmés", async () => {
+  const dir = await copyOfSamples();
+  const folder = nodeFolder(dir);
+  let s = await core.load(folder);
+  const card = s.conflicts.find((c) => c.original.startsWith("cards/"));
+  assert.deepEqual(core.conflictOrigin(card), { device: "ABCDEFG", date: "2026-12-01 09:15" });
+  const detail = await core.conflictDetail(folder, card);
+  assert.ok(detail.original && detail.copy);
+  assert.ok(detail.differences.some((d) => d.field === "notes" && /7 tampons/.test(d.copy)));
+  assert.ok(!detail.differences.some((d) => d.field === "updatedAt"));
+
+  // Garder la copie : réécrite sous le nom d'origine, avec un updatedAt neuf, et la copie effacée.
+  const before = Date.now();
+  await core.resolveConflict(folder, card, true);
+  const raw = JSON.parse(await fs.readFile(path.join(dir, card.original), "utf8"));
+  assert.match(raw.notes, /7 tampons/);
+  assert.ok(Date.parse(raw.updatedAt) >= before - 1000);
+  await assert.rejects(fs.stat(path.join(dir, card.copy)));
+
+  // Garder l'original de la liste.
+  const list = s.conflicts.find((c) => c.original.endsWith("_list.json"));
+  await core.resolveConflict(folder, list, false);
+  s = await core.load(folder);
+  assert.equal(s.conflicts.length, 0);
+  assert.equal(s.lists.get("be91b6ea-8fed-5261-91f7-c443ca8505d3").list.name, "Courses de la semaine");
+
+  // Copie illisible : on ne peut pas la garder.
+  const id = "11111111-2222-4333-8444-555555555555";
+  await fs.writeFile(path.join(dir, "cards", `${id}.json`), JSON.stringify(core.create({ name: "A" })).replace(/"id":"[^"]+"/, `"id":"${id}"`));
+  await fs.writeFile(path.join(dir, "cards", `${id}.sync-conflict-20261201-091500-XYZ.json`), "");
+  s = await core.load(folder);
+  const bad = s.conflicts.find((c) => c.original === `cards/${id}.json`);
+  assert.equal(bad.newest, "unknown");
+  await assert.rejects(core.resolveConflict(folder, bad, true), /illisible/);
+  assert.ok(s.problems.some((p) => p.path === bad.copy && /vide/.test(p.message)));
+
+  // Fichier abîmé effacé sur demande ; les chemins hors des fiches sont refusés.
+  const problem = s.problems.find((p) => p.path.startsWith("stores/"));
+  await core.deleteProblemFile(folder, problem);
+  await assert.rejects(core.deleteProblemFile(folder, { path: "markgo.json" }), /inattendu/);
+  s = await core.load(folder);
+  assert.ok(!s.problems.some((p) => p.path === problem.path));
+});
+
+test("export zip : tout le dossier sauf les fichiers temporaires", async () => {
+  const dir = await copyOfSamples();
+  const { bytes, count } = await core.exportZip(nodeFolder(dir));
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const end = bytes.length - 22;
+  assert.equal(view.getUint32(end, true), 0x06054b50);
+  assert.equal(view.getUint16(end + 10, true), count);
+  // Lecture du répertoire central : noms et CRC.
+  const names = [];
+  let pos = view.getUint32(end + 16, true);
+  for (let i = 0; i < count; i++) {
+    assert.equal(view.getUint32(pos, true), 0x02014b50);
+    const nameLen = view.getUint16(pos + 28, true);
+    const offset = view.getUint32(pos + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
+    const size = view.getUint32(offset + 18, true);
+    const data = bytes.subarray(offset + 30 + nameLen, offset + 30 + nameLen + size);
+    assert.equal(core.crc32(data), view.getUint32(pos + 16, true));
+    names.push(name);
+    pos += 46 + nameLen;
+  }
+  assert.ok(names.includes("MarkGo/markgo.json"));
+  assert.ok(names.includes("MarkGo/cards/d923744d-ed0a-5777-9cd6-a5b4c12afb85.front.jpg"));
+  assert.ok(names.some((n) => n.startsWith("MarkGo/history/")));
+  assert.ok(!names.some((n) => n.endsWith(".tmp")));
+  assert.match(core.exportFileName(new Date(2026, 11, 6)), /^MarkGo-2026-12-06\.zip$/);
 });

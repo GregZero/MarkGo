@@ -15,6 +15,9 @@
   const SCHEMA_VERSION = 2;
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const CONFLICT_RE = /\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+/;
+  const CONFLICT_NAME_RE = /\.sync-conflict-(\d{8})-(\d{6})-([A-Za-z0-9]+)/;
+  const JSON_PATH_RE = /^(cards|stores|products|lists\/[0-9a-f-]{36})\/[^/]+\.json$/;
+  const READ_ONLY = "Dossier en lecture seule : il a été créé par une version plus récente de MarkGo.";
   const PHOTO_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z]+\.jpg$/;
   const HASH_RE = /^[0-9a-f]{64}$/;
   const BARCODE_FORMATS = [
@@ -57,21 +60,39 @@
     return null;
   }
 
+  /** Lit un objet ; un fichier abîmé est noté dans `problems` avec un message clair (§ 6.4), sans bloquer la lecture. */
   async function readObject(folder, path, requireName, problems) {
-    const text = await folder.readText(path);
-    if (text === null) return null;
+    let text;
     try {
-      const obj = JSON.parse(text);
-      const error = checkEntity(obj, requireName);
-      if (error) {
-        problems.push({ path, message: error });
-        return null;
-      }
-      return obj;
+      text = await folder.readText(path);
     } catch (e) {
-      problems.push({ path, message: e.message });
+      problems.push({ path, message: "Fichier impossible à lire (accès refusé ou fichier en cours d'écriture).", detail: e.message });
       return null;
     }
+    if (text === null) return null;
+    if (!text.trim()) {
+      problems.push({ path, message: "Fichier vide : la synchronisation est peut-être incomplète." });
+      return null;
+    }
+    let obj;
+    try {
+      obj = JSON.parse(text);
+    } catch (e) {
+      problems.push({ path, message: "Contenu abîmé ou incomplet : ce n'est pas un objet JSON valide.", detail: e.message });
+      return null;
+    }
+    const error = checkEntity(obj, requireName);
+    if (error) {
+      problems.push({ path, message: "Champ obligatoire manquant ou invalide (id, name, createdAt, updatedAt…).", detail: error });
+      return null;
+    }
+    return obj;
+  }
+
+  function newest(original, copy) {
+    if (!original && copy) return "copy";
+    if (!original || !copy) return "unknown";
+    return time(copy.updatedAt) > time(original.updatedAt) ? "copy" : "original";
   }
 
   /** Lit un dossier d'objets (`cards/`, `stores/`…) : un fichier `<uuid>.json` par objet. */
@@ -82,8 +103,9 @@
       const name = entry.name;
       if (entry.isDirectory || name.startsWith(".") || name.endsWith(".tmp") || (skip && skip.has(name))) continue;
       if (CONFLICT_RE.test(name)) {
-        // Les conflits sur une photo sont ignorés (§ 7).
-        if (name.endsWith(".json")) copies.push([name.replace(CONFLICT_RE, ""), name]);
+        // Les conflits sur une photo sont ignorés (§ 7) ; ceux de `_list.json` sont lus par load().
+        const originalName = name.replace(CONFLICT_RE, "");
+        if (name.endsWith(".json") && !(skip && skip.has(originalName))) copies.push([originalName, name]);
         continue;
       }
       if (photos && PHOTO_RE.test(name)) {
@@ -105,12 +127,10 @@
       const id = originalName.replace(/\.json$/, "");
       const original = result.get(id) || null;
       const copy = await readObject(folder, `${dir}/${copyName}`, requireName, problems);
-      let newest = "unknown";
-      if (!original && copy) newest = "copy";
-      else if (original && copy) newest = time(copy.updatedAt) > time(original.updatedAt) ? "copy" : "original";
+      const n = newest(original, copy);
       // Affichage : la version la plus récente, copie de conflit comprise (§ 6.3).
-      if (newest === "copy" && copy.id === id) result.set(id, copy);
-      conflicts.push({ original: `${dir}/${originalName}`, copy: `${dir}/${copyName}`, newest });
+      if (n === "copy" && copy.id === id) result.set(id, copy);
+      conflicts.push({ original: `${dir}/${originalName}`, copy: `${dir}/${copyName}`, newest: n });
     }
     return result;
   }
@@ -129,7 +149,15 @@
     for (const entry of await folder.list("lists")) {
       if (!entry.isDirectory || !UUID_RE.test(entry.name)) continue;
       const dir = `lists/${entry.name}`;
-      const meta = await readObject(folder, `${dir}/_list.json`, true, problems);
+      let meta = await readObject(folder, `${dir}/_list.json`, true, problems);
+      // Conflit sur `_list.json` lui-même : même règle que pour les autres objets (§ 6.3).
+      for (const e of await folder.list(dir)) {
+        if (!CONFLICT_RE.test(e.name) || e.name.replace(CONFLICT_RE, "") !== "_list.json") continue;
+        const copy = await readObject(folder, `${dir}/${e.name}`, true, problems);
+        const n = newest(meta, copy);
+        if (n === "copy" && copy.id === entry.name) meta = copy;
+        conflicts.push({ original: `${dir}/_list.json`, copy: `${dir}/${e.name}`, newest: n });
+      }
       if (!meta) {
         ignoredListFolders.push(entry.name);
         continue;
@@ -204,9 +232,11 @@
     const events = [];
     let parsedLines = 0;
     let ignoredLines = 0;
+    const seen = new Set();
     for (const entry of await folder.list("history")) {
       const name = entry.name;
-      if (entry.isDirectory || !name.endsWith(".jsonl") || name.startsWith(".") || CONFLICT_RE.test(name)) continue;
+      // Les copies de conflit d'un journal sont lues aussi ; les événements sont réunis sans doublon (§ 6.3).
+      if (entry.isDirectory || !name.endsWith(".jsonl") || name.startsWith(".")) continue;
       const text = await folder.readText(`history/${name}`);
       if (text === null) continue;
       for (const line of text.split("\n")) {
@@ -223,6 +253,8 @@
           continue;
         }
         parsedLines++;
+        if (seen.has(ev.id)) continue;
+        seen.add(ev.id);
         events.push(ev);
       }
     }
@@ -431,6 +463,7 @@
     for (const [dir, id] of gone) {
       await folder.delete(`${dir}/${id}.json`);
       for (const p of snapshot.photos) if (p.startsWith(`${dir}/${id}.`)) await folder.delete(p);
+      for (const c of snapshot.conflicts) if (c.original === `${dir}/${id}.json`) await folder.delete(c.copy);
     }
     let count = gone.length;
     for (const [listId, { list, items }] of snapshot.lists) {
@@ -440,7 +473,11 @@
         await folder.delete(dir);
         count++;
       } else {
-        for (const item of items.values()) if (isDeleted(item)) await folder.delete(`${dir}/${item.id}.json`);
+        for (const item of items.values()) {
+          if (!isDeleted(item)) continue;
+          await folder.delete(`${dir}/${item.id}.json`);
+          for (const c of snapshot.conflicts) if (c.original === `${dir}/${item.id}.json`) await folder.delete(c.copy);
+        }
       }
     }
     return count;
@@ -510,6 +547,157 @@
     return first ? first.toLocaleUpperCase("fr") : "?";
   }
 
+  // --- Conflits et fichiers abîmés (§ 6.3, § 6.4) ---
+
+  /** Appareil et date (heure locale de cet appareil) d'une copie de conflit, d'après son nom. */
+  function conflictOrigin(conflict) {
+    const m = CONFLICT_NAME_RE.exec(conflict.copy);
+    if (!m) return { device: null, date: null };
+    const [, d, t, device] = m;
+    return { device, date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)} ${t.slice(0, 2)}:${t.slice(2, 4)}` };
+  }
+
+  async function readRaw(folder, path) {
+    try {
+      const text = await folder.readText(path);
+      if (!text || !text.trim()) return null;
+      const obj = JSON.parse(text);
+      return obj && typeof obj === "object" && !Array.isArray(obj) ? obj : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const display = (v) => (v !== null && typeof v === "object" ? JSON.stringify(v) : String(v));
+
+  /** Les deux versions d'un conflit (null si illisible) et leurs différences hors horodatages. */
+  async function conflictDetail(folder, conflict) {
+    const original = await readRaw(folder, conflict.original);
+    const copy = await readRaw(folder, conflict.copy);
+    const keys = [...new Set([...Object.keys(original || {}), ...Object.keys(copy || {})])].filter(
+      (k) => k !== "createdAt" && k !== "updatedAt",
+    );
+    const differences = [];
+    for (const k of keys) {
+      const a = original && k in original ? display(original[k]) : null;
+      const b = copy && k in copy ? display(copy[k]) : null;
+      if (a !== b) differences.push({ field: k, original: a, copy: b });
+    }
+    return { conflict, original, copy, differences };
+  }
+
+  /**
+   * Résout un conflit (§ 6.3) : la version choisie est réécrite sous le nom d'origine avec un nouveau updatedAt,
+   * puis la copie de conflit est effacée. Action de l'utilisateur uniquement.
+   */
+  async function resolveConflict(folder, conflict, keepCopy) {
+    if (!CONFLICT_RE.test(conflict.copy) || !JSON_PATH_RE.test(conflict.original)) throw new Error("conflit invalide");
+    const chosen = await readRaw(folder, keepCopy ? conflict.copy : conflict.original);
+    if (!chosen) throw new Error("La version choisie est illisible : gardez l'autre.");
+    await folder.writeText(conflict.original, JSON.stringify({ ...chosen, updatedAt: now() }, null, 2) + "\n");
+    await folder.delete(conflict.copy);
+  }
+
+  /** Efface une copie de conflit sans toucher à l'original (données de démo). */
+  async function deleteConflictCopy(folder, conflict) {
+    if (!CONFLICT_RE.test(conflict.copy)) throw new Error("pas une copie de conflit");
+    await folder.delete(conflict.copy);
+  }
+
+  /** Efface un fichier illisible signalé dans snapshot.problems, sur demande de l'utilisateur. */
+  async function deleteProblemFile(folder, problem) {
+    if (!JSON_PATH_RE.test(problem.path)) throw new Error(`fichier inattendu : ${problem.path}`);
+    await folder.delete(problem.path);
+  }
+
+  // --- Export zip (§ 12) ---
+
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  /**
+   * Zip sans compression (les photos JPEG ne se compressent presque pas) : [{ name, bytes }] -> Uint8Array.
+   * Noms en UTF-8 (bit 11). Limité à 4 Go et 65 535 fichiers, largement suffisant ici.
+   */
+  function zip(files, date = new Date()) {
+    const enc = new TextEncoder();
+    const dosTime = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
+    const dosDate = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+    const chunks = [];
+    const central = [];
+    let offset = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name);
+      const crc = crc32(f.bytes);
+      const header = (sig, extra) => {
+        const b = new DataView(new ArrayBuffer(extra ? 46 : 30));
+        let i = 0;
+        const u32 = (v) => (b.setUint32(i, v, true), (i += 4));
+        const u16 = (v) => (b.setUint16(i, v, true), (i += 2));
+        u32(sig);
+        if (extra) u16(20); // version créée par
+        u16(20); u16(0x0800); u16(0); u16(dosTime); u16(dosDate);
+        u32(crc); u32(f.bytes.length); u32(f.bytes.length); u16(name.length); u16(0);
+        if (extra) { u16(0); u16(0); u16(0); u32(0); u32(offset); }
+        return new Uint8Array(b.buffer);
+      };
+      const local = header(0x04034b50, false);
+      chunks.push(local, name, f.bytes);
+      central.push(header(0x02014b50, true), name);
+      offset += local.length + name.length + f.bytes.length;
+    }
+    const centralSize = central.reduce((n, c) => n + c.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, files.length, true);
+    end.setUint16(10, files.length, true);
+    end.setUint32(12, centralSize, true);
+    end.setUint32(16, offset, true);
+    const parts = [...chunks, ...central, new Uint8Array(end.buffer)];
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let pos = 0;
+    for (const p of parts) (out.set(p, pos), (pos += p.length));
+    return out;
+  }
+
+  const EXPORT_ROOT = "MarkGo/";
+
+  /** Tout le dossier en zip (§ 12), sans les fichiers *.tmp : { bytes, count }. */
+  async function exportZip(folder) {
+    const files = [];
+    async function walk(dir) {
+      const entries = (await folder.list(dir)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+      for (const e of entries) {
+        const p = dir ? `${dir}/${e.name}` : e.name;
+        if (e.isDirectory) await walk(p);
+        else if (!e.name.endsWith(".tmp")) {
+          const bytes = await folder.readBytes(p);
+          if (bytes) files.push({ name: EXPORT_ROOT + p, bytes: new Uint8Array(bytes) });
+        }
+      }
+    }
+    await walk("");
+    return { bytes: zip(files), count: files.length };
+  }
+
+  function exportFileName(date = new Date()) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `MarkGo-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.zip`;
+  }
+
   /** Crée markgo.json dans un dossier vide. */
   async function initialize(folder) {
     await folder.writeText("markgo.json", JSON.stringify({ schemaVersion: SCHEMA_VERSION }, null, 2) + "\n");
@@ -553,6 +741,16 @@
     setChecked,
     saveList,
     copyList,
+    READ_ONLY,
+    conflictOrigin,
+    conflictDetail,
+    resolveConflict,
+    deleteConflictCopy,
+    deleteProblemFile,
+    zip,
+    crc32,
+    exportZip,
+    exportFileName,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

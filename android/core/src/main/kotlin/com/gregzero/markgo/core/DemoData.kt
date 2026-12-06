@@ -21,7 +21,7 @@ object DemoData {
         val bakery = store("Boulangerie Martin", "#F57C00")
 
         fun card(name: String, build: Card.() -> Card) =
-            folder.saveCard(Card(id = newId(), name = name, createdAt = now, updatedAt = now, demo = true).build())
+            Card(id = newId(), name = name, createdAt = now, updatedAt = now, demo = true).build().also { folder.saveCard(it) }
 
         card("Carte Supermarché du Centre") {
             copy(
@@ -37,9 +37,13 @@ object DemoData {
         card("Brico Plus") {
             copy(storeId = diy.id, barcode = Barcode("BP-0042-7781", "CODE_128"), color = "#1976D2")
         }
-        card("Médiathèque") {
+        val library = card("Médiathèque") {
             copy(barcode = Barcode("https://example.org/carte/88213", "QR_CODE"), color = "#7B1FA2", notes = "Prêt de 10 documents")
         }
+        // Conflit Syncthing simulé (0.6.0) : la même carte modifiée sur un « autre appareil », pour essayer l'écran
+        // « Problèmes du dossier ». Copie plus ancienne d'une heure : la version d'origine reste affichée.
+        val earlier = now.minus(Duration.ofHours(1))
+        folder.saveDemoConflictCopy(library.copy(notes = "Prêt de 15 documents", color = "#00838F", updatedAt = earlier), earlier)
         card("Pharmacie des Halles") {
             copy(barcode = Barcode(ean("9638507"), "EAN_8"), color = "#388E3C")
         }
@@ -106,6 +110,7 @@ object DemoData {
         snapshot.stores.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteStore(it, now) }
         snapshot.products.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteProduct(it, now) }
         snapshot.lists.values.map { it.list }.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteList(it, now) }
+        snapshot.conflicts.filter { it.device == DEMO_DEVICE }.forEach { folder.deleteConflictCopy(it) }
         if (deviceId != null) {
             folder.loadHistory().purchases.filter { it.demo }.forEach {
                 folder.appendHistory(deviceId, mapOf("type" to "cancel", "ref" to it.id), now)
@@ -115,7 +120,11 @@ object DemoData {
 
     fun hasActive(snapshot: Snapshot): Boolean =
         snapshot.activeCards().any { it.demo } || snapshot.activeStores().any { it.demo } ||
-            snapshot.activeProducts().any { it.demo } || snapshot.lists.values.any { it.list.value.demo && !it.list.value.isDeleted }
+            snapshot.activeProducts().any { it.demo } || snapshot.lists.values.any { it.list.value.demo && !it.list.value.isDeleted } ||
+            snapshot.conflicts.any { it.device == DEMO_DEVICE }
+
+    /** Appareil Syncthing fictif des copies de conflit de démonstration. */
+    const val DEMO_DEVICE = "DEMO000"
 
     /** Ajoute le chiffre de contrôle EAN-8 ou EAN-13 à [digits] (7 ou 12 chiffres). */
     fun ean(digits: String): String {

@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.5.4";
+  const VERSION = "0.6.0";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -180,12 +180,33 @@
 
   /** Exécute une écriture, signale l'erreur éventuelle, puis relit le dossier. */
   async function write(action) {
+    let ok = true;
     try {
       await action();
     } catch (e) {
-      toast(`Impossible d'enregistrer : ${e.message}`, true);
+      ok = false;
+      toast(friendlyError(e), true);
     }
     await refresh();
+    return ok;
+  }
+
+  /** Message clair en français pour une erreur d'écriture (File System Access API). */
+  function friendlyError(e) {
+    switch (e && e.name) {
+      case "NotAllowedError":
+      case "SecurityError":
+        return "Accès au dossier refusé : le navigateur a retiré l'autorisation. Rouvrez le dossier (menu ⋮, Changer de dossier).";
+      case "NotFoundError":
+        return "Fichier ou dossier introuvable : le dossier MarkGo a peut-être été déplacé ou renommé. Rouvrez-le.";
+      case "QuotaExceededError":
+        return "Plus de place sur le disque : libérez de l'espace puis réessayez.";
+      case "NoModificationAllowedError":
+      case "InvalidStateError":
+        return "Le fichier est verrouillé ou a changé pendant l'écriture (synchronisation en cours ?). Réessayez.";
+      default:
+        return `Impossible d'enregistrer : ${(e && e.message) || e}`;
+    }
   }
 
   // --- Codes-barres et photos ---
@@ -359,6 +380,8 @@
     $("menu-demo-remove").hidden = !tools.hasDemoData(snapshot);
     const trash = trashObjects().length;
     $("menu-trash").textContent = trash ? `Corbeille (${trash})` : "Corbeille";
+    const issues = snapshot.conflicts.length + snapshot.problems.length + snapshot.ignoredListFolders.length;
+    $("menu-problems").textContent = issues ? `Problèmes du dossier (${issues})` : "Problèmes du dossier";
   }
 
   function renderBanners() {
@@ -367,24 +390,20 @@
     if (readOnly) {
       box.append(el("div", { class: "banner" }, "Ce dossier a été créé par une version plus récente de MarkGo. Lecture seule : mettez la page à jour pour modifier."));
     }
+    const open = () => el("button", { type: "button", onclick: openProblems }, "Voir et choisir");
     if (snapshot.conflicts.length) {
       box.append(
         el(
           "div",
           { class: "banner" },
           `${plural(snapshot.conflicts.length, "conflit", "conflits")} de synchronisation Syncthing. La version la plus récente est affichée ; les fichiers de conflit sont conservés.`,
-          el("ul", {}, snapshot.conflicts.map((c) => el("li", {}, c.copy))),
+          open(),
         ),
       );
     }
     if (snapshot.problems.length) {
       box.append(
-        el(
-          "div",
-          { class: "banner" },
-          `${plural(snapshot.problems.length, "fichier illisible ignoré", "fichiers illisibles ignorés")} :`,
-          el("ul", {}, snapshot.problems.map((p) => el("li", {}, `${p.path} : ${p.message}`))),
-        ),
+        el("div", { class: "banner" }, `${plural(snapshot.problems.length, "fichier illisible ignoré", "fichiers illisibles ignorés")}.`, open()),
       );
     }
   }
@@ -1691,6 +1710,172 @@
     $("edit-dialog").showModal();
   }
 
+  // --- Problèmes du dossier (DATA_FORMAT.md § 6.3, § 6.4) ---
+
+  const FIELD_LABELS = {
+    name: "Nom", notes: "Notes", storeId: "Magasin", productId: "Article", barcode: "Code-barres", cardNumber: "Numéro",
+    account: "Compte", color: "Couleur", textColor: "Couleur du texte", bgColor: "Fond de l'icône", iconText: "Texte de l'icône",
+    favorite: "Favorite", deletedAt: "Supprimé le", address: "Adresse", brand: "Marque", category: "Rayon",
+    defaultUnit: "Unité", unit: "Unité", quantity: "Quantité", checked: "Coché", checkedAt: "Coché le", archived: "Archivée", demo: "Démo",
+  };
+
+  const dateTime = (iso) => {
+    const t = Date.parse(iso);
+    return Number.isNaN(t) ? iso : new Date(t).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+  };
+
+  /** Valeur lisible : nom du magasin ou de l'article, oui/non, date, objet JSON sans accolades. */
+  function readable(field, value) {
+    if (field === "storeId") return (snapshot.stores.get(value) || {}).name || value;
+    if (field === "productId") return (snapshot.products.get(value) || {}).name || value;
+    if (value === "true") return "oui";
+    if (value === "false") return "non";
+    if (field.endsWith("At")) return dateTime(value);
+    if (value.startsWith("{")) return value.slice(1, -1).replace(/"/g, "").replace(/,/g, ", ").replace(/:/g, " : ");
+    return value;
+  }
+
+  function conflictCard(conflict) {
+    const box = el("div", { class: "problem" }, el("strong", {}, "…"), el("div", { class: "path" }, conflict.original));
+    core.conflictDetail(folder, conflict).then((d) => {
+      const raw = d.original || d.copy;
+      const product = raw && core.ref(snapshot.products, raw.productId);
+      box.firstChild.textContent = (raw && raw.name) || (d.copy && d.copy.name) || (product && product.name) || conflict.original.split("/").pop();
+      const origin = core.conflictOrigin(conflict);
+      const version = (label, newest, obj, side, keepCopy) =>
+        el(
+          "div",
+          { class: "version" },
+          el("h4", {}, label, newest ? el("span", { class: "newest" }, " · plus récente, affichée") : null),
+          obj
+            ? [
+                obj.updatedAt ? el("div", { class: "sub" }, `Modifiée le ${dateTime(obj.updatedAt)}`) : null,
+                el(
+                  "dl",
+                  {},
+                  d.differences.map((x) => [el("dt", {}, FIELD_LABELS[x.field] || x.field), el("dd", {}, x[side] === null ? "(vide)" : readable(x.field, x[side]))]),
+                ),
+                readOnly
+                  ? null
+                  : el(
+                      "button",
+                      {
+                        type: "button",
+                        class: "primary",
+                        onclick: async () => {
+                          if (await write(() => core.resolveConflict(folder, conflict, keepCopy))) {
+                            toast("Version gardée ; la copie de conflit est effacée.");
+                          }
+                          openProblems();
+                        },
+                      },
+                      "Garder celle-ci",
+                    ),
+              ]
+            : el("p", { class: "error" }, "Illisible : impossible de la garder."),
+        );
+      box.append(
+        el("div", {}, !d.differences.length && d.original && d.copy ? "Les deux versions ont le même contenu." : null),
+        el(
+          "div",
+          { class: "versions" },
+          version("Version de ce fichier", conflict.newest === "original", d.original, "original", false),
+          version(
+            origin.device ? `Copie de conflit, appareil ${origin.device}, ${origin.date}` : "Copie de conflit",
+            conflict.newest === "copy",
+            d.copy,
+            "copy",
+            true,
+          ),
+        ),
+      );
+    });
+    return box;
+  }
+
+  function problemCard(problem) {
+    let confirm = false;
+    const del = el("button", { type: "button", class: "danger" }, "Effacer");
+    del.addEventListener("click", async () => {
+      if (!confirm) {
+        confirm = true;
+        del.textContent = "Confirmer : effacer sur tous les appareils";
+        return;
+      }
+      if (await write(() => core.deleteProblemFile(folder, problem))) toast(`${problem.path} effacé.`);
+      openProblems();
+    });
+    return el(
+      "div",
+      { class: "problem" },
+      el("div", { class: "path" }, problem.path),
+      el("div", {}, problem.message),
+      problem.detail ? el("div", { class: "detail" }, problem.detail) : null,
+      readOnly ? null : el("div", { class: "dialog-actions" }, del),
+    );
+  }
+
+  function openProblems() {
+    const { conflicts, problems, ignoredListFolders } = snapshot;
+    const box = el(
+      "div",
+      { class: "editor" },
+      el("h2", {}, "Problèmes du dossier"),
+      !conflicts.length && !problems.length && !ignoredListFolders.length
+        ? el("p", { class: "empty" }, "Aucun problème : tous les fichiers sont lisibles et sans conflit.")
+        : null,
+      conflicts.length
+        ? [
+            el("h3", {}, `Conflits de synchronisation (${conflicts.length})`),
+            el(
+              "p",
+              { class: "hint" },
+              "Syncthing crée une copie de conflit quand deux appareils modifient la même fiche avant de se synchroniser. MarkGo affiche la version la plus récente, mais ne supprime jamais rien sans vous : choisissez la version à garder. Elle est réenregistrée comme la plus récente, sur tous vos appareils, et la copie de conflit est effacée.",
+            ),
+            conflicts.map(conflictCard),
+          ]
+        : null,
+      problems.length
+        ? [
+            el("h3", {}, `Fichiers illisibles (${problems.length})`),
+            el(
+              "p",
+              { class: "hint" },
+              "Ces fichiers sont ignorés. Souvent, la synchronisation n'est pas terminée : attendez, puis actualisez. Si le problème reste, vous pouvez effacer le fichier.",
+            ),
+            problems.map(problemCard),
+          ]
+        : null,
+      ignoredListFolders.length
+        ? [
+            el("h3", {}, `Listes incomplètes (${ignoredListFolders.length})`),
+            el("p", { class: "hint" }, "Le fichier _list.json de ces listes manque, sans doute en cours de synchronisation : elles sont masquées en attendant."),
+            el("ul", {}, ignoredListFolders.map((id) => el("li", { class: "path" }, `lists/${id}`))),
+          ]
+        : null,
+      el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Fermer")),
+    );
+    $("edit-dialog").replaceChildren(box);
+    if (!$("edit-dialog").open) $("edit-dialog").showModal();
+  }
+
+  // --- Export zip (§ 12) ---
+
+  async function exportZip() {
+    try {
+      const { bytes, count } = await core.exportZip(folder);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+      const a = el("a", { href: url, download: core.exportFileName() });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast(`${plural(count, "fichier exporté", "fichiers exportés")} (fiches, photos et historique).`);
+    } catch (e) {
+      toast(`Export impossible : ${friendlyError(e).replace(/^Impossible d'enregistrer : /, "")}`, true);
+    }
+  }
+
   // --- Événements ---
 
   $("btn-pick").addEventListener("click", pick);
@@ -1710,6 +1895,8 @@
     if (file) await importLoyalty(file);
   });
   $("menu-trash").addEventListener("click", openTrash);
+  $("menu-problems").addEventListener("click", openProblems);
+  $("menu-export").addEventListener("click", exportZip);
   $("menu-demo-add").addEventListener("click", () => write(() => tools.addDemoData(folder, deviceId)));
   $("menu-demo-remove").addEventListener("click", () => write(() => tools.removeDemoData(folder, snapshot, deviceId)));
   for (const item of document.querySelectorAll("#menu button")) {

@@ -220,10 +220,21 @@ L'application :
 
 - détecte ces fichiers dans tous les dossiers ;
 - lit l'objet de chaque copie et retient, pour l'affichage, la version dont le `updatedAt` est le plus récent (copie de conflit comprise) ;
-- **signale** le conflit à l'utilisateur, qui choisit la version à garder ; la version choisie est réécrite sous le nom d'origine avec un nouveau `updatedAt` ;
-- ne **supprime jamais** automatiquement un fichier de conflit. Elle peut proposer de le supprimer une fois le conflit résolu, sur action de l'utilisateur.
+- **signale** le conflit à l'utilisateur (écran « Problèmes du dossier », depuis 0.6.0), en montrant les deux versions et les champs qui diffèrent (hors `createdAt` et `updatedAt`) ;
+- quand l'utilisateur choisit la version à garder, la **réécrit sous le nom d'origine avec un nouveau `updatedAt`** (tous ses champs, connus ou non, sont conservés), pour qu'elle l'emporte sur tous les appareils, puis efface la copie de conflit ; une version illisible ne peut pas être gardée ;
+- ne **supprime jamais** automatiquement un fichier de conflit : seulement sur action de l'utilisateur (choix d'une version, vidage de la corbeille pour un objet effacé, retrait des données de démo).
+
+Le fichier `_list.json` d'une liste suit la même règle : `lists/<listId>/_list.sync-conflict-….json` est une copie de conflit de la liste elle-même, pas un article.
 
 Pour un journal `history/*.jsonl`, un conflit ne devrait pas arriver (un seul écrivain par fichier). S'il arrive, les deux fichiers sont lus et leurs événements réunis, sans doublon d'`id`.
+
+Les données de démonstration créent une copie de conflit fictive, d'un appareil nommé `DEMO000`, pour essayer l'écran.
+
+### 6.4 Fichiers illisibles
+
+Un fichier `.json` vide, tronqué (synchronisation inachevée), qui n'est pas du JSON ou à qui il manque un champ obligatoire est **ignoré** sans bloquer la lecture du reste du dossier. L'application le signale avec un message clair (fichier vide, contenu abîmé, champ manquant) et le détail technique. L'utilisateur peut l'effacer, sur confirmation ; l'application ne l'efface jamais d'elle-même.
+
+Un dossier de liste sans `_list.json` est masqué (synchronisation partielle) et signalé au même endroit. Une photo absente ou illisible s'affiche comme un emplacement vide (§ 7).
 
 ## 7. Photos
 
@@ -306,3 +317,9 @@ Le schéma 1 rangeait les photos dans `photos/<sha256>.jpg` et les référençai
 4. écrit `{ "schemaVersion": 2 }` dans `markgo.json`.
 
 Chaque étape peut être rejouée sans dommage : si deux appareils migrent en même temps, ils écrivent les mêmes fichiers. Un appareil resté en schéma 1 passe en lecture seule (§ 2.2) jusqu'à sa mise à jour.
+
+## 12. Export zip
+
+Depuis MarkGo 0.6.0, le menu ⋮ propose « Exporter en zip… », sur Android comme sur le web. Le zip contient **tout le dossier** (fiches, photos, journaux, copies de conflit, `markgo.json`) sous un dossier racine `MarkGo/`, sans les fichiers temporaires `*.tmp`. Décompressé, c'est un dossier MarkGo complet, que l'application peut ouvrir tel quel. Nom proposé : `MarkGo-AAAA-MM-JJ.zip`.
+
+L'export ne modifie rien dans le dossier. Android compresse les fichiers (Deflate) ; le web les range sans compression (les photos JPEG ne se compressent presque pas). Tout logiciel de décompression lit les deux.

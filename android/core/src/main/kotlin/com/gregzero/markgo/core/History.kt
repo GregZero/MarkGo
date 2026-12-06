@@ -57,6 +57,9 @@ object Histories {
                 events += obj!!
             }
         }
+        // Un même événement peut figurer dans un journal et dans sa copie de conflit Syncthing : réunis sans doublon (§ 6.3).
+        val seen = HashSet<String>()
+        events.retainAll { seen.add(it.string("id")!!) }
         val cancelled = events.filter { it.string("type") == "cancel" }.mapNotNull { it.string("ref") }.toSet()
         val purchases = events
             .filter { it.string("type") == "purchase" && it.string("id") !in cancelled }

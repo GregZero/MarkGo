@@ -73,11 +73,20 @@
       "original": "cards/b8e6caba-4d20-5ef6-8f2d-cf7a5d507e3b.json",
       "copy": "cards/b8e6caba-4d20-5ef6-8f2d-cf7a5d507e3b.sync-conflict-20261201-091500-ABCDEFG.json",
       "newest": "copy"
+    },
+    {
+      "original": "lists/be91b6ea-8fed-5261-91f7-c443ca8505d3/_list.json",
+      "copy": "lists/be91b6ea-8fed-5261-91f7-c443ca8505d3/_list.sync-conflict-20261201-063000-ABCDEFG.json",
+      "newest": "original"
     }
   ],
+  "problems": [
+    "stores/9d3c1a52-6f1e-5b7a-9c2d-4e8f0a1b2c3d.json"
+  ],
   "history": {
-    "parsedLines": 20,
+    "parsedLines": 22,
     "ignoredLines": 1,
+    "purchases": 17,
     "cancelledPurchases": [
       "ca97b367-833b-529a-a515-1118ab385b5f"
     ]

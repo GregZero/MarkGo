@@ -85,7 +85,7 @@ Bêta en 0.x. Chaque version : entrée dans `CHANGELOG.md` (en français), tag g
 | 0.3.0 | Web en lecture seule (cartes, magasins, listes), publié sur GitHub Pages |
 | 0.4.0 | **Cartes complètes, Android et web** : scan (Android : CameraX + ML Kit), dessin des codes-barres (plein écran sur Android), photos (appareil photo sur Android, fichier sur le web), import Loyalty Card ; sur le web, création, modification et suppression des cartes et magasins |
 | 0.5.0 | **Courses, Android et web** : magasins, produits, listes, cocher, historique, suggestions |
-| 0.6.0 | Robustesse : écran des conflits Syncthing des deux côtés, schéma plus récent en lecture seule, tests complets |
+| 0.6.0 | Robustesse : écran des conflits Syncthing des deux côtés, schéma plus récent en lecture seule, tests complets ; export de tout le dossier en zip (demande de Greg, 6 déc. 2026) |
 | 0.7.x–0.8.0 | **Plusieurs dossiers** (demande de Greg, 3 déc. 2026) : un dossier personnel et des dossiers partagés avec d'autres personnes, affichés ensemble ; copier ou déplacer cartes, magasins, listes d'un dossier à l'autre ; picto du dossier d'origine sur chaque entrée. À spécifier dans DATA_FORMAT.md avant de coder (déplacement = copie + `deletedAt` sur l'original ; référence vers un magasin d'un autre dossier ; nom et couleur du dossier dans `markgo.json`). Partage par Syncthing ; Google Drive seulement côté PC (son fournisseur Android ne permet pas de choisir un dossier entier) |
 | 0.9.x | Retours d'usage, finitions |
 | 1.0.0 | Utilisation quotidienne sans souci |

@@ -4,6 +4,24 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.0] - 2026-12-06
+
+### Ajouté
+- **Écran « Problèmes du dossier »** (menu ⋮, ou toucher le bandeau d'alerte), sur Android et sur le web :
+  - **conflits Syncthing** : les deux versions côte à côte, avec leur date et les champs qui diffèrent (magasin et article affichés par leur nom) ; « Garder celle-ci » réenregistre la version choisie comme la plus récente sur tous les appareils, puis efface la copie de conflit ;
+  - **fichiers illisibles** (vides, tronqués, abîmés) avec un message clair et le détail technique ; bouton « Effacer » sur confirmation ;
+  - **listes incomplètes** (dossier de liste encore sans `_list.json`).
+- **Exporter en zip** (menu ⋮) : tout le dossier, fiches, photos et historique, dans un seul fichier `MarkGo-AAAA-MM-JJ.zip`, à garder en sauvegarde ou à décompresser comme dossier MarkGo.
+- Données de démo : une copie de conflit fictive de la carte « Médiathèque », pour essayer l'écran des problèmes.
+
+### Modifié
+- **Messages d'erreur clairs** à l'enregistrement : dossier introuvable ou déplacé, plus de place, accès retiré par le navigateur, fichier verrouillé pendant la synchronisation. Après une erreur, le dossier est relu pour que l'écran montre ce qui est vraiment enregistré.
+- Vider la corbeille efface aussi les copies de conflit des objets effacés.
+
+### Corrigé
+- Un conflit Syncthing sur le fichier d'une liste (`_list.json`) était pris pour un article illisible ; il est maintenant traité comme les autres conflits.
+- La copie de conflit d'un journal d'achats était ignorée : ses achats sont maintenant réunis avec ceux du journal, sans doublon.
+
 ## [0.5.4] - 2026-12-06
 
 ### Ajouté

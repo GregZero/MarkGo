@@ -86,11 +86,14 @@ class SamplesTest {
                 assertTrue(snapshot.cards.getValue(id).value.notes!!.contains("7 tampons"))
             }
         }
+        // Conflit sur _list.json : la copie, plus ancienne, n'est pas affichée.
+        assertEquals("Courses de la semaine", snapshot.list("be91b6ea-8fed-5261-91f7-c443ca8505d3")!!.name)
     }
 
     @Test
     fun noProblemsExceptKnownOnes() {
-        assertEquals(emptyList(), snapshot.problems)
+        assertEquals(ids("problems"), snapshot.problems.map { it.path }.sorted())
+        snapshot.problems.forEach { assertTrue("abîmé" in it.message) }
     }
 
     @Test
@@ -99,6 +102,8 @@ class SamplesTest {
         val h = expected["history"]!!.jsonObject
         assertEquals(h["parsedLines"]!!.jsonPrimitive.content.toInt(), history.parsedLines)
         assertEquals(h["ignoredLines"]!!.jsonPrimitive.content.toInt(), history.ignoredLines)
+        // Le journal et sa copie de conflit sont réunis sans doublon.
+        assertEquals(h["purchases"]!!.jsonPrimitive.content.toInt(), history.purchases.size)
         assertEquals(ids("history", "cancelledPurchases"), history.cancelled.sorted())
 
         val sug = expected["suggestions"]!!.jsonObject

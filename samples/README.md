@@ -14,6 +14,9 @@ Les UUID sont fixes (version 5) pour que les exemples restent stables ; les appl
 | Horodatage sans millisecondes | `cards/6884e099-…` |
 | Carte, magasin, produit, liste et article supprimés (`deletedAt`) | `cards/7080002c-…`, `stores/d720b8c3-…`, `products/21fb3658-…`, `lists/1d0d8725-…`, article `dbe9ff1b-…` |
 | Conflit Syncthing dont la copie est la plus récente | `cards/b8e6caba-….sync-conflict-…` |
+| Conflit sur `_list.json` dont l'original est le plus récent | `lists/be91b6ea-…/_list.sync-conflict-…` |
+| Fichier tronqué (JSON abîmé), à signaler sans bloquer la lecture | `stores/9d3c1a52-…` |
+| Copie de conflit d'un journal, avec des événements en double à réunir | `history/881a518e-….sync-conflict-…jsonl` |
 | Fichier temporaire à ignorer | `cards/.6884e099-….json.k3j9.tmp` |
 | Photo de produit ; conflit Syncthing sur une photo, à ignorer | `products/265d3006-….photo.jpg`, `cards/d923744d-….front.sync-conflict-…jpg` |
 | Liste active : article coché, article hors catalogue, article renommé, quantité décimale | `lists/be91b6ea-…/` |
