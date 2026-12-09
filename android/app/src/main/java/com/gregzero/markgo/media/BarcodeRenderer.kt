@@ -25,10 +25,17 @@ object BarcodeRenderer {
             format == BarcodeFormat.PDF_417 -> width / 3
             else -> width * 2 / 5
         }
-        val hints = mapOf(
+        val hints = mutableMapOf<EncodeHintType, Any>(
             EncodeHintType.CHARACTER_SET to "UTF-8",
             EncodeHintType.MARGIN to if (square) 2 else 10,
         )
+        // QR compact : mélange des modes (lettres, puis chiffres), comme les cartes imprimées.
+        // Sans lui, ZXing code tout en alphanumérique : « PRGF » + 80 chiffres donnent un QR
+        // version 4 au lieu de 3. Réservé à l'ASCII : sur des caractères comme 漢字, le mode
+        // compact de ZXing 3.5.4 produit un code mal relu.
+        if (format == BarcodeFormat.QR_CODE && barcode.value.all { it.code < 128 }) {
+            hints[EncodeHintType.QR_COMPACT] = "true"
+        }
         val matrix = try {
             MultiFormatWriter().encode(barcode.value, format, width, height, hints)
         } catch (_: Exception) {

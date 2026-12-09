@@ -4,6 +4,11 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.1] - 2026-12-09
+
+### Corrigé
+- **QR code redessiné plus dense que l'original** (Android) : une valeur faite de lettres puis de longues suites de chiffres (carte Grand Frais, par exemple) donnait un QR plus grand et plus serré que celui de la carte, donc moins facile à lire en caisse. Le dessin mélange maintenant les modes lettres et chiffres et retrouve la taille de l'original. Le contenu scanné était déjà exact. La page web dessinait déjà le code à la bonne taille.
+
 ## [0.6.0] - 2026-12-06
 
 ### Ajouté
