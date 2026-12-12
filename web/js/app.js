@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.3";
+  const VERSION = "0.6.4";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;

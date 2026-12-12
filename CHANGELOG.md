@@ -4,6 +4,16 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.4] - 2026-12-12
+
+### Ajouté
+- **Photo en grand** (Android et web) : toucher la photo d'un article dans sa fiche l'affiche en grand, avec en bas les options Retoucher, Reprendre (Android), Remplacer et Retirer. Même chose pour les photos recto et verso dans la modification d'une carte. Sur Android, pincer pour zoomer et toucher deux fois pour revenir.
+- Dans une liste, toucher la miniature d'un article affiche sa photo en grand. Les photos de la fiche d'une carte s'ouvrent aussi en grand.
+- Démo : l'article « Pommes » a une photo.
+
+### Modifié
+- **Fiche carte** : seul le champ « Site web » reste pour le compte en ligne, et l'adresse s'ouvre d'un toucher. L'identifiant et les notes de compte ne sont plus proposés ; s'ils existent déjà, ils restent dans le fichier sans être affichés.
+
 ## [0.6.3] - 2026-12-12
 
 ### Modifié
