@@ -16,6 +16,10 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Utilise directement les requêtes [DocumentsContract] (bien plus rapides que DocumentFile).
  * Les identifiants de documents sont mis en cache par chemin ; appeler [invalidate] avant chaque relecture.
+ *
+ * Le contenu des petits fichiers (JSON, journaux) est gardé en mémoire avec la date de modification et la taille
+ * données par la liste du dossier : une relecture ne rouvre que les fichiers qui ont changé (0.6.2). Chaque relecture
+ * repart quand même de la liste réelle du dossier, qui reste la source de vérité.
  */
 class SafFolderStore(
     private val resolver: ContentResolver,
@@ -25,24 +29,61 @@ class SafFolderStore(
     private val rootId: String = DocumentsContract.getTreeDocumentId(treeUri)
     private val ids = ConcurrentHashMap<String, String>()
 
-    private data class Child(val id: String, val name: String, val mime: String)
+    /** Date de modification et taille vues dans la dernière liste du dossier parent ; null si inconnues. */
+    private data class Signature(val id: String, val modified: Long, val size: Long)
 
-    fun invalidate() = ids.clear()
+    private val signatures = ConcurrentHashMap<String, Signature>()
+    private val contents = ConcurrentHashMap<String, Pair<Signature, ByteArray>>()
+
+    private data class Child(val id: String, val name: String, val mime: String, val modified: Long?, val size: Long?)
+
+    /** Oublie les identifiants et signatures ; le contenu mémorisé n'est réutilisé que si la signature relue est identique. */
+    fun invalidate() {
+        ids.clear()
+        signatures.clear()
+    }
+
+    /** Date de modification et taille d'un fichier, d'après la dernière liste de son dossier ; null si inconnues. */
+    fun signature(path: String): Pair<Long, Long>? = signatures[path]?.let { it.modified to it.size }
+
+    private fun remember(path: String, child: Child) {
+        ids[path] = child.id
+        if (child.modified != null && child.modified > 0 && child.size != null) {
+            signatures[path] = Signature(child.id, child.modified, child.size)
+        } else {
+            signatures.remove(path)
+        }
+    }
+
+    private fun forget(path: String) {
+        ids.remove(path)
+        signatures.remove(path)
+        contents.remove(path)
+    }
 
     override fun list(dir: String): List<FolderEntry> {
         val id = findId(dir) ?: return emptyList()
         return children(id).map { child ->
-            ids[join(dir, child.name)] = child.id
+            remember(join(dir, child.name), child)
             FolderEntry(child.name, child.mime == Document.MIME_TYPE_DIR)
         }
     }
 
     override fun readBytes(path: String): ByteArray? {
         val id = findId(path) ?: return null
+        val signature = signatures[path]?.takeIf { it.id == id }
+        if (signature != null) contents[path]?.let { (sig, bytes) -> if (sig == signature) return bytes }
         return try {
-            resolver.openInputStream(docUri(id))?.use { it.readBytes() }
+            resolver.openInputStream(docUri(id))?.use { it.readBytes() }?.also { bytes ->
+                // Les photos ne sont pas gardées ici : elles ont leur propre cache, déjà décodé.
+                if (signature != null && signature.size == bytes.size.toLong() && bytes.size <= MAX_CACHED && !path.endsWith(".jpg")) {
+                    contents[path] = signature to bytes
+                } else {
+                    contents.remove(path)
+                }
+            }
         } catch (_: FileNotFoundException) {
-            ids.remove(path)
+            forget(path)
             null
         }
     }
@@ -55,7 +96,7 @@ class SafFolderStore(
         } catch (_: FileNotFoundException) {
             // Déjà effacé, par exemple par Syncthing.
         }
-        ids.remove(path)
+        forget(path)
     }
 
     /**
@@ -69,6 +110,8 @@ class SafFolderStore(
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val parentId = ensureDir(parentPath)
+        // La date de modification change avec l'écriture : la prochaine liste du dossier donnera la nouvelle.
+        forget(path)
 
         // Relecture fraîche du dossier parent : le fichier a pu être créé par Syncthing entre-temps.
         val existing = children(parentId).firstOrNull { it.name == name }
@@ -116,17 +159,24 @@ class SafFolderStore(
         ids[path]?.let { return it }
         val parentId = findId(path.substringBeforeLast('/', "")) ?: return null
         val name = path.substringAfterLast('/')
-        return children(parentId).firstOrNull { it.name == name }?.id?.also { ids[path] = it }
+        return children(parentId).firstOrNull { it.name == name }?.also { remember(path, it) }?.id
     }
 
     private fun children(parentId: String): List<Child> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
-        val projection = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+        val projection = arrayOf(
+            Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
+            Document.COLUMN_LAST_MODIFIED, Document.COLUMN_SIZE,
+        )
         val result = mutableListOf<Child>()
         resolver.query(uri, projection, null, null, null)?.use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(1)
-                if (name != null) result += Child(c.getString(0), name, c.getString(2) ?: "")
+                if (name != null) {
+                    val modified = if (c.isNull(3)) null else c.getLong(3)
+                    val size = if (c.isNull(4)) null else c.getLong(4)
+                    result += Child(c.getString(0), name, c.getString(2) ?: "", modified, size)
+                }
             }
         }
         return result
@@ -140,4 +190,9 @@ class SafFolderStore(
     private fun docUri(id: String): Uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
 
     private fun join(dir: String, name: String) = if (dir.isEmpty()) name else "$dir/$name"
+
+    private companion object {
+        /** Taille maximale d'un fichier gardé en mémoire (les journaux d'achats restent bien en dessous). */
+        const val MAX_CACHED = 2 * 1024 * 1024
+    }
 }

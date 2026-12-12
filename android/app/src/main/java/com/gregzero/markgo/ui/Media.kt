@@ -45,8 +45,12 @@ import com.gregzero.markgo.core.Barcode
 import com.gregzero.markgo.core.Card
 import com.gregzero.markgo.media.BarcodeRenderer
 
-/** Chargeur de photo du dossier, fourni par le ViewModel. */
-typealias PhotoLoader = suspend (hash: String) -> ImageBitmap?
+/** Chargeur de photo du dossier, fourni par le ViewModel : chemin ou clé provisoire, côté long voulu en pixels. */
+typealias PhotoLoader = suspend (key: String, maxSide: Int) -> ImageBitmap?
+
+/** Côté long d'une photo décodée pour une icône (listes) et pour une photo affichée en grand. */
+const val ICON_DECODE_SIDE = 256
+const val FULL_DECODE_SIDE = 1280
 
 /** Origine d'une photo à recadrer : image prise ou choisie, ou photo actuelle de la fiche à retoucher (0.5.4). */
 sealed interface PhotoSource {
@@ -131,7 +135,7 @@ fun BarcodeFullscreen(card: Card, onClose: () -> Unit) {
 /** Photo du dossier (empreinte SHA-256) ; emplacement vide si elle est absente (§ 7). */
 @Composable
 fun PhotoThumb(hash: String, load: PhotoLoader, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
-    val image by produceState<ImageBitmap?>(null, hash) { value = load(hash) }
+    val image by produceState<ImageBitmap?>(null, hash) { value = load(hash, FULL_DECODE_SIDE) }
     Surface(
         modifier = modifier.aspectRatio(1.586f).clip(RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),

@@ -131,7 +131,10 @@ fun ListScreen(
     fun category(item: MarkGoItem) = snapshot.product(item.productId)?.category.orEmpty()
     val groups = todo.sortedWith(compareBy<MarkGoItem> { category(it).isEmpty() }.thenBy { category(it).lowercase() })
         .groupBy { category(it) }
-    val suggestions = if (editable) Histories.suggestions(snapshot, history, Instant.now(), list.id).take(8) else emptyList()
+    // Calculées une fois par relecture du dossier, pas à chaque recomposition (saisie, menus…).
+    val suggestions = remember(snapshot, history, list.id, editable) {
+        if (editable) Histories.suggestions(snapshot, history, Instant.now(), list.id).take(8) else emptyList()
+    }
 
     Scaffold(
         topBar = {

@@ -180,6 +180,6 @@ fun EntityIcon(
     height: Dp = 40.dp,
     bgColor: String? = null,
 ) {
-    val photo by produceState<ImageBitmap?>(null, iconPhoto) { value = iconPhoto?.let { loadPhoto(it) } }
+    val photo by produceState<ImageBitmap?>(null, iconPhoto) { value = iconPhoto?.let { loadPhoto(it, ICON_DECODE_SIDE) } }
     OutlineIcon(shape, name, color, textColor, iconText, photo, height, bgColor)
 }

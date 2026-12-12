@@ -131,6 +131,12 @@ class MarkGoFolder(private val store: FolderStore) {
     var readOnly: Boolean = false
         private set
 
+    /**
+     * Objets déjà décodés, par chemin, avec les octets lus. Quand le [FolderStore] rend exactement le même tableau
+     * (fichier inchangé, gardé en mémoire par le stockage Android), l'objet n'est pas redécodé (0.6.2).
+     */
+    private val decoded = java.util.concurrent.ConcurrentHashMap<String, Pair<ByteArray, Stored<*>>>()
+
     fun status(): FolderStatus {
         val text = store.readText(MARKGO_JSON)
         if (text == null) {
@@ -456,12 +462,22 @@ class MarkGoFolder(private val store: FolderStore) {
 
     /** Lit un objet ; un fichier abîmé est noté dans [problems] avec un message clair (§ 6.4), sans bloquer la lecture. */
     private fun <T : Entity> readObject(path: String, serializer: KSerializer<T>, problems: MutableList<Problem>): Stored<T>? {
-        val text = try {
-            store.readText(path) ?: return null
+        val bytes = try {
+            store.readBytes(path) ?: return null.also { decoded.remove(path) }
         } catch (e: java.io.IOException) {
             problems += Problem(path, "Fichier impossible à lire (accès refusé ou fichier en cours d'écriture).", e.message)
             return null
         }
+        decoded[path]?.let { (seen, stored) ->
+            @Suppress("UNCHECKED_CAST")
+            if (seen === bytes) return stored as Stored<T>
+        }
+        return decodeObject(path, bytes.toString(Charsets.UTF_8), serializer, problems)
+            ?.also { decoded[path] = bytes to it }
+            ?: null.also { decoded.remove(path) }
+    }
+
+    private fun <T : Entity> decodeObject(path: String, text: String, serializer: KSerializer<T>, problems: MutableList<Problem>): Stored<T>? {
         if (text.isBlank()) {
             problems += Problem(path, "Fichier vide : la synchronisation est peut-être incomplète.")
             return null

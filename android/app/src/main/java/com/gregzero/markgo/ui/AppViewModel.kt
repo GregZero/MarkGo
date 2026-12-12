@@ -178,8 +178,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val now = Timestamps.now()
         folder!!.saveCard(card.copy(updatedAt = now), original?.raw)
         applyPhotos(MarkGoFolder.CARDS, card.id, photos)
-        loadNow()
-        _state.update { it.copy(screen = Screen.CardDetail(card.id)) }
+        loadNow(Screen.CardDetail(card.id))
     }
 
     fun toggleFavorite(stored: Stored<Card>) = io {
@@ -190,8 +189,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteCard(stored: Stored<Card>) = io {
         folder!!.deleteCard(stored)
-        _state.update { it.copy(screen = Screen.Cards) }
-        loadNow()
+        loadNow(Screen.Cards)
     }
 
     fun addDemoData() = io {
@@ -208,14 +206,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveStore(store: Store, original: Stored<Store>?, photos: Map<String, String?>) = io {
         folder!!.saveStore(store.copy(updatedAt = Timestamps.now()), original?.raw)
         applyPhotos(MarkGoFolder.STORES, store.id, photos)
-        loadNow()
-        _state.update { it.copy(screen = Screen.Home(Tab.Stores)) }
+        loadNow(Screen.Home(Tab.Stores))
     }
 
     fun deleteStore(stored: Stored<Store>) = io {
         folder!!.deleteStore(stored)
-        loadNow()
-        _state.update { it.copy(screen = Screen.Home(Tab.Stores)) }
+        loadNow(Screen.Home(Tab.Stores))
     }
 
     /** Crée un magasin et renvoie son id tout de suite, pour l'associer à la carte en cours d'édition. */
@@ -269,14 +265,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 f.setChecked(deviceId, snapshot, f.loadHistory(), addToList, snapshot.lists[addToList]!!.items[item.id]!!, true)
             }
         }
-        loadNow()
-        _state.update { it.copy(screen = addToList?.let { id -> Screen.ListView(id) } ?: Screen.Home(Tab.Products)) }
+        loadNow(addToList?.let { id -> Screen.ListView(id) } ?: Screen.Home(Tab.Products))
     }
 
     fun deleteProduct(stored: Stored<Product>) = io {
         folder!!.deleteProduct(stored)
-        loadNow()
-        _state.update { it.copy(screen = Screen.Home(Tab.Products)) }
+        loadNow(Screen.Home(Tab.Products))
     }
 
     fun restoreProduct(stored: Stored<Product>) = io {
@@ -290,8 +284,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val list = original?.value?.copy(name = name.trim(), storeId = storeId, updatedAt = now)
             ?: ShoppingList(id = newId(), name = name.trim(), storeId = storeId, createdAt = now, updatedAt = now)
         folder!!.saveList(list, original?.raw)
-        loadNow()
-        _state.update { it.copy(screen = Screen.ListView(list.id)) }
+        loadNow(Screen.ListView(list.id))
     }
 
     fun setArchived(stored: Stored<ShoppingList>, archived: Boolean) = io {
@@ -301,8 +294,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteList(stored: Stored<ShoppingList>) = io {
         folder!!.deleteList(stored)
-        loadNow()
-        _state.update { it.copy(screen = Screen.Home(Tab.Lists)) }
+        loadNow(Screen.Home(Tab.Lists))
     }
 
     fun restoreList(stored: Stored<ShoppingList>) = io {
@@ -314,8 +306,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun copyList(listId: String, name: String) = io {
         val f = folder!!
         val list = f.copyList(f.load(), listId, name)
-        loadNow()
-        _state.update { it.copy(screen = Screen.ListView(list.id)) }
+        loadNow(Screen.ListView(list.id))
     }
 
     /** Ajoute un article du catalogue ([product]) ou un texte libre ([name]). Un produit déjà présent non coché n'est pas doublé. */
@@ -531,7 +522,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Écrit ou efface les photos d'une fiche ([photos] : nom → chemin actuel, clé provisoire ou null). À appeler dans [io]. */
     private fun applyPhotos(dir: String, id: String, photos: Map<String, String?>) {
         val f = folder!!
-        val existing = f.load().photos
+        // Photos connues au dernier chargement : inutile de relire tout le dossier ici.
+        val existing = (_state.value.folder as? FolderState.Ready)?.snapshot?.photos ?: f.load().photos
         for ((slot, value) in photos) {
             val target = photoPath(dir, id, slot)
             if (value == target) continue
@@ -543,20 +535,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private val photoCache = object : LinkedHashMap<String, ImageBitmap>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?) = size > 24
+    /** Photo décodée, avec la signature (date, taille) de son fichier au moment de la lecture. */
+    private class CachedPhoto(val image: ImageBitmap, val bytes: Int, val signature: Pair<Long, Long>?)
+
+    /** Photos décodées, limitées en mémoire (un huitième du tas) plutôt qu'en nombre. */
+    private val photoCache = object : android.util.LruCache<String, CachedPhoto>(
+        (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+    ) {
+        override fun sizeOf(key: String, value: CachedPhoto) = value.bytes
     }
 
-    /** Photo du dossier (chemin) ou photo choisie pas encore enregistrée (clé provisoire). */
-    suspend fun loadPhoto(key: String): ImageBitmap? {
-        synchronized(photoCache) { photoCache[key] }?.let { return it }
+    /** Photo du dossier (chemin) ou photo choisie pas encore enregistrée (clé provisoire), réduite à [maxSide]. */
+    suspend fun loadPhoto(key: String, maxSide: Int): ImageBitmap? {
+        val cacheKey = "$key@$maxSide"
+        photoCache.get(cacheKey)?.let { return it.image }
         val f = folder ?: return null
         return withContext(Dispatchers.IO) {
             runCatching {
+                val signature = store?.signature(key)
                 val bytes = pendingPhotos[key] ?: f.readPhoto(key)
-                bytes?.let { PhotoProcessor.decode(it, 1280)?.asImageBitmap() }
+                bytes?.let { PhotoProcessor.decode(it, maxSide) }?.let { bitmap ->
+                    photoCache.put(cacheKey, CachedPhoto(bitmap.asImageBitmap(), bitmap.allocationByteCount, signature))
+                    photoCache.get(cacheKey)?.image ?: bitmap.asImageBitmap()
+                }
             }.getOrNull()
-        }?.also { synchronized(photoCache) { photoCache[key] = it } }
+        }
+    }
+
+    /**
+     * Après une relecture : retire du cache les photos disparues ou modifiées (autre appareil, Syncthing, retouche),
+     * et garde les autres, pour ne pas tout redécoder à chaque enregistrement.
+     */
+    private fun prunePhotoCache(photos: Set<String>) {
+        for ((cacheKey, cached) in photoCache.snapshot()) {
+            val key = cacheKey.substringBeforeLast('@')
+            if (key.startsWith(PENDING)) continue
+            val current = store?.signature(key)
+            if (key !in photos || current == null || current != cached.signature) photoCache.remove(cacheKey)
+        }
     }
 
     // --- Problèmes du dossier et export (0.6.0) ---
@@ -597,12 +613,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         io { loadNow() }
     }
 
-    /** À appeler dans [io]. */
-    private fun loadNow() {
+    /**
+     * Relit le dossier, puis affiche [screen] s'il est donné, en une seule mise à jour de l'écran. Seuls les fichiers
+     * modifiés depuis la dernière lecture sont rouverts (voir [SafFolderStore]). À appeler dans [io].
+     */
+    private fun loadNow(screen: Screen? = null) {
         val f = folder ?: return
         store?.invalidate()
-        // Une photo peut avoir changé sous le même nom (autre appareil, Syncthing).
-        synchronized(photoCache) { photoCache.clear() }
         var status = f.status()
         if (status is FolderStatus.Ready && status.needsMigration && !status.readOnly) {
             val moved = f.migrate()
@@ -621,7 +638,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is FolderStatus.Invalid -> FolderState.Invalid(status.message)
             is FolderStatus.Ready -> FolderState.Ready(f.load(), status.readOnly, f.loadHistory())
         }
-        _state.update { it.copy(folder = next) }
+        // Une photo peut avoir changé sous le même nom (autre appareil, Syncthing).
+        prunePhotoCache((next as? FolderState.Ready)?.snapshot?.photos.orEmpty())
+        _state.update { it.copy(folder = next, screen = screen ?: it.screen) }
     }
 
     private fun io(block: suspend () -> Unit) {

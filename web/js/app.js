@@ -19,6 +19,7 @@
   let openListId = null; // liste affichée dans l'onglet Listes, sinon la vue d'ensemble
   let readOnly = false;
   const photoUrls = new Map(); // chemin de photo (ou clé « pending: ») -> URL d'objet
+  const photoStamps = new Map(); // chemin de photo -> « date:taille » du fichier lu, pour ne recharger que les photos modifiées
   const pendingPhotos = new Map(); // clé « pending: » -> octets JPEG pas encore enregistrés
   /** Côté long d'une photo d'article (DATA_FORMAT.md § 7) : petite vignette, inutile de garder 1280 px. */
   const PRODUCT_PHOTO_SIDE = 800;
@@ -253,6 +254,7 @@
     if (!blob) return null;
     const url = URL.createObjectURL(blob);
     photoUrls.set(key, url);
+    photoStamps.set(key, `${blob.lastModified}:${blob.size}`);
     return url;
   }
 
@@ -363,10 +365,30 @@
   async function refresh() {
     snapshot = await core.load(folder);
     history = await core.loadHistory(folder);
-    photoUrls.forEach((u) => URL.revokeObjectURL(u));
-    photoUrls.clear();
+    await prunePhotoUrls();
     render();
     show("content");
+  }
+
+  /**
+   * Après une relecture, garde les photos déjà chargées dont le fichier n'a pas changé (0.6.2) ; les autres
+   * (effacées, modifiées par un autre appareil, retouchées) seront relues.
+   */
+  async function prunePhotoUrls() {
+    for (const [key, url] of [...photoUrls]) {
+      let keep;
+      if (key.startsWith("pending:")) keep = pendingPhotos.has(key);
+      else if (!snapshot.photos.has(key)) keep = false;
+      else {
+        const blob = await folder.readBlob(key).catch(() => null);
+        keep = !!blob && `${blob.lastModified}:${blob.size}` === photoStamps.get(key);
+      }
+      if (!keep) {
+        URL.revokeObjectURL(url);
+        photoUrls.delete(key);
+        photoStamps.delete(key);
+      }
+    }
   }
 
   // --- Rendu ---
