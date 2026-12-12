@@ -95,7 +95,7 @@ data class UiState(
     val crop: CropRequest? = null,
     /** Dernière liste ouverte ou utilisée, proposée en premier. */
     val lastListId: String? = null,
-    /** Taille des photos enregistrées sur cet appareil (0.6.4). */
+    /** Taille des photos enregistrées sur cet appareil (0.6.5). */
     val photoSize: PhotoSize = PhotoSize.NORMAL,
 )
 
@@ -482,7 +482,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(photoSize = size) }
     }
 
-    /** Réduit les photos déjà enregistrées à la taille choisie (0.6.4) ; seules celles qui y gagnent sont réécrites. */
+    /** Réduit les photos déjà enregistrées à la taille choisie (0.6.5) ; seules celles qui y gagnent sont réécrites. */
     fun shrinkPhotos() = io {
         val f = folder!!
         val size = _state.value.photoSize

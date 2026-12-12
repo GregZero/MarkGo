@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.media.PhotoSize
 
-/** Taille des nouvelles photos de cet appareil, et réduction des photos déjà enregistrées (0.6.4). */
+/** Taille des nouvelles photos de cet appareil, et réduction des photos déjà enregistrées (0.6.5). */
 @Composable
 fun PhotoSizeDialog(
     current: PhotoSize,

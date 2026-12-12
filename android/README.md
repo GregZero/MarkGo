@@ -16,7 +16,7 @@ Prérequis : JDK 17 ou plus, SDK Android (Android Studio l'installe).
 ```sh
 cd android
 ./gradlew :core:test          # tests du format sur samples/
-./gradlew :app:assembleDebug  # APK dans app/build/outputs/apk/debug/
+./gradlew :app:assembleRelease  # APK publié (optimisé), dans app/build/outputs/apk/release/
 ```
 
 La CI (`.github/workflows/android.yml`) fait la même chose à chaque push. Quand le fichier `VERSION` change sur `main`, `.github/workflows/release.yml` crée le tag, la release et y joint l'APK.

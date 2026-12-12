@@ -65,7 +65,7 @@ object PhotoProcessor {
     }
 
     /**
-     * Réduit une photo déjà enregistrée à [maxSide] et [quality] (0.6.4). Renvoie le nouveau JPEG, ou null s'il ne
+     * Réduit une photo déjà enregistrée à [maxSide] et [quality] (0.6.5). Renvoie le nouveau JPEG, ou null s'il ne
      * gagne pas au moins 10 % : inutile de dégrader une photo pour presque rien.
      */
     fun shrink(jpeg: ByteArray, maxSide: Int, quality: Int): ByteArray? {

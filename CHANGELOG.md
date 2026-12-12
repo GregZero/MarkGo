@@ -4,6 +4,14 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.5] - 2026-12-12
+
+### Modifié
+- **Appli Android bien plus fluide** : l'APK publié est désormais la version optimisée de l'appli, et non plus la version de développement (« debug »), très lente avec l'interface Compose (navigation entre écrans, menu ⋮, défilement). Il est signé avec la même clé et remplace la version installée sans rien perdre. Il est aussi plus léger à télécharger.
+
+### Ajouté
+- **Taille des photos** (menu ⋮, Android et web) : choisir pour cet appareil des photos normales (cartes 1280 px, articles 800 px), réduites (1024 / 600 px) ou petites (800 / 400 px). Le bouton « Réduire les photos existantes » réduit aussi les photos déjà enregistrées. Seules celles qui y gagnent au moins 10 % sont réécrites, et le gain total s'affiche à la fin.
+
 ## [0.6.4] - 2026-12-12
 
 ### Ajouté

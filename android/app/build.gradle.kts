@@ -40,7 +40,7 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("debug")
         }
-        // APK publié (0.6.4) : version optimisée, bien plus fluide que la version debug (Compose y est très lent),
+        // APK publié (0.6.5) : version optimisée, bien plus fluide que la version debug (Compose y est très lent),
         // signée avec la même clé pour mettre à jour les versions déjà installées.
         release {
             isMinifyEnabled = true

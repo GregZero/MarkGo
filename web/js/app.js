@@ -22,7 +22,7 @@
   const photoStamps = new Map(); // chemin de photo -> « date:taille » du fichier lu, pour ne recharger que les photos modifiées
   const pendingPhotos = new Map(); // clé « pending: » -> octets JPEG pas encore enregistrés
   /** Côté long d'une photo d'article (DATA_FORMAT.md § 7) : petite vignette, inutile de garder 1280 px. */
-  /** Taille des photos enregistrées, choisie sur chaque appareil (0.6.4), comme sur Android. Icônes : 256 px. */
+  /** Taille des photos enregistrées, choisie sur chaque appareil (0.6.5), comme sur Android. Icônes : 256 px. */
   const PHOTO_SIZES = {
     NORMAL: { label: "Normale", card: 1280, product: 800, quality: 0.8 },
     REDUCED: { label: "Réduite", card: 1024, product: 600, quality: 0.75 },

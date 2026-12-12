@@ -76,7 +76,7 @@ Champs minimaux d'une carte : `id`, `name`, `storeId?`, `barcode { value, format
 
 ## 5. Plan de travail et versions
 
-Bêta en 0.x. Chaque version : entrée dans `CHANGELOG.md` (en français), tag git `vX.Y.Z`, release GitHub (APK debug à partir de 0.2.0). Les 0.N.x sont des corrections sans nouvelle fonction. Android : `versionName` = version, `versionCode` = MAJEUR×10000 + MINEUR×100 + CORRECTIF. La version du schéma de données (`schemaVersion`) est indépendante.
+Bêta en 0.x. Chaque version : entrée dans `CHANGELOG.md` (en français), tag git `vX.Y.Z`, release GitHub (APK à partir de 0.2.0 ; depuis 0.6.5, version optimisée release signée avec la clé commune `debug.keystore`, la version debug étant trop lente). Les 0.N.x sont des corrections sans nouvelle fonction. Android : `versionName` = version, `versionCode` = MAJEUR×10000 + MINEUR×100 + CORRECTIF. La version du schéma de données (`schemaVersion`) est indépendante.
 
 | Version | Contenu |
 |---|---|
