@@ -13,12 +13,12 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
@@ -84,7 +84,7 @@ fun ScanScreen(onResult: (Barcode) -> Unit, onCancel: () -> Unit) {
         if (granted) {
             CameraPreview(onResult)
             Box(
-                Modifier.align(Alignment.Center).size(280.dp, 180.dp)
+                Modifier.align(Alignment.Center).fillMaxWidth(0.75f).aspectRatio(1f)
                     .border(3.dp, Color.White, RoundedCornerShape(16.dp)),
             )
             Text(

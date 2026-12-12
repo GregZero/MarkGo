@@ -4,6 +4,9 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+### Modifié
+- **Cadre de scan carré** (Android) au lieu d'un rectangle, mieux adapté aux QR codes ; les codes-barres classiques y entrent aussi.
+
 ## [0.6.6] - 2026-12-12
 
 ### Modifié
