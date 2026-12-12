@@ -1,0 +1,190 @@
+package com.gregzero.markgo.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/*
+ * Affichage des listes de l'écran principal (0.6.7) : Lignes, Grille ou Groupes repliables, le même réglage que
+ * « Parcourir » (BrowseLayout). Même rendu sur la page web (renderEntries).
+ */
+
+/** Une entrée affichable : carte, magasin, article ou liste. */
+internal class Entry(
+    val key: String,
+    val title: String,
+    val subtitle: String?,
+    /** Icône de la ligne, à la hauteur demandée. */
+    val icon: @Composable (Dp) -> Unit,
+    /** Photo de la vignette en grille (sinon l'icône). */
+    val photo: String? = null,
+    /** Vignette au format carte de fidélité plutôt que carrée. */
+    val wide: Boolean = false,
+    val star: Boolean = false,
+    val onClick: (() -> Unit)? = null,
+    val onLongClick: (() -> Unit)? = null,
+)
+
+/** État de l'affichage pour un onglet. */
+internal class EntriesStyle(
+    val layout: BrowseLayout,
+    /** Colonnes de la grille, selon la largeur de l'écran. */
+    val columns: Int,
+    val loadPhoto: PhotoLoader,
+    /** Groupes ouverts (affichage Groupes) et bascule. */
+    val open: Set<String>,
+    val onToggle: (String) -> Unit,
+)
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.entryClick(e: Entry): Modifier = when {
+    e.onClick == null && e.onLongClick == null -> this
+    e.onLongClick == null -> clickable(onClick = e.onClick!!)
+    else -> combinedClickable(onClick = { e.onClick?.invoke() }, onLongClick = e.onLongClick)
+}
+
+/**
+ * Entrées groupées ([groups] : titre, entrées). [headers] : titres de groupe en Lignes et Grille ; un titre vide
+ * n'en affiche pas. [expandAll] : en Groupes, tout ouvrir (recherche en cours). [count] : « 3 cartes ».
+ */
+internal fun LazyListScope.entries(
+    scope: String,
+    groups: List<Pair<String, List<Entry>>>,
+    style: EntriesStyle,
+    count: @Composable (Int) -> String,
+    headers: Boolean = false,
+    expandAll: Boolean = false,
+) {
+    groups.forEach { (title, group) ->
+        if (style.layout == BrowseLayout.SECTIONS && title.isNotEmpty()) {
+            val expanded = expandAll || title in style.open
+            item(key = "$scope:h:$title") {
+                SectionHeader(title, count(group.size), expanded) { style.onToggle(title) }
+            }
+            if (expanded) items(group, key = { "$scope:${it.key}" }) { EntryRow(it, 32.dp) }
+            return@forEach
+        }
+        if (headers && title.isNotEmpty()) item(key = "$scope:h:$title") { GroupHeader(title) }
+        if (style.layout == BrowseLayout.GRID) {
+            val rows = group.chunked(style.columns)
+            items(rows, key = { "$scope:g:${it.first().key}" }) { row ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    row.forEach { EntryTile(it, style.loadPhoto, Modifier.weight(1f)) }
+                    repeat(style.columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        } else {
+            items(group, key = { "$scope:${it.key}" }) { EntryRow(it, 40.dp) }
+        }
+    }
+}
+
+@Composable
+internal fun EntryRow(e: Entry, iconHeight: Dp) {
+    ListItem(
+        modifier = Modifier.entryClick(e),
+        leadingContent = { e.icon(iconHeight) },
+        supportingContent = e.subtitle?.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+        trailingContent = if (e.star) {
+            { IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
+        } else null,
+        headlineContent = { Text(e.title) },
+    )
+    HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
+}
+
+/** Bandeau d'un groupe repliable, comme les rayons de « Parcourir ». */
+@Composable
+internal fun SectionHeader(title: String, count: String, expanded: Boolean, onToggle: () -> Unit) {
+    Column {
+        Row(
+            Modifier.fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (expanded) "▾" else "▸", modifier = Modifier.padding(end = 8.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(count, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HorizontalDivider()
+    }
+}
+
+/** Vignette de la grille : photo (ou grande icône), nom, détail ; étoile pour une carte favorite. */
+@Composable
+private fun EntryTile(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier) {
+    val image by produceState<ImageBitmap?>(null, e.photo) { value = e.photo?.let { loadPhoto(it, ICON_DECODE_SIDE * 2) } }
+    OutlinedCard(modifier = modifier.entryClick(e), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Box {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(if (e.wide) 1.586f else 1f).background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                val bitmap = image
+                if (bitmap != null) {
+                    Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    e.icon(if (e.wide) 44.dp else 52.dp)
+                }
+            }
+            if (e.star) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Text("★", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium) }
+            }
+        }
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Text(e.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                e.subtitle.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Initiale de regroupement des magasins, sans accent ; « # » hors alphabet. */
+internal fun initialOf(name: String): String {
+    val c = java.text.Normalizer.normalize(name.trim().take(1), java.text.Normalizer.Form.NFD).take(1).uppercase()
+    return if (c.isNotEmpty() && c[0] in 'A'..'Z') c else "#"
+}

@@ -302,6 +302,23 @@
     <string name="ui_scale_normal">Normale</string>
     <string name="ui_scale_large">Grande</string>
     <string name="ui_scale_xlarge">Très grande</string>
+    <string name="layout_title">Affichage des listes</string>
+    <string name="layout_hint">Cartes, magasins, articles et listes : lignes détaillées, grille de vignettes, ou groupes repliables (par magasin, rayon ou lettre).</string>
+    <string name="layout_sections">Groupes</string>
+    <string name="group_favorites">★ Favorites</string>
+    <string name="group_no_store">Sans magasin</string>
+    <plurals name="count_cards">
+        <item quantity="one">%1$d carte</item>
+        <item quantity="other">%1$d cartes</item>
+    </plurals>
+    <plurals name="count_stores">
+        <item quantity="one">%1$d magasin</item>
+        <item quantity="other">%1$d magasins</item>
+    </plurals>
+    <plurals name="count_lists">
+        <item quantity="one">%1$d liste</item>
+        <item quantity="other">%1$d listes</item>
+    </plurals>
     <string name="photo_size_title">Taille des photos</string>
     <string name="photo_size_hint">Pour les nouvelles photos de cet appareil (côté le plus long). Les icônes restent à 256 px.</string>
     <string name="photo_size_normal">Normale : cartes %1$d px, articles %2$d px</string>

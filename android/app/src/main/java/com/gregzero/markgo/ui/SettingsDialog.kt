@@ -34,6 +34,8 @@ import com.gregzero.markgo.media.PhotoSize
 fun SettingsDialog(
     uiScale: UiScale,
     onSetUiScale: (UiScale) -> Unit,
+    layout: BrowseLayout,
+    onSetLayout: (BrowseLayout) -> Unit,
     photoSize: PhotoSize,
     readOnly: Boolean,
     onSetPhotoSize: (PhotoSize) -> Unit,
@@ -60,6 +62,15 @@ fun SettingsDialog(
                 Text(stringResource(R.string.ui_scale_hint), style = MaterialTheme.typography.bodySmall)
                 UiScale.entries.forEach { scale ->
                     Choice(stringResource(scale.label), scale == uiScale) { onSetUiScale(scale) }
+                }
+                Text(
+                    stringResource(R.string.layout_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                Text(stringResource(R.string.layout_hint), style = MaterialTheme.typography.bodySmall)
+                BrowseLayout.entries.forEach { l ->
+                    Choice(stringResource(layoutLabel(l)), l == layout) { onSetLayout(l) }
                 }
                 Text(
                     stringResource(R.string.photo_size_title),
@@ -97,4 +108,10 @@ private fun sizeLabel(size: PhotoSize) = when (size) {
     PhotoSize.NORMAL -> R.string.photo_size_normal
     PhotoSize.REDUCED -> R.string.photo_size_reduced
     PhotoSize.SMALL -> R.string.photo_size_small
+}
+
+internal fun layoutLabel(layout: BrowseLayout) = when (layout) {
+    BrowseLayout.ROWS -> R.string.browse_layout_rows
+    BrowseLayout.GRID -> R.string.browse_layout_grid
+    BrowseLayout.SECTIONS -> R.string.layout_sections
 }

@@ -21,6 +21,8 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -86,6 +88,9 @@ class HomeActions(
     val onShrinkPhotos: () -> Unit,
     val uiScale: UiScale,
     val onSetUiScale: (UiScale) -> Unit,
+    /** Affichage des listes (0.6.7), même réglage que « Parcourir ». */
+    val layout: BrowseLayout,
+    val onSetLayout: (BrowseLayout) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -211,27 +216,49 @@ fun HomeScreen(
             }
         },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 88.dp),
-        ) {
-            item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { banners() } }
-            when (tab) {
-                Tab.Cards -> cards(snapshot, loadPhoto, actions.onOpenCard)
-                Tab.Stores -> stores(snapshot, readOnly, loadPhoto, actions.onOpenStore)
-                Tab.Products -> {
-                    item {
-                        OutlinedTextField(
-                            value = productQuery,
-                            onValueChange = { productQuery = it },
-                            placeholder = { Text(stringResource(R.string.products_search)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
+        val resources = LocalContext.current.resources
+        val labels = HomeLabels(
+            demo = stringResource(R.string.demo_label),
+            favorites = stringResource(R.string.group_favorites),
+            noStore = stringResource(R.string.group_no_store),
+            noCategory = stringResource(R.string.category_none),
+            cards = { resources.getQuantityString(R.plurals.store_cards, it, it) },
+            progress = { done, total -> resources.getString(R.string.list_progress, done, total) },
+        )
+        // Groupes ouverts par onglet (affichage Groupes).
+        var open by remember { mutableStateOf(mapOf<String, Set<String>>()) }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            fun style(scope: String) = EntriesStyle(
+                layout = actions.layout,
+                columns = (maxWidth / 120.dp).toInt().coerceAtLeast(2),
+                loadPhoto = loadPhoto,
+                open = open[scope].orEmpty(),
+                onToggle = { g -> val cur = open[scope].orEmpty(); open = open + (scope to (if (g in cur) cur - g else cur + g)) },
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 88.dp),
+            ) {
+                item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { banners() } }
+                when (tab) {
+                    Tab.Cards -> cards(snapshot, style("cards"), labels, actions.onOpenCard)
+                    Tab.Stores -> stores(snapshot, readOnly, style("stores"), labels, actions.onOpenStore)
+                    Tab.Products -> {
+                        item {
+                            OutlinedTextField(
+                                value = productQuery,
+                                onValueChange = { productQuery = it },
+                                placeholder = { Text(stringResource(R.string.products_search)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
+                        products(snapshot, productQuery, productCategory, { productCategory = it }, readOnly, style("products"), labels, actions.onOpenProduct) {
+                            addToList = it
+                        }
                     }
-                    products(snapshot, productQuery, productCategory, { productCategory = it }, readOnly, loadPhoto, actions.onOpenProduct) { addToList = it }
+                    Tab.Lists -> lists(snapshot, style("lists"), labels, actions.onOpenList)
                 }
-                Tab.Lists -> lists(snapshot, loadPhoto, actions.onOpenList)
             }
         }
     }
@@ -246,6 +273,8 @@ fun HomeScreen(
         SettingsDialog(
             uiScale = actions.uiScale,
             onSetUiScale = actions.onSetUiScale,
+            layout = actions.layout,
+            onSetLayout = actions.onSetLayout,
             photoSize = actions.photoSize,
             readOnly = readOnly,
             onSetPhotoSize = actions.onSetPhotoSize,
@@ -270,55 +299,80 @@ private fun LazyListScope.empty(text: Int) = item {
     )
 }
 
-private fun LazyListScope.cards(snapshot: Snapshot, loadPhoto: PhotoLoader, onOpen: (String) -> Unit) {
+@Composable
+private fun cardsCount(n: Int) = pluralStringResource(R.plurals.count_cards, n, n)
+
+private fun LazyListScope.cards(snapshot: Snapshot, style: EntriesStyle, labels: HomeLabels, onOpen: (String) -> Unit) {
     // Favorites d'abord, puis par nom.
     val cards = snapshot.activeCards().sortedWith(compareBy<MarkGoCard>({ !it.favorite }, { it.name.lowercase() }))
     if (cards.isEmpty()) empty(R.string.cards_empty)
-    items(cards, key = { it.id }) { card ->
-        ListItem(
-            modifier = Modifier.clickable { onOpen(card.id) },
-            leadingContent = { EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON), loadPhoto, bgColor = card.bgColor) },
-            supportingContent = {
-                val store = snapshot.store(card.storeId)?.name
-                val code = card.cardNumber ?: card.barcode?.value
-                val demo = if (card.demo) stringResource(R.string.demo_label) else null
-                listOfNotNull(demo, store, code).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 1) }
-            },
-            trailingContent = if (card.favorite) {
-                { IconRes(R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
-            } else null,
-        ) {
-            Text(card.name)
-        }
-        HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
+    fun entry(card: MarkGoCard) = Entry(
+        key = card.id,
+        title = card.name,
+        subtitle = listOfNotNull(
+            labels.demo.takeIf { card.demo },
+            snapshot.store(card.storeId)?.name,
+            card.cardNumber ?: card.barcode?.value,
+        ).joinToString(" · "),
+        icon = { h ->
+            EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON), style.loadPhoto, height = h, bgColor = card.bgColor)
+        },
+        photo = snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.FRONT) ?: snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON),
+        wide = true,
+        star = card.favorite,
+        onClick = { onOpen(card.id) },
+    )
+    val groups = if (style.layout == BrowseLayout.SECTIONS) {
+        // Favorites, puis par magasin, « Sans magasin » à la fin.
+        val favorites = cards.filter { it.favorite }
+        val byStore = cards.filter { !it.favorite }.groupBy { snapshot.store(it.storeId)?.name.orEmpty() }.toList()
+            .sortedWith(compareBy<Pair<String, List<MarkGoCard>>> { it.first.isEmpty() }.thenBy { it.first.lowercase() })
+        buildList {
+            if (favorites.isNotEmpty()) add(labels.favorites to favorites)
+            byStore.forEach { (store, group) -> add(store.ifEmpty { labels.noStore } to group) }
+        }.map { (t, g) -> t to g.map(::entry) }
+    } else {
+        listOf("" to cards.map(::entry))
     }
+    entries("cards", groups, style, { cardsCount(it) })
 }
 
-private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, loadPhoto: PhotoLoader, onOpen: (String) -> Unit) {
+/** Textes utilisés hors composition par les onglets. */
+private class HomeLabels(
+    val demo: String,
+    val favorites: String,
+    val noStore: String,
+    val noCategory: String,
+    val cards: (Int) -> String,
+    val progress: (Int, Int) -> String,
+)
+
+private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, style: EntriesStyle, labels: HomeLabels, onOpen: (String) -> Unit) {
     val stores = snapshot.activeStores().sortedBy { it.name.lowercase() }
     val cardsByStore = snapshot.activeCards().groupingBy { it.storeId }.eachCount()
     if (stores.isEmpty()) empty(R.string.stores_empty)
-    items(stores, key = { it.id }) { store ->
+    fun entry(store: com.gregzero.markgo.core.Store): Entry {
         val count = cardsByStore[store.id] ?: 0
-        ListItem(
-            modifier = if (readOnly) Modifier else Modifier.clickable { onOpen(store.id) },
-            leadingContent = { EntityIcon(IconShape.Store, store.name, store.color, store.textColor, store.iconText, snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON), loadPhoto, bgColor = store.bgColor) },
-            supportingContent = {
-                val demo = if (store.demo) stringResource(R.string.demo_label) else null
-                val cards = if (count > 0) pluralStringResource(R.plurals.store_cards, count, count) else null
-                Column {
-                    listOfNotNull(demo, store.address, cards).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 2) }
-                    store.notes?.let { Text(it, maxLines = 2) }
-                }
+        return Entry(
+            key = store.id,
+            title = store.name,
+            subtitle = listOfNotNull(labels.demo.takeIf { store.demo }, store.address, count.takeIf { it > 0 }?.let(labels.cards), store.notes)
+                .joinToString(" · "),
+            icon = { h ->
+                EntityIcon(IconShape.Store, store.name, store.color, store.textColor, store.iconText, snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON), style.loadPhoto, height = h, bgColor = store.bgColor)
             },
-        ) {
-            Text(store.name)
-        }
-        HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
+            photo = snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON),
+            onClick = if (readOnly) null else { { onOpen(store.id) } },
+        )
     }
+    val groups = if (style.layout == BrowseLayout.SECTIONS) {
+        stores.groupBy { initialOf(it.name) }.toList().sortedBy { if (it.first == "#") "~" else it.first }.map { (t, g) -> t to g.map(::entry) }
+    } else {
+        listOf("" to stores.map(::entry))
+    }
+    entries("stores", groups, style, { pluralStringResource(R.plurals.count_stores, it, it) })
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 private fun LazyListScope.products(
     snapshot: Snapshot,
     query: String,
@@ -326,7 +380,8 @@ private fun LazyListScope.products(
     category: String?,
     onCategory: (String?) -> Unit,
     readOnly: Boolean,
-    loadPhoto: PhotoLoader,
+    style: EntriesStyle,
+    labels: HomeLabels,
     onOpen: (String) -> Unit,
     onLongPress: (Product) -> Unit,
 ) {
@@ -334,77 +389,67 @@ private fun LazyListScope.products(
     val selected = category?.takeIf { c -> all.any { (it.category ?: "") == c } }
     fun subtitle(p: Product) = listOfNotNull(p.category, snapshot.store(p.storeId)?.name, p.barcode?.value).joinToString(" · ")
     val products = filterProducts(all, query, selected) { "${it.name} ${it.brand.orEmpty()} ${subtitle(it)} ${it.notes.orEmpty()}" }
-    if (all.isNotEmpty()) {
+    if (all.isNotEmpty() && style.layout != BrowseLayout.SECTIONS) {
         item(key = "categories") {
             CategoryChips(all, selected, onCategory, Modifier.padding(horizontal = 16.dp))
         }
     }
     if (products.isEmpty()) empty(if (all.isEmpty()) R.string.products_empty else R.string.products_no_match)
-    val groups = if (selected == null) groupByCategory(products) else listOf(selected to products)
-    groups.forEach { (c, group) ->
-        if (selected == null) item(key = "h:$c") { GroupHeader(c.ifEmpty { stringResource(R.string.category_none) }) }
-        productItems(snapshot, group, readOnly, loadPhoto, onOpen, onLongPress, ::subtitle)
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-private fun LazyListScope.productItems(
-    snapshot: Snapshot,
-    products: List<Product>,
-    readOnly: Boolean,
-    loadPhoto: PhotoLoader,
-    onOpen: (String) -> Unit,
-    onLongPress: (Product) -> Unit,
-    subtitle: (Product) -> String,
-) {
-    items(products, key = { it.id }) { p ->
-        ListItem(
-            // Appui long : ajouter à une liste (0.5.1).
-            modifier = if (readOnly) Modifier else Modifier.combinedClickable(onClick = { onOpen(p.id) }, onLongClick = { onLongPress(p) }),
-            leadingContent = { EntityIcon(IconShape.Product, p.name, null, null, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), loadPhoto) },
-            supportingContent = {
-                val demo = if (p.demo) stringResource(R.string.demo_label) else null
-                Column {
-                    p.brand?.let { Text(it, maxLines = 1) }
-                    listOfNotNull(demo, subtitle(p).ifEmpty { null }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Text(it, maxLines = 1) }
-                }
-            },
-        ) {
-            Text(p.name)
-        }
-        HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
-    }
+    val chosen = if (style.layout == BrowseLayout.SECTIONS) null else selected
+    val groups = if (chosen == null) groupByCategory(products) else listOf(chosen to products)
+    fun entry(p: Product) = Entry(
+        key = p.id,
+        title = p.name,
+        subtitle = listOfNotNull(labels.demo.takeIf { p.demo }, p.brand, subtitle(p).ifEmpty { null }).joinToString(" · "),
+        icon = { h -> EntityIcon(IconShape.Product, p.name, null, null, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), style.loadPhoto, height = h) },
+        photo = snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO),
+        onClick = if (readOnly) null else { { onOpen(p.id) } },
+        // Appui long : ajouter à une liste (0.5.1).
+        onLongClick = if (readOnly) null else { { onLongPress(p) } },
+    )
+    entries(
+        "products",
+        groups.map { (c, g) -> c.ifEmpty { labels.noCategory } to g.map(::entry) },
+        style,
+        { pluralStringResource(R.plurals.browse_count, it, it) },
+        headers = chosen == null,
+        expandAll = query.isNotBlank(),
+    )
 }
 
 /** Listes de courses en cours, puis les listes archivées (repliées). */
-private fun LazyListScope.lists(snapshot: Snapshot, loadPhoto: PhotoLoader, onOpen: (String) -> Unit) {
+private fun LazyListScope.lists(snapshot: Snapshot, style: EntriesStyle, labels: HomeLabels, onOpen: (String) -> Unit) {
     val active = snapshot.activeLists().sortedBy { it.name.lowercase() }
     val archived = snapshot.archivedLists().sortedByDescending { it.updatedAt }
     if (active.isEmpty()) empty(R.string.lists_empty)
-    items(active, key = { it.id }) { ListRow(snapshot, it, onOpen) }
+    fun entry(list: ShoppingList): Entry {
+        val items = snapshot.listItems(list.id)
+        return Entry(
+            key = list.id,
+            title = list.name,
+            subtitle = listOfNotNull(labels.demo.takeIf { list.demo }, snapshot.store(list.storeId)?.name, labels.progress(items.count { it.checked }, items.size))
+                .joinToString(" · "),
+            icon = { h -> OutlineIcon(IconShape.List, list.name, null, height = h) },
+            onClick = { onOpen(list.id) },
+        )
+    }
+    val groups = if (style.layout == BrowseLayout.SECTIONS) {
+        // Par magasin, « Sans magasin » à la fin.
+        active.groupBy { snapshot.store(it.storeId)?.name.orEmpty() }.toList()
+            .sortedWith(compareBy<Pair<String, List<ShoppingList>>> { it.first.isEmpty() }.thenBy { it.first.lowercase() })
+            .map { (t, g) -> t.ifEmpty { labels.noStore } to g.map(::entry) }
+    } else {
+        listOf("" to active.map(::entry))
+    }
+    entries("lists", groups, style, { pluralStringResource(R.plurals.count_lists, it, it) })
     if (archived.isNotEmpty()) {
         item(key = "archived") {
             var open by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { open = !open }, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text((if (open) "▾ " else "▸ ") + stringResource(R.string.lists_archived, archived.size))
             }
-            if (open) Column { archived.forEach { ListRow(snapshot, it, onOpen) } }
+            if (open) Column { archived.forEach { EntryRow(entry(it), 40.dp) } }
         }
     }
 }
 
-@Composable
-private fun ListRow(snapshot: Snapshot, list: ShoppingList, onOpen: (String) -> Unit) {
-    val items = snapshot.listItems(list.id)
-    val store = snapshot.store(list.storeId)?.name
-    val demo = if (list.demo) stringResource(R.string.demo_label) else null
-    val progress = stringResource(R.string.list_progress, items.count { it.checked }, items.size)
-    ListItem(
-        modifier = Modifier.clickable { onOpen(list.id) },
-        leadingContent = { OutlineIcon(IconShape.List, list.name, null) },
-        supportingContent = { Text(listOfNotNull(demo, store, progress).joinToString(" · "), maxLines = 1) },
-    ) {
-        Text(list.name)
-    }
-    HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
-}

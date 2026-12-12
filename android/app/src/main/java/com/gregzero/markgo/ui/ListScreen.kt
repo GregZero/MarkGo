@@ -83,6 +83,9 @@ class ListActions(
     val onArchive: (Boolean) -> Unit,
     val onCopy: (String) -> Unit,
     val onDelete: () -> Unit,
+    /** Mise en page de « Parcourir », réglage commun (0.6.7). */
+    val layout: BrowseLayout = BrowseLayout.ROWS,
+    val onSetLayout: (BrowseLayout) -> Unit = {},
 )
 
 /** Quantité affichée : « 2 », « 1,5 kg ». */
@@ -342,6 +345,8 @@ private fun AddItemRow(snapshot: Snapshot, listName: String, actions: ListAction
                 onAdd = { actions.onAdd(it, null, null) },
                 onSaveItem = actions.onSaveItem,
                 onRemoveItem = actions.onDeleteItem,
+                layout = actions.layout,
+                onLayout = actions.onSetLayout,
                 onDismiss = { browsing = false },
             )
         }

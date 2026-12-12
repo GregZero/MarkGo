@@ -99,6 +99,8 @@ data class UiState(
     val photoSize: PhotoSize = PhotoSize.NORMAL,
     /** Taille de l'interface sur cet appareil (0.7.0). */
     val uiScale: UiScale = UiScale.NORMAL,
+    /** Affichage des listes sur cet appareil (0.6.7), aussi dans « Parcourir ». */
+    val layout: BrowseLayout = BrowseLayout.ROWS,
 )
 
 /**
@@ -130,6 +132,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 lastListId = prefs.getString(KEY_LAST_LIST, null),
                 photoSize = runCatching { PhotoSize.valueOf(prefs.getString(KEY_PHOTO_SIZE, null)!!) }.getOrDefault(PhotoSize.NORMAL),
                 uiScale = runCatching { UiScale.valueOf(prefs.getString(KEY_UI_SCALE, null)!!) }.getOrDefault(UiScale.NORMAL),
+                layout = runCatching { BrowseLayout.valueOf(prefs.getString(KEY_LAYOUT, null)!!) }.getOrDefault(BrowseLayout.ROWS),
             )
         }
         val saved = prefs.getString(KEY_TREE, null)?.toUri()
@@ -485,6 +488,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(uiScale = scale) }
     }
 
+    fun setLayout(layout: BrowseLayout) {
+        prefs.edit { putString(KEY_LAYOUT, layout.name) }
+        _state.update { it.copy(layout = layout) }
+    }
+
     fun setPhotoSize(size: PhotoSize) {
         prefs.edit { putString(KEY_PHOTO_SIZE, size.name) }
         _state.update { it.copy(photoSize = size) }
@@ -823,6 +831,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_LAST_LIST = "lastListId"
         const val KEY_PHOTO_SIZE = "photoSize"
         const val KEY_UI_SCALE = "uiScale"
+        /** Clé reprise de « Parcourir » (0.6.6). */
+        const val KEY_LAYOUT = "browse_layout"
         const val CARD_RATIO = 1.586f
         const val PENDING = "pending:"
         const val PERF_SAVE = "Enregistrement (arrière-plan)"

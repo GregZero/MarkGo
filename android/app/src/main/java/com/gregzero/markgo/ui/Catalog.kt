@@ -1,6 +1,5 @@
 package com.gregzero.markgo.ui
 
-import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -39,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
@@ -119,9 +117,7 @@ internal fun CategoryChips(all: List<Product>, selected: String?, onSelect: (Str
 }
 
 /** Mises en page pour parcourir le catalogue depuis une liste (0.6.6), au choix et mémorisée sur l'appareil. */
-internal enum class BrowseLayout { ROWS, GRID, SECTIONS }
-
-private const val BROWSE_LAYOUT_PREF = "browse_layout"
+enum class BrowseLayout { ROWS, GRID, SECTIONS }
 
 /**
  * Parcourir le catalogue et ajouter des articles à une liste, en plein écran ; reste ouvert pour en ajouter plusieurs.
@@ -138,12 +134,11 @@ internal fun BrowseDialog(
     onAdd: (Product) -> Unit,
     onSaveItem: (MarkGoItem, Stored<MarkGoItem>) -> Unit,
     onRemoveItem: (Stored<MarkGoItem>) -> Unit,
+    /** Mise en page, réglage commun à tous les écrans (0.6.7). */
+    layout: BrowseLayout,
+    onLayout: (BrowseLayout) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val prefs = LocalContext.current.getSharedPreferences("markgo", Context.MODE_PRIVATE)
-    var layout by remember {
-        mutableStateOf(runCatching { BrowseLayout.valueOf(prefs.getString(BROWSE_LAYOUT_PREF, null)!!) }.getOrDefault(BrowseLayout.ROWS))
-    }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var added by rememberSaveable { mutableIntStateOf(0) }
@@ -197,7 +192,7 @@ internal fun BrowseDialog(
                     BrowseLayout.entries.forEachIndexed { i, l ->
                         SegmentedButton(
                             selected = layout == l,
-                            onClick = { layout = l; prefs.edit().putString(BROWSE_LAYOUT_PREF, l.name).apply() },
+                            onClick = { onLayout(l) },
                             shape = SegmentedButtonDefaults.itemShape(i, BrowseLayout.entries.size),
                         ) { Text(stringResource(labels[i])) }
                     }

@@ -136,6 +136,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 photoSize = state.photoSize,
                 uiScale = state.uiScale,
                 onSetUiScale = vm::setUiScale,
+                layout = state.layout,
+                onSetLayout = vm::setLayout,
                 onSetPhotoSize = vm::setPhotoSize,
                 onShrinkPhotos = vm::shrinkPhotos,
             ),
@@ -215,6 +217,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         onArchive = { vm.setArchived(listFolder.list, it) },
                         onCopy = { vm.copyList(id, it) },
                         onDelete = { vm.deleteList(listFolder.list) },
+                        layout = state.layout,
+                        onSetLayout = vm::setLayout,
                     ),
                 )
             }
