@@ -72,9 +72,9 @@ class SafFolderStore(
     override fun readBytes(path: String): ByteArray? {
         val id = findId(path) ?: return null
         val signature = signatures[path]?.takeIf { it.id == id }
-        if (signature != null) contents[path]?.let { (sig, bytes) -> if (sig == signature) return bytes }
+        if (signature != null) contents[path]?.let { (sig, bytes) -> if (sig == signature) return bytes.also { Perf.count(READ_CACHED) } }
         return try {
-            resolver.openInputStream(docUri(id))?.use { it.readBytes() }?.also { bytes ->
+            Perf.time(if (path.endsWith(".jpg")) READ_PHOTO else READ) { resolver.openInputStream(docUri(id))?.use { it.readBytes() } }?.also { bytes ->
                 // Les photos ne sont pas gardées ici : elles ont leur propre cache, déjà décodé.
                 if (signature != null && signature.size == bytes.size.toLong() && bytes.size <= MAX_CACHED && !path.endsWith(".jpg")) {
                     contents[path] = signature to bytes
@@ -106,7 +106,9 @@ class SafFolderStore(
      *   fichier en mode troncature, en une seule écriture. On ne supprime jamais puis recrée :
      *   Syncthing verrait une suppression et la propagerait.
      */
-    override fun writeBytesAtomic(path: String, bytes: ByteArray) {
+    override fun writeBytesAtomic(path: String, bytes: ByteArray) = Perf.time(WRITE) { write(path, bytes) }
+
+    private fun write(path: String, bytes: ByteArray) {
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val parentId = ensureDir(parentPath)
@@ -162,7 +164,9 @@ class SafFolderStore(
         return children(parentId).firstOrNull { it.name == name }?.also { remember(path, it) }?.id
     }
 
-    private fun children(parentId: String): List<Child> {
+    private fun children(parentId: String): List<Child> = Perf.time(LIST) { query(parentId) }
+
+    private fun query(parentId: String): List<Child> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
         val projection = arrayOf(
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE,
@@ -194,5 +198,10 @@ class SafFolderStore(
     private companion object {
         /** Taille maximale d'un fichier gardé en mémoire (les journaux d'achats restent bien en dessous). */
         const val MAX_CACHED = 2 * 1024 * 1024
+        const val LIST = "Dossier : lister"
+        const val READ = "Fichier : lire"
+        const val READ_CACHED = "Fichier : repris de la mémoire"
+        const val READ_PHOTO = "Photo : lire le fichier"
+        const val WRITE = "Fichier : écrire"
     }
 }

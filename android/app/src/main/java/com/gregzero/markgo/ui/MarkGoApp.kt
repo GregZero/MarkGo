@@ -130,6 +130,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onAddToList = vm::addToList,
                 onOpenProblems = { vm.navigate(Screen.Problems) },
                 onExport = { exportLauncher.launch(FolderExport.fileName()) },
+                onOpenPerformance = { vm.navigate(Screen.Performance) },
             ),
             lists = sortedLists(snapshot, state.lastListId),
             lastListId = state.lastListId,
@@ -145,6 +146,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onRestoreList = vm::restoreList,
             onEmpty = vm::emptyTrash,
         )
+        Screen.Performance -> PerfScreen(snapshot, onBack = { vm.back() })
         Screen.History -> HistoryScreen(snapshot, folder.history, onBack = { vm.back() })
         Screen.Problems -> ProblemsScreen(
             snapshot = snapshot,

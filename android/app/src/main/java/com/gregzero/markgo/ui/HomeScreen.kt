@@ -80,6 +80,7 @@ class HomeActions(
     val onAddToList: (String, Product) -> Unit,
     val onOpenProblems: () -> Unit,
     val onExport: () -> Unit,
+    val onOpenPerformance: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -146,6 +147,10 @@ fun HomeScreen(
                             DropdownMenuItem(
                                 text = { Text(if (issues > 0) stringResource(R.string.problems_menu_count, issues) else stringResource(R.string.problems_menu)) },
                                 onClick = { menu = false; actions.onOpenProblems() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.perf_menu)) },
+                                onClick = { menu = false; actions.onOpenPerformance() },
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.export_zip)) },

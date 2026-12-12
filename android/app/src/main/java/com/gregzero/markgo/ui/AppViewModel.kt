@@ -35,6 +35,7 @@ import com.gregzero.markgo.core.Snapshot
 import com.gregzero.markgo.core.Stored
 import com.gregzero.markgo.core.Timestamps
 import com.gregzero.markgo.core.photoPath
+import com.gregzero.markgo.data.Perf
 import com.gregzero.markgo.data.SafFolderStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +66,8 @@ sealed interface Screen {
     data object History : Screen
     /** Conflits Syncthing, fichiers illisibles et listes incomplètes (0.6.0). */
     data object Problems : Screen
+    /** Temps mesurés dans l'appli (0.6.3). */
+    data object Performance : Screen
 
     companion object {
         val Cards = Home(Tab.Cards)
@@ -165,7 +168,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.Home -> Screen.Cards
             is Screen.CardDetail -> Screen.Cards
             is Screen.StoreEdit -> Screen.Home(Tab.Stores)
-            Screen.Trash, Screen.History, Screen.Problems -> Screen.Cards
+            Screen.Trash, Screen.History, Screen.Problems, Screen.Performance -> Screen.Cards
             is Screen.ProductEdit -> s.addToList?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Products)
             is Screen.ListView -> Screen.Home(Tab.Lists)
             is Screen.CardEdit -> s.id?.let { Screen.CardDetail(it) } ?: Screen.Cards
@@ -174,17 +177,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun saveCard(card: Card, original: Stored<Card>?, photos: Map<String, String?>) = io {
-        val now = Timestamps.now()
-        folder!!.saveCard(card.copy(updatedAt = now), original?.raw)
-        applyPhotos(MarkGoFolder.CARDS, card.id, photos)
-        loadNow(Screen.CardDetail(card.id))
+    fun saveCard(card: Card, original: Stored<Card>?, photos: Map<String, String?>) {
+        val saved = card.copy(updatedAt = Timestamps.now())
+        val ops = photoOps(MarkGoFolder.CARDS, card.id, photos)
+        optimistic(Screen.CardDetail(card.id), { s ->
+            s.copy(cards = s.cards + (card.id to stored(saved, original, "${MarkGoFolder.CARDS}/${card.id}.json")), photos = ops.applyTo(s.photos))
+        }) {
+            folder!!.saveCard(saved, original?.raw)
+            ops.write()
+        }
     }
 
-    fun toggleFavorite(stored: Stored<Card>) = io {
-        val card = stored.value
-        folder!!.saveCard(card.copy(favorite = !card.favorite, updatedAt = Timestamps.now()), stored.raw)
-        loadNow()
+    fun toggleFavorite(stored: Stored<Card>) {
+        val card = stored.value.let { it.copy(favorite = !it.favorite, updatedAt = Timestamps.now()) }
+        optimistic(null, { s -> s.copy(cards = s.cards + (card.id to stored.copy(value = card))) }) {
+            folder!!.saveCard(card, stored.raw)
+        }
     }
 
     fun deleteCard(stored: Stored<Card>) = io {
@@ -203,10 +211,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadNow()
     }
 
-    fun saveStore(store: Store, original: Stored<Store>?, photos: Map<String, String?>) = io {
-        folder!!.saveStore(store.copy(updatedAt = Timestamps.now()), original?.raw)
-        applyPhotos(MarkGoFolder.STORES, store.id, photos)
-        loadNow(Screen.Home(Tab.Stores))
+    fun saveStore(store: Store, original: Stored<Store>?, photos: Map<String, String?>) {
+        val saved = store.copy(updatedAt = Timestamps.now())
+        val ops = photoOps(MarkGoFolder.STORES, store.id, photos)
+        optimistic(Screen.Home(Tab.Stores), { s ->
+            s.copy(stores = s.stores + (store.id to stored(saved, original, "${MarkGoFolder.STORES}/${store.id}.json")), photos = ops.applyTo(s.photos))
+        }) {
+            folder!!.saveStore(saved, original?.raw)
+            ops.write()
+        }
     }
 
     fun deleteStore(stored: Stored<Store>) = io {
@@ -251,21 +264,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun ready(): FolderState.Ready = _state.value.folder as FolderState.Ready
 
-    fun saveProduct(product: Product, original: Stored<Product>?, photos: Map<String, String?>, addToList: String?, check: Boolean) = io {
-        val f = folder!!
-        f.saveProduct(product.copy(updatedAt = Timestamps.now()), original?.raw)
-        applyPhotos(MarkGoFolder.PRODUCTS, product.id, photos)
-        if (original == null && addToList != null) {
-            // Article créé depuis une liste : ajouté, et coché s'il vient d'un scan en magasin.
-            val now = Timestamps.now()
-            val item = ListItem(id = newId(), productId = product.id, unit = product.defaultUnit, createdAt = now, updatedAt = now)
-            f.saveItem(addToList, item)
-            if (check) {
-                val snapshot = f.load()
-                f.setChecked(deviceId, snapshot, f.loadHistory(), addToList, snapshot.lists[addToList]!!.items[item.id]!!, true)
+    fun saveProduct(product: Product, original: Stored<Product>?, photos: Map<String, String?>, addToList: String?, check: Boolean) {
+        val now = Timestamps.now()
+        val saved = product.copy(updatedAt = now)
+        val ops = photoOps(MarkGoFolder.PRODUCTS, product.id, photos)
+        // Article créé depuis une liste : ajouté, et coché s'il vient d'un scan en magasin.
+        val item = if (original == null && addToList != null) {
+            ListItem(id = newId(), productId = product.id, unit = product.defaultUnit, createdAt = now, updatedAt = now)
+        } else null
+        val screen = addToList?.let { id -> Screen.ListView(id) } ?: Screen.Home(Tab.Products)
+        optimistic(screen, { s ->
+            val withProduct = s.copy(
+                products = s.products + (product.id to stored(saved, original, "${MarkGoFolder.PRODUCTS}/${product.id}.json")),
+                photos = ops.applyTo(s.photos),
+            )
+            if (item == null) withProduct else withProduct.withItem(addToList!!, Stored(if (check) item.copy(checked = true, checkedAt = now) else item))
+        }) {
+            val f = folder!!
+            f.saveProduct(saved, original?.raw)
+            ops.write()
+            if (item != null) {
+                f.saveItem(addToList!!, item)
+                if (check) {
+                    val snapshot = f.load()
+                    f.setChecked(deviceId, snapshot, f.loadHistory(), addToList, snapshot.lists[addToList]!!.items[item.id]!!, true)
+                }
             }
         }
-        loadNow(addToList?.let { id -> Screen.ListView(id) } ?: Screen.Home(Tab.Products))
     }
 
     fun deleteProduct(stored: Stored<Product>) = io {
@@ -310,32 +335,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Ajoute un article du catalogue ([product]) ou un texte libre ([name]). Un produit déjà présent non coché n'est pas doublé. */
-    fun addItem(listId: String, product: Product?, name: String?, quantity: Double?) = io {
-        val f = folder!!
-        val snapshot = ready().snapshot
+    fun addItem(listId: String, product: Product?, name: String?, quantity: Double?) {
+        val snapshot = (_state.value.folder as? FolderState.Ready)?.snapshot ?: return
         if (product != null && snapshot.listItems(listId).any { !it.checked && it.productId == product.id }) {
-            toast(getApplication<Application>().getString(R.string.list_already, product.name))
-            return@io
+            Toast.makeText(getApplication(), getApplication<Application>().getString(R.string.list_already, product.name), Toast.LENGTH_SHORT).show()
+            return
         }
         val now = Timestamps.now()
-        f.saveItem(
-            listId,
-            ListItem(
-                id = newId(), productId = product?.id, name = if (product == null) name?.trim() else null,
-                quantity = quantity, unit = product?.defaultUnit, createdAt = now, updatedAt = now,
-            ),
+        val item = ListItem(
+            id = newId(), productId = product?.id, name = if (product == null) name?.trim() else null,
+            quantity = quantity, unit = product?.defaultUnit, createdAt = now, updatedAt = now,
         )
-        loadNow()
+        optimistic(null, { it.withItem(listId, Stored(item)) }) { folder!!.saveItem(listId, item) }
     }
 
     /** Article créé depuis une liste (fiche courte), puis ajouté à cette liste. */
-    fun createProductAndAdd(listId: String, name: String, brand: String?, category: String?, quantity: Double?) = io {
-        val f = folder!!
+    fun createProductAndAdd(listId: String, name: String, brand: String?, category: String?, quantity: Double?) {
         val now = Timestamps.now()
         val product = Product(id = newId(), name = name.trim(), brand = brand, category = category, createdAt = now, updatedAt = now)
-        f.saveProduct(product)
-        f.saveItem(listId, ListItem(id = newId(), productId = product.id, quantity = quantity, createdAt = now, updatedAt = now))
-        loadNow()
+        val item = ListItem(id = newId(), productId = product.id, quantity = quantity, createdAt = now, updatedAt = now)
+        optimistic(null, { s -> s.copy(products = s.products + (product.id to Stored(product))).withItem(listId, Stored(item)) }) {
+            folder!!.saveProduct(product)
+            folder!!.saveItem(listId, item)
+        }
     }
 
     /** « Ajouter à une liste » depuis l'onglet Articles ou la fiche d'un article. */
@@ -346,9 +368,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { toast(getApplication<Application>().getString(R.string.added_to_list, product.name, list)) }
     }
 
-    fun saveItem(listId: String, item: ListItem, original: Stored<ListItem>) = io {
-        folder!!.saveItem(listId, item.copy(updatedAt = Timestamps.now()), original.raw)
-        loadNow()
+    fun saveItem(listId: String, item: ListItem, original: Stored<ListItem>) {
+        val saved = item.copy(updatedAt = Timestamps.now())
+        optimistic(null, { it.withItem(listId, original.copy(value = saved)) }) { folder!!.saveItem(listId, saved, original.raw) }
     }
 
     /** Article en texte libre : crée l'article du catalogue de même nom et l'y relie. */
@@ -364,18 +386,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         toast(getApplication<Application>().getString(R.string.list_added_to_catalogue, name))
     }
 
-    fun deleteItem(listId: String, stored: Stored<ListItem>) = io {
-        folder!!.deleteItem(listId, stored)
-        loadNow()
+    fun deleteItem(listId: String, stored: Stored<ListItem>) {
+        val now = Timestamps.now()
+        optimistic(null, { it.withItem(listId, stored.copy(value = stored.value.copy(deletedAt = now, updatedAt = now))) }) {
+            folder!!.deleteItem(listId, stored, now)
+        }
     }
 
     /** Coche ou décoche, en écrivant l'achat ou son annulation dans l'historique (DATA_FORMAT.md § 8). */
-    fun setChecked(listId: String, itemId: String, checked: Boolean) = io {
-        val f = folder!!
-        val snapshot = f.load()
-        val stored = snapshot.lists[listId]?.items?.get(itemId) ?: return@io
-        f.setChecked(deviceId, snapshot, f.loadHistory(), listId, stored, checked)
-        loadNow()
+    fun setChecked(listId: String, itemId: String, checked: Boolean) {
+        val ready = _state.value.folder as? FolderState.Ready ?: return
+        val snapshot = ready.snapshot
+        val stored = snapshot.lists[listId]?.items?.get(itemId) ?: return
+        if (stored.value.checked == checked) return
+        val now = Timestamps.now()
+        val item = stored.value.copy(checked = checked, checkedAt = if (checked) now else null, updatedAt = now)
+        optimistic(null, { it.withItem(listId, stored.copy(value = item)) }) {
+            val f = folder!!
+            // Décocher annule le dernier achat : l'historique est relu, un achat écrit à l'instant peut y manquer encore.
+            f.setChecked(deviceId, snapshot, if (checked) ready.history else f.loadHistory(), listId, stored, checked, now)
+        }
     }
 
     /**
@@ -519,19 +549,80 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Écrit ou efface les photos d'une fiche ([photos] : nom → chemin actuel, clé provisoire ou null). À appeler dans [io]. */
-    private fun applyPhotos(dir: String, id: String, photos: Map<String, String?>) {
-        val f = folder!!
-        // Photos connues au dernier chargement : inutile de relire tout le dossier ici.
-        val existing = (_state.value.folder as? FolderState.Ready)?.snapshot?.photos ?: f.load().photos
+    /** Photos d'une fiche à écrire ou effacer, préparées au moment d'« Enregistrer ». */
+    private inner class PhotoOps(val saves: Map<String, ByteArray>, val deletes: Set<String>) {
+        fun applyTo(photos: Set<String>): Set<String> = photos + saves.keys - deletes
+
+        /** À appeler dans [io]. */
+        fun write() {
+            val f = folder!!
+            for ((target, bytes) in saves) {
+                f.savePhoto(target, bytes)
+                inflightPhotos.remove(target)
+            }
+            deletes.forEach { f.deletePhoto(it) }
+        }
+    }
+
+    /** Photos enregistrées mais pas encore écrites dans le dossier, affichées en attendant. */
+    private val inflightPhotos = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
+    /**
+     * Prépare les photos d'une fiche ([photos] : nom → chemin actuel, clé provisoire ou null). Les nouvelles photos
+     * sont visibles tout de suite, avant même d'être écrites.
+     */
+    private fun photoOps(dir: String, id: String, photos: Map<String, String?>): PhotoOps {
+        val existing = (_state.value.folder as? FolderState.Ready)?.snapshot?.photos.orEmpty()
+        val saves = LinkedHashMap<String, ByteArray>()
+        val deletes = mutableSetOf<String>()
         for ((slot, value) in photos) {
             val target = photoPath(dir, id, slot)
             if (value == target) continue
             val bytes = value?.let { pendingPhotos.remove(it) }
             when {
-                bytes != null -> f.savePhoto(target, bytes)
-                value == null && target in existing -> f.deletePhoto(target)
+                bytes != null -> {
+                    saves[target] = bytes
+                    inflightPhotos[target] = bytes
+                    // Retouche : l'ancienne image du même nom ne doit plus s'afficher.
+                    photoCache.snapshot().keys.filter { it.startsWith("$target@") }.forEach { photoCache.remove(it) }
+                }
+                value == null && target in existing -> deletes += target
             }
+        }
+        return PhotoOps(saves, deletes)
+    }
+
+    private fun <T : com.gregzero.markgo.core.Entity> stored(value: T, original: Stored<T>?, path: String) =
+        Stored(value, original?.raw, original?.path ?: path)
+
+    private fun Snapshot.withItem(listId: String, item: Stored<ListItem>): Snapshot {
+        val list = lists[listId] ?: return this
+        return copy(lists = lists + (listId to list.copy(items = list.items + (item.value.id to item))))
+    }
+
+    /** Écritures en attente : le dossier n'est relu qu'après la dernière, pour ne pas faire clignoter l'écran. */
+    private val pendingWrites = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
+     * Enregistrement sans attente (0.6.3) : l'écran montre tout de suite le résultat ([change] appliqué aux données
+     * en mémoire) et [screen], puis [write] écrit dans le dossier en arrière-plan, qui est ensuite relu. En cas
+     * d'erreur, l'erreur s'affiche et la relecture montre ce qui a vraiment été écrit.
+     */
+    private fun optimistic(screen: Screen?, change: (Snapshot) -> Snapshot, write: suspend () -> Unit) {
+        _state.update { s ->
+            val ready = s.folder as? FolderState.Ready
+            val next = if (ready != null && !ready.readOnly) ready.copy(snapshot = change(ready.snapshot)) else s.folder
+            s.copy(folder = next, screen = screen ?: s.screen)
+        }
+        pendingWrites.incrementAndGet()
+        io {
+            try {
+                Perf.time(PERF_SAVE) { write() }
+            } catch (e: Exception) {
+                pendingWrites.decrementAndGet()
+                throw e
+            }
+            if (pendingWrites.decrementAndGet() == 0) loadNow()
         }
     }
 
@@ -553,8 +644,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return withContext(Dispatchers.IO) {
             runCatching {
                 val signature = store?.signature(key)
-                val bytes = pendingPhotos[key] ?: f.readPhoto(key)
-                bytes?.let { PhotoProcessor.decode(it, maxSide) }?.let { bitmap ->
+                val bytes = pendingPhotos[key] ?: inflightPhotos[key] ?: f.readPhoto(key)
+                bytes?.let { Perf.time(PERF_DECODE) { PhotoProcessor.decode(it, maxSide) } }?.let { bitmap ->
                     photoCache.put(cacheKey, CachedPhoto(bitmap.asImageBitmap(), bitmap.allocationByteCount, signature))
                     photoCache.get(cacheKey)?.image ?: bitmap.asImageBitmap()
                 }
@@ -569,7 +660,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun prunePhotoCache(photos: Set<String>) {
         for ((cacheKey, cached) in photoCache.snapshot()) {
             val key = cacheKey.substringBeforeLast('@')
-            if (key.startsWith(PENDING)) continue
+            if (key.startsWith(PENDING) || key in inflightPhotos) continue
             val current = store?.signature(key)
             if (key !in photos || current == null || current != cached.signature) photoCache.remove(cacheKey)
         }
@@ -617,7 +708,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Relit le dossier, puis affiche [screen] s'il est donné, en une seule mise à jour de l'écran. Seuls les fichiers
      * modifiés depuis la dernière lecture sont rouverts (voir [SafFolderStore]). À appeler dans [io].
      */
-    private fun loadNow(screen: Screen? = null) {
+    private fun loadNow(screen: Screen? = null) = Perf.time(PERF_RELOAD) { reloadFolder(screen) }
+
+    private fun reloadFolder(screen: Screen?) {
         val f = folder ?: return
         store?.invalidate()
         var status = f.status()
@@ -683,5 +776,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_LAST_LIST = "lastListId"
         const val CARD_RATIO = 1.586f
         const val PENDING = "pending:"
+        const val PERF_SAVE = "Enregistrement (arrière-plan)"
+        const val PERF_RELOAD = "Dossier : relecture complète"
+        const val PERF_DECODE = "Photo : décoder"
     }
 }

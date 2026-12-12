@@ -274,4 +274,12 @@
     <string name="browse_add">+ Ajouter</string>
     <string name="browse_in_list">✓ Dans la liste</string>
     <string name="browse_done">Terminé</string>
+    <string name="perf_title">Performances</string>
+    <string name="perf_menu">Performances</string>
+    <string name="perf_reset">Remettre à zéro</string>
+    <string name="perf_hint">Temps mesurés sur ce téléphone depuis le lancement (ou la remise à zéro), en millisecondes. Remettez à zéro, faites l\'action lente (par exemple enregistrer un article), puis revenez ici.</string>
+    <string name="perf_folder">Dossier : %1$d cartes, %2$d magasins, %3$d articles, %4$d listes (%5$d lignes), %6$d photos</string>
+    <string name="perf_empty">Aucune mesure pour l\'instant.</string>
+    <string name="perf_count">%1$d fois</string>
+    <string name="perf_line">%1$d fois · moyenne %2$s · max %3$s · dernier %4$s · total %5$s ms</string>
 </resources>
