@@ -4,6 +4,12 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.2] - 2026-12-12
+
+### Corrigé
+- **Appli Android lente après chaque enregistrement** (retour long après « Enregistrer » un article, une carte, une liste…) : l'appli relisait un à un tous les fichiers du dossier et redécodait toutes les photos à chaque modification. Elle ne rouvre plus que les fichiers qui ont changé (d'après leur date et leur taille), garde les photos déjà affichées, décode les icônes en petite taille et revient à l'écran précédent dès la relecture terminée. Les modifications venues d'un autre appareil par Syncthing restent prises en compte.
+- Page web : les photos déjà affichées ne sont plus rechargées après chaque enregistrement.
+
 ## [0.6.1] - 2026-12-09
 
 ### Corrigé
