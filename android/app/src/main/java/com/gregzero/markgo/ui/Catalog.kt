@@ -353,12 +353,16 @@ private fun GridTile(p: Product, photo: String?, stored: Stored<MarkGoItem>?, lo
     }
 }
 
+/**
+ * Titre d'un groupe dans une liste (rayon, jour, section de la corbeille ou des problèmes) : petites capitales grises,
+ * comme `h3.group` sur la page web (0.6.7). [start] : 0 dans un contenu déjà décalé.
+ */
 @Composable
-internal fun GroupHeader(text: String) {
+internal fun GroupHeader(text: String, start: androidx.compose.ui.unit.Dp = 16.dp) {
     Text(
         text.uppercase(java.util.Locale.FRANCE),
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = start, top = 16.dp, bottom = 4.dp),
     )
 }

@@ -1883,7 +1883,7 @@
       el("p", { class: "hint" }, "Chaque article coché est noté ici, sur tous vos appareils. Les suggestions « À racheter » en sont tirées."),
       !purchases.length && el("p", { class: "empty" }, "Aucun achat pour l'instant."),
       [...byDay].map(([day, list]) => [
-        el("h3", {}, day),
+        el("h3", { class: "group" }, day),
         el(
           "ul",
           { class: "items" },
@@ -1975,7 +1975,7 @@
       el("p", { class: "hint" }, "Les éléments supprimés restent ici, sur tous vos appareils, jusqu'à ce que vous vidiez la corbeille."),
       [["card", "Cartes"], ["store", "Magasins"], ["product", "Articles"], ["list", "Listes"]].map(([kind, title]) => {
         const group = all.filter((t) => t[0] === kind);
-        return group.length ? [el("h3", {}, `${title} (${group.length})`), group.map((t) => row(...t))] : null;
+        return group.length ? [el("h3", { class: "group" }, `${title} (${group.length})`), group.map((t) => row(...t))] : null;
       }),
       !all.length ? el("p", { class: "empty" }, "La corbeille est vide.") : null,
       el(
@@ -2105,7 +2105,7 @@
         : null,
       conflicts.length
         ? [
-            el("h3", {}, `Conflits de synchronisation (${conflicts.length})`),
+            el("h3", { class: "group" }, `Conflits de synchronisation (${conflicts.length})`),
             el(
               "p",
               { class: "hint" },
@@ -2116,7 +2116,7 @@
         : null,
       problems.length
         ? [
-            el("h3", {}, `Fichiers illisibles (${problems.length})`),
+            el("h3", { class: "group" }, `Fichiers illisibles (${problems.length})`),
             el(
               "p",
               { class: "hint" },
@@ -2127,7 +2127,7 @@
         : null,
       ignoredListFolders.length
         ? [
-            el("h3", {}, `Listes incomplètes (${ignoredListFolders.length})`),
+            el("h3", { class: "group" }, `Listes incomplètes (${ignoredListFolders.length})`),
             el("p", { class: "hint" }, "Le fichier _list.json de ces listes manque, sans doute en cours de synchronisation : elles sont masquées en attendant."),
             el("ul", {}, ignoredListFolders.map((id) => el("li", { class: "path" }, `lists/${id}`))),
           ]

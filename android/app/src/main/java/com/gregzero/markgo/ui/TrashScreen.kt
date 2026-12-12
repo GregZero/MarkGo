@@ -159,7 +159,7 @@ fun TrashScreen(
 
 @Composable
 private fun Section(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
+    GroupHeader(text)
 }
 
 @Composable

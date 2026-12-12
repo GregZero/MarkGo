@@ -237,7 +237,7 @@ private fun Version(
 
 @Composable
 private fun Section(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+    GroupHeader(text, start = 0.dp)
 }
 
 @Composable
