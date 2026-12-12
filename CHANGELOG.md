@@ -4,6 +4,15 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.6] - 2026-12-12
+
+### Modifié
+- **Parcourir les articles depuis une liste** (Android et web) : plein écran sur Android et grande fenêtre sur le web, au lieu d'une petite boîte. Trois mises en page au choix en haut de l'écran, mémorisées sur l'appareil :
+  - **Lignes** (par défaut) : grandes vignettes, bouton + pour ajouter, puis quantité réglable sur place avec − et + (− à 1 retire l'article de la liste) ; toucher la vignette affiche la photo en grand ;
+  - **Grille** : vignettes photo, toucher pour ajouter ou retirer, appui long (clic droit sur le web) pour voir la photo en grand ;
+  - **Rayons** : un bandeau par rayon, à ouvrir ou fermer ; une recherche ouvre les rayons qui ont un résultat.
+- Le bas de l'écran compte les articles ajoutés.
+
 ## [0.6.5] - 2026-12-12
 
 ### Modifié
