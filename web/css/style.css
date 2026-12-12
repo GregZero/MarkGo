@@ -316,3 +316,14 @@ button.round { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-s
 .browse-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
 .browse-foot .sub { color: var(--muted); }
 .browse input.search { width: 100%; max-width: none; }
+
+/* --- Affichage des listes dans tous les onglets : Lignes, Grille, Groupes (0.6.7) --- */
+.entries { display: flex; flex-direction: column; gap: 8px; }
+.entries h3.group:first-child { margin-top: 0; }
+.browse-tile .im svg { width: auto; height: 56px; }
+.browse-tile .im.wide { aspect-ratio: 1.586; }
+.browse-tile .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browse-tile .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entries .section-head { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.entries .section-head[aria-expanded="true"] { border-color: var(--primary); }
+.entries .grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }

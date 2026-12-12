@@ -457,6 +457,89 @@
     }
   }
 
+  // --- Affichage des listes : Lignes, Grille ou Groupes repliables, pour tous les onglets (0.6.7) ---
+
+  /** Même réglage que « Parcourir » (0.6.6) : une seule mise en page pour tout ce navigateur. */
+  const LAYOUTS = [["rows", "Lignes"], ["grid", "Grille"], ["sections", "Groupes"]];
+  const layoutName = () => {
+    const v = localStorage.getItem("markgo.browseLayout");
+    return LAYOUTS.some(([k]) => k === v) ? v : "rows";
+  };
+  /** Groupes ouverts par onglet, en affichage Groupes. */
+  const openGroups = new Map();
+
+  /**
+   * Affiche des entrées groupées dans [box] selon la mise en page choisie. [groups] : [[titre, entrées]] ; une entrée a
+   * kind, obj, title, sub, star?, photo? (chemin de la vignette en grille), wide? (vignette au format carte), onclick,
+   * oncontextmenu?, after? (bouton à côté de la ligne). [headers] : titres de groupe en Lignes et Grille.
+   * [expandAll] : en Groupes, tout ouvrir (recherche en cours).
+   */
+  function renderEntries(box, scope, groups, { headers = false, expandAll = false, unit = ["élément", "éléments"] } = {}) {
+    const layout = layoutName();
+    box.className = `entries layout-${layout}`;
+    box.replaceChildren();
+    if (!openGroups.has(scope)) openGroups.set(scope, new Set());
+    const open = openGroups.get(scope);
+    const row = (e, h) => {
+      const tile = el(
+        "button",
+        { type: "button", class: "row tile", onclick: e.onclick, oncontextmenu: e.oncontextmenu },
+        icon(e.kind, e.obj, h),
+        el(
+          "div",
+          { class: "info" },
+          el("div", { class: "name" }, e.title, e.star && el("span", { class: "star", title: "Favori" }, "★")),
+          e.sub && el("div", { class: "sub" }, e.sub),
+        ),
+      );
+      return e.after ? el("div", { class: "product-row" }, tile, e.after) : tile;
+    };
+    const tile = (e) => {
+      const im = el("div", { class: "im" + (e.wide ? " wide" : "") }, icon(e.kind, e.obj, 56));
+      if (e.photo) photoUrl(e.photo).then((url) => url && im.replaceChildren(el("img", { src: url, alt: "" })));
+      return el(
+        "button",
+        { type: "button", class: "browse-tile", onclick: e.onclick, oncontextmenu: e.oncontextmenu },
+        im,
+        e.star && el("span", { class: "ok" }, "★"),
+        el("span", { class: "n" }, e.title),
+        el("span", { class: "sub" }, e.sub || " "),
+      );
+    };
+    for (const [title, entries] of groups) {
+      if (layout === "sections" && !title) {
+        box.append(el("div", { class: "rows" }, entries.map((e) => row(e, 32))));
+        continue;
+      }
+      if (layout === "sections") {
+        const expanded = expandAll || open.has(title);
+        box.append(
+          el(
+            "button",
+            {
+              type: "button",
+              class: "section-head",
+              "aria-expanded": String(expanded),
+              onclick: () => {
+                open.has(title) ? open.delete(title) : open.add(title);
+                renderEntries(box, scope, groups, { headers, expandAll, unit });
+              },
+            },
+            el("span", {}, `${expanded ? "▾" : "▸"} ${title}`),
+            el("span", { class: "sub" }, plural(entries.length, ...unit)),
+          ),
+        );
+        if (expanded) box.append(el("div", { class: "rows" }, entries.map((e) => row(e, 32))));
+        continue;
+      }
+      if (headers && title) box.append(el("h3", { class: "group" }, title));
+      box.append(layout === "grid" ? el("div", { class: "browse-grid" }, entries.map(tile)) : el("div", { class: "grid" }, entries.map((e) => row(e))));
+    }
+  }
+
+  /** Initiale de regroupement (magasins), sans accent. */
+  const initial = (name) => (name.trim().charAt(0).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase() || "#").replace(/[^A-Z]/, "#");
+
   function cardSubtitle(card) {
     const store = core.ref(snapshot.stores, card.storeId);
     return [card.demo && "Démo", store && store.name, card.cardNumber || (card.barcode && card.barcode.value)].filter(Boolean).join(" · ");
@@ -470,26 +553,33 @@
       ? all.filter((c) => [c.name, cardSubtitle(c), c.notes].join(" ").toLocaleLowerCase("fr").includes(query))
       : all;
     const box = $("cards");
-    box.replaceChildren();
     if (!cards.length) {
-      box.append(el("p", { class: "empty" }, query ? "Aucune carte ne correspond." : "Aucune carte dans ce dossier."));
+      box.className = "entries";
+      box.replaceChildren(el("p", { class: "empty" }, query ? "Aucune carte ne correspond." : "Aucune carte dans ce dossier."));
       return;
     }
-    for (const card of cards) {
-      box.append(
-        el(
-          "button",
-          { type: "button", class: "tile", onclick: () => openCard(card.id) },
-          icon("card", card),
-          el(
-            "div",
-            { class: "info" },
-            el("div", { class: "name" }, card.name, card.favorite && el("span", { class: "star", title: "Favori" }, "★")),
-            el("div", { class: "sub" }, cardSubtitle(card)),
-          ),
-        ),
-      );
-    }
+    const entry = (card) => ({
+      kind: "card",
+      obj: card,
+      title: card.name,
+      sub: cardSubtitle(card),
+      star: card.favorite,
+      photo: core.photo(snapshot, "cards", card.id, "front") || core.photo(snapshot, "cards", card.id, "icon"),
+      wide: true,
+      onclick: () => openCard(card.id),
+    });
+    // Groupes : favorites, puis par magasin, « Sans magasin » à la fin.
+    const groups = new Map();
+    if (layoutName() === "sections") {
+      const key = (c) => (c.favorite ? "\u0000" : (core.ref(snapshot.stores, c.storeId) || {}).name || "\uffff");
+      for (const c of [...cards].sort((a, b) => key(a).localeCompare(key(b), "fr"))) {
+        const k = key(c);
+        const title = k === "\u0000" ? "★ Favorites" : k === "\uffff" ? "Sans magasin" : k;
+        if (!groups.has(title)) groups.set(title, []);
+        groups.get(title).push(entry(c));
+      }
+    } else groups.set("", cards.map(entry));
+    renderEntries(box, "cards", [...groups], { expandAll: !!query, unit: ["carte", "cartes"] });
   }
 
   function field(label, value) {
@@ -951,25 +1041,25 @@
       if (c.storeId) cardsByStore.set(c.storeId, (cardsByStore.get(c.storeId) || 0) + 1);
     }
     const box = $("stores");
-    box.replaceChildren();
-    if (!stores.length) return box.append(el("p", { class: "empty" }, "Aucun magasin dans ce dossier."));
+    if (!stores.length) {
+      box.className = "entries";
+      return box.replaceChildren(el("p", { class: "empty" }, "Aucun magasin dans ce dossier."));
+    }
+    const groups = new Map();
     for (const s of stores) {
       const n = cardsByStore.get(s.id) || 0;
-      box.append(
-        el(
-          "button",
-          { type: "button", class: "row tile", onclick: () => !readOnly && editStore(s) },
-          icon("store", s),
-          el(
-            "div",
-            { class: "info" },
-            el("div", { class: "name" }, s.name),
-            el("div", { class: "sub" }, [s.demo && "Démo", s.address, n ? plural(n, "carte", "cartes") : null].filter(Boolean).join(" · ")),
-            s.notes && el("div", { class: "sub" }, s.notes),
-          ),
-        ),
-      );
+      const k = layoutName() === "sections" ? initial(s.name) : "";
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push({
+        kind: "store",
+        obj: s,
+        title: s.name,
+        sub: [s.demo && "Démo", s.address, n ? plural(n, "carte", "cartes") : null, s.notes].filter(Boolean).join(" · "),
+        photo: core.photo(snapshot, "stores", s.id, "icon"),
+        onclick: () => !readOnly && editStore(s),
+      });
     }
+    renderEntries(box, "stores", [...groups], { unit: ["magasin", "magasins"] });
   }
 
   function editStore(store) {
@@ -1074,37 +1164,28 @@
     const query = $("product-search").value;
     const products = filterProducts(all, query, productCategory);
     const box = $("products");
-    box.replaceChildren();
     if (!products.length) {
-      box.append(el("p", { class: "empty" }, all.length ? "Aucun article ne correspond." : "Aucun article. Ajoutez ceux que vous achetez souvent."));
+      box.className = "entries";
+      box.replaceChildren(el("p", { class: "empty" }, all.length ? "Aucun article ne correspond." : "Aucun article. Ajoutez ceux que vous achetez souvent."));
       return;
     }
     const grouped = productCategory === null ? groupByCategory(products) : [[productCategory, products]];
-    for (const [c, group] of grouped) {
-      if (productCategory === null) box.append(el("h3", { class: "group" }, c || "Sans rayon"));
-      for (const p of group) box.append(productRow(p));
-    }
-  }
-
-  function productRow(p) {
-    return (
-      el(
-        "div",
-        { class: "product-row" },
-        el(
-          "button",
-          {
-            type: "button",
-            class: "row tile",
-            onclick: () => !readOnly && editProduct(p),
-            // Clic droit (ou appui long) : ajouter à une liste.
-            oncontextmenu: (e) => !readOnly && (e.preventDefault(), addToListDialog(p)),
-          },
-          icon("product", p),
-          el("div", { class: "info" }, el("div", { class: "name" }, p.name), el("div", { class: "sub" }, productSubtitle(p))),
-        ),
-        el("button", { type: "button", class: "add-to-list edit-only", title: "Ajouter à une liste", onclick: () => addToListDialog(p) }, "+ Liste"),
-      )
+    const entry = (p) => ({
+      kind: "product",
+      obj: p,
+      title: p.name,
+      sub: productSubtitle(p),
+      photo: core.photo(snapshot, "products", p.id, "photo"),
+      onclick: () => !readOnly && editProduct(p),
+      // Clic droit (ou appui long) : ajouter à une liste.
+      oncontextmenu: (e) => !readOnly && (e.preventDefault(), addToListDialog(p)),
+      after: layoutName() === "rows" && el("button", { type: "button", class: "add-to-list edit-only", title: "Ajouter à une liste", onclick: () => addToListDialog(p) }, "+ Liste"),
+    });
+    renderEntries(
+      box,
+      "products",
+      grouped.map(([c, group]) => [c || "Sans rayon", group.map(entry)]),
+      { headers: productCategory === null, expandAll: query.trim() !== "", unit: ["article", "articles"] },
     );
   }
 
@@ -1113,9 +1194,7 @@
    * mémorisées dans ce navigateur (0.6.6) : grandes lignes avec la quantité, grille de photos, rayons repliables.
    */
   function browseCatalog(listId) {
-    const LAYOUTS = [["rows", "Lignes"], ["grid", "Grille"], ["sections", "Rayons"]];
-    let layout = localStorage.getItem("markgo.browseLayout");
-    if (!LAYOUTS.some(([k]) => k === layout)) layout = "rows";
+    let layout = layoutName();
     let category = null;
     let added = 0;
     const open = new Set();
@@ -1150,6 +1229,7 @@
               layout = k;
               localStorage.setItem("markgo.browseLayout", k);
               draw();
+              render(); // même réglage pour les onglets (0.6.7)
             },
           }, label),
         ),
@@ -1524,17 +1604,30 @@
     const archived = core.archivedLists(snapshot).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
     const box = $("lists");
     box.replaceChildren();
-    const tile = (meta) =>
-      el(
-        "button",
-        { type: "button", class: "row tile", onclick: () => ((openListId = meta.id), rememberList(meta.id), renderLists()) },
-        icon("list", meta),
-        el("div", { class: "info" }, el("div", { class: "name" }, meta.name), el("div", { class: "sub" }, listSubtitle(meta))),
-      );
-    if (!lists.length) box.append(el("p", { class: "empty" }, "Aucune liste de courses en cours."));
-    box.append(el("div", { class: "rows" }, lists.map(tile)));
+    const entry = (meta) => ({
+      kind: "list",
+      obj: meta,
+      title: meta.name,
+      sub: listSubtitle(meta),
+      onclick: () => ((openListId = meta.id), rememberList(meta.id), renderLists()),
+    });
+    // Groupes : par magasin, « Sans magasin » à la fin.
+    const groups = new Map();
+    const storeOf = (l) => (core.ref(snapshot.stores, l.storeId) || {}).name || "";
+    const sorted = layoutName() === "sections" ? [...lists].sort((a, b) => !storeOf(a) - !storeOf(b) || storeOf(a).localeCompare(storeOf(b), "fr")) : lists;
+    for (const l of sorted) {
+      const k = layoutName() === "sections" ? storeOf(l) || "Sans magasin" : "";
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(entry(l));
+    }
+    const current = el("div");
+    if (lists.length) renderEntries(current, "lists", [...groups], { unit: ["liste", "listes"] });
+    else current.append(el("p", { class: "empty" }, "Aucune liste de courses en cours."));
+    box.replaceChildren(current);
     if (archived.length) {
-      box.append(el("details", { class: "archived" }, el("summary", {}, `Listes archivées (${archived.length})`), el("div", { class: "rows" }, archived.map(tile))));
+      const old = el("div");
+      renderEntries(old, "lists-archived", [["", archived.map(entry)]], { unit: ["liste", "listes"] });
+      box.append(el("details", { class: "archived" }, el("summary", {}, `Listes archivées (${archived.length})`), old));
     }
   }
 
@@ -2061,6 +2154,19 @@
         ` ${s.label}`,
       ),
     );
+    const layouts = LAYOUTS.map(([k, label]) =>
+      el(
+        "label",
+        { class: "choice" },
+        el("input", {
+          type: "radio",
+          name: "layout",
+          checked: k === layoutName(),
+          onchange: () => (localStorage.setItem("markgo.browseLayout", k), render()),
+        }),
+        ` ${label}`,
+      ),
+    );
     const choices = Object.entries(PHOTO_SIZES).map(([name, s]) =>
       el(
         "label",
@@ -2081,6 +2187,9 @@
       el("h3", {}, "Taille de l'interface"),
       el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
       el("div", { class: "choices" }, scales),
+      el("h3", {}, "Affichage des listes"),
+      el("p", { class: "hint" }, "Cartes, magasins, articles et listes : lignes détaillées, grille de vignettes, ou groupes repliables (par magasin, rayon ou lettre)."),
+      el("div", { class: "choices" }, layouts),
       el("h3", {}, "Taille des photos"),
       el("p", { class: "hint" }, "Pour les nouvelles photos de ce navigateur (côté le plus long). Les icônes restent à 256 px."),
       el("div", { class: "choices" }, choices),
