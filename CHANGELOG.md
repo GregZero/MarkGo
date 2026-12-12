@@ -4,7 +4,19 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.7] - 2026-12-12
+
+### Ajouté
+- **Réglages** (menu ⋮ → Réglages…, Android et web) : un seul écran pour les réglages de l'appareil, qui remplace « Taille des photos… ».
+- **Taille de l'interface** : Petite (85 %), Normale, Grande (115 %) ou Très grande (130 %). Texte, boutons, icônes et marges changent ensemble, en plus de la taille de police d'Android ou du zoom du navigateur.
+- **Affichage des listes** pour les quatre onglets (cartes, magasins, articles, listes), au choix dans les Réglages :
+  - **Lignes** : icône, nom et détails, comme avant ;
+  - **Grille** : vignettes avec la photo (recto d'une carte, photo d'un article, icône sinon) ;
+  - **Groupes** : bandeaux repliables, cartes par magasin (favorites en tête), articles par rayon, listes par magasin, magasins par lettre ; une recherche ouvre tous les groupes.
+  C'est le même réglage que les mises en page de « Parcourir » : changer l'un change l'autre.
+
 ### Modifié
+- Harmonisation : mêmes titres de groupe partout (rayons, panier, historique, corbeille, problèmes du dossier) et une échelle de tailles de texte commune sur la page web, alignée sur Android.
 - **Cadre de scan carré** (Android) au lieu d'un rectangle, mieux adapté aux QR codes ; les codes-barres classiques y entrent aussi.
 
 ## [0.6.6] - 2026-12-12
