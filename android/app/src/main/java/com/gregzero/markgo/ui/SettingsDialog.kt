@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -24,12 +26,17 @@ import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.media.PhotoSize
 
-/** Taille des nouvelles photos de cet appareil, et réduction des photos déjà enregistrées (0.6.5). */
+/**
+ * Réglages de cet appareil (0.7.0) : taille de l'interface, taille des nouvelles photos et réduction des photos déjà
+ * enregistrées. Rien n'est écrit dans le dossier synchronisé, sauf par « Réduire les photos existantes ».
+ */
 @Composable
-fun PhotoSizeDialog(
-    current: PhotoSize,
+fun SettingsDialog(
+    uiScale: UiScale,
+    onSetUiScale: (UiScale) -> Unit,
+    photoSize: PhotoSize,
     readOnly: Boolean,
-    onSelect: (PhotoSize) -> Unit,
+    onSetPhotoSize: (PhotoSize) -> Unit,
     onShrink: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -46,21 +53,22 @@ fun PhotoSizeDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.photo_size_title)) },
+        title = { Text(stringResource(R.string.settings_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.ui_scale_title), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.ui_scale_hint), style = MaterialTheme.typography.bodySmall)
+                UiScale.entries.forEach { scale ->
+                    Choice(stringResource(scale.label), scale == uiScale) { onSetUiScale(scale) }
+                }
+                Text(
+                    stringResource(R.string.photo_size_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
                 Text(stringResource(R.string.photo_size_hint), style = MaterialTheme.typography.bodySmall)
                 PhotoSize.entries.forEach { size ->
-                    Row(
-                        Modifier.fillMaxWidth().selectable(selected = size == current, onClick = { onSelect(size) }).padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = size == current, onClick = null)
-                        Text(
-                            stringResource(sizeLabel(size), size.cardSide, size.productSide),
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
+                    Choice(stringResource(sizeLabel(size), size.cardSide, size.productSide), size == photoSize) { onSetPhotoSize(size) }
                 }
                 if (!readOnly) {
                     OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -71,6 +79,18 @@ fun PhotoSizeDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.browse_done)) } },
     )
+}
+
+/** Ligne d'un choix unique : bouton radio et libellé, toute la ligne est cliquable. */
+@Composable
+fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onSelect).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, modifier = Modifier.padding(start = 8.dp))
+    }
 }
 
 private fun sizeLabel(size: PhotoSize) = when (size) {

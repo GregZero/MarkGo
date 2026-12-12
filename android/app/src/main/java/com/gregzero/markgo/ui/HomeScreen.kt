@@ -84,6 +84,8 @@ class HomeActions(
     val photoSize: com.gregzero.markgo.media.PhotoSize,
     val onSetPhotoSize: (com.gregzero.markgo.media.PhotoSize) -> Unit,
     val onShrinkPhotos: () -> Unit,
+    val uiScale: UiScale,
+    val onSetUiScale: (UiScale) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,7 +104,7 @@ fun HomeScreen(
     var addToList by remember { mutableStateOf<Product?>(null) }
     var menu by remember { mutableStateOf(false) }
     var newList by rememberSaveable { mutableStateOf(false) }
-    var photoSizeDialog by rememberSaveable { mutableStateOf(false) }
+    var settingsDialog by rememberSaveable { mutableStateOf(false) }
     var productQuery by rememberSaveable { mutableStateOf("") }
     var productCategory by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -153,8 +155,8 @@ fun HomeScreen(
                                 onClick = { menu = false; actions.onOpenProblems() },
                             )
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.photo_size_menu)) },
-                                onClick = { menu = false; photoSizeDialog = true },
+                                text = { Text(stringResource(R.string.settings_menu)) },
+                                onClick = { menu = false; settingsDialog = true },
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.perf_menu)) },
@@ -240,8 +242,16 @@ fun HomeScreen(
             actions.onAddToList(listId, product)
         }
     }
-    if (photoSizeDialog) {
-        PhotoSizeDialog(actions.photoSize, readOnly, actions.onSetPhotoSize, actions.onShrinkPhotos, onDismiss = { photoSizeDialog = false })
+    if (settingsDialog) {
+        SettingsDialog(
+            uiScale = actions.uiScale,
+            onSetUiScale = actions.onSetUiScale,
+            photoSize = actions.photoSize,
+            readOnly = readOnly,
+            onSetPhotoSize = actions.onSetPhotoSize,
+            onShrink = actions.onShrinkPhotos,
+            onDismiss = { settingsDialog = false },
+        )
     }
     if (newList) {
         ListEditDialog(null, snapshot.activeStores().sortedBy { it.name.lowercase() }, onDismiss = { newList = false }) { name, storeId ->

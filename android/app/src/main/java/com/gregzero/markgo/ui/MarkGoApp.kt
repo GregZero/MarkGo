@@ -51,30 +51,32 @@ fun MarkGoApp(vm: AppViewModel = viewModel()) {
 
     BackHandler(enabled = state.screen != Screen.Cards) { vm.back() }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        when (val folder = state.folder) {
-            FolderState.Loading -> Centered { CircularProgressIndicator() }
-            FolderState.None -> FolderScreen(null, pickFolder)
-            FolderState.PermissionLost -> FolderScreen(stringResource(R.string.folder_permission_lost), pickFolder)
-            is FolderState.Invalid -> FolderScreen(stringResource(R.string.folder_invalid, folder.message), pickFolder)
-            FolderState.NeedsConfirmation -> {
-                FolderScreen(null, pickFolder)
-                AlertDialog(
-                    onDismissRequest = {},
-                    title = { Text(stringResource(R.string.folder_confirm_title)) },
-                    text = { Text(stringResource(R.string.folder_confirm_text)) },
-                    confirmButton = {
-                        TextButton(onClick = vm::confirmInitialize) { Text(stringResource(R.string.folder_confirm_ok)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = pickFolder) { Text(stringResource(R.string.folder_change)) }
-                    },
-                )
+    ScaledUi(state.uiScale) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            when (val folder = state.folder) {
+                FolderState.Loading -> Centered { CircularProgressIndicator() }
+                FolderState.None -> FolderScreen(null, pickFolder)
+                FolderState.PermissionLost -> FolderScreen(stringResource(R.string.folder_permission_lost), pickFolder)
+                is FolderState.Invalid -> FolderScreen(stringResource(R.string.folder_invalid, folder.message), pickFolder)
+                FolderState.NeedsConfirmation -> {
+                    FolderScreen(null, pickFolder)
+                    AlertDialog(
+                        onDismissRequest = {},
+                        title = { Text(stringResource(R.string.folder_confirm_title)) },
+                        text = { Text(stringResource(R.string.folder_confirm_text)) },
+                        confirmButton = {
+                            TextButton(onClick = vm::confirmInitialize) { Text(stringResource(R.string.folder_confirm_ok)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = pickFolder) { Text(stringResource(R.string.folder_change)) }
+                        },
+                    )
+                }
+                is FolderState.Ready -> ReadyContent(vm, state, folder, pickFolder)
             }
-            is FolderState.Ready -> ReadyContent(vm, state, folder, pickFolder)
+            // Recadrage par-dessus l'écran en cours, qui garde sa saisie.
+            state.crop?.let { CropScreen(it, vm::finishCrop) }
         }
-        // Recadrage par-dessus l'écran en cours, qui garde sa saisie.
-        state.crop?.let { CropScreen(it, vm::finishCrop) }
     }
 
     state.info?.let { (title, message) ->
@@ -132,6 +134,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onExport = { exportLauncher.launch(FolderExport.fileName()) },
                 onOpenPerformance = { vm.navigate(Screen.Performance) },
                 photoSize = state.photoSize,
+                uiScale = state.uiScale,
+                onSetUiScale = vm::setUiScale,
                 onSetPhotoSize = vm::setPhotoSize,
                 onShrinkPhotos = vm::shrinkPhotos,
             ),

@@ -97,6 +97,8 @@ data class UiState(
     val lastListId: String? = null,
     /** Taille des photos enregistrées sur cet appareil (0.6.5). */
     val photoSize: PhotoSize = PhotoSize.NORMAL,
+    /** Taille de l'interface sur cet appareil (0.7.0). */
+    val uiScale: UiScale = UiScale.NORMAL,
 )
 
 /**
@@ -127,6 +129,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 lastListId = prefs.getString(KEY_LAST_LIST, null),
                 photoSize = runCatching { PhotoSize.valueOf(prefs.getString(KEY_PHOTO_SIZE, null)!!) }.getOrDefault(PhotoSize.NORMAL),
+                uiScale = runCatching { UiScale.valueOf(prefs.getString(KEY_UI_SCALE, null)!!) }.getOrDefault(UiScale.NORMAL),
             )
         }
         val saved = prefs.getString(KEY_TREE, null)?.toUri()
@@ -477,6 +480,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Petite photo d'icône : recadrage carré, côté réduit à 256 px (DATA_FORMAT.md § 7). */
     fun addIconPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, 1f, PhotoProcessor.ICON_SIDE, onSaved)
 
+    fun setUiScale(scale: UiScale) {
+        prefs.edit { putString(KEY_UI_SCALE, scale.name) }
+        _state.update { it.copy(uiScale = scale) }
+    }
+
     fun setPhotoSize(size: PhotoSize) {
         prefs.edit { putString(KEY_PHOTO_SIZE, size.name) }
         _state.update { it.copy(photoSize = size) }
@@ -814,6 +822,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_DEVICE = "deviceId"
         const val KEY_LAST_LIST = "lastListId"
         const val KEY_PHOTO_SIZE = "photoSize"
+        const val KEY_UI_SCALE = "uiScale"
         const val CARD_RATIO = 1.586f
         const val PENDING = "pending:"
         const val PERF_SAVE = "Enregistrement (arrière-plan)"

@@ -28,6 +28,21 @@
     REDUCED: { label: "Réduite", card: 1024, product: 600, quality: 0.75 },
     SMALL: { label: "Petite", card: 800, product: 400, quality: 0.7 },
   };
+  /** Taille de l'interface, choisie sur chaque navigateur (0.7.0), mêmes niveaux que sur Android. */
+  const UI_SCALES = {
+    SMALL: { label: "Petite", factor: 0.85 },
+    NORMAL: { label: "Normale", factor: 1 },
+    LARGE: { label: "Grande", factor: 1.15 },
+    XLARGE: { label: "Très grande", factor: 1.3 },
+  };
+  const uiScaleName = () => (UI_SCALES[localStorage.getItem("markgo.uiScale")] ? localStorage.getItem("markgo.uiScale") : "NORMAL");
+  /** Agrandit ou réduit toute la page (texte, boutons, marges) : `zoom` est géré par Chromium, seul navigateur pris en charge. */
+  const applyUiScale = () => {
+    const factor = UI_SCALES[uiScaleName()].factor;
+    document.documentElement.style.zoom = factor === 1 ? "" : String(factor);
+    document.documentElement.style.setProperty("--zoom", String(factor));
+  };
+  applyUiScale();
   const photoSizeName = () => (PHOTO_SIZES[localStorage.getItem("markgo.photoSize")] ? localStorage.getItem("markgo.photoSize") : "NORMAL");
   const photoSize = () => PHOTO_SIZES[photoSizeName()];
   /** Côté long visé pour une photo du dossier (`<dir>/<id>.<slot>.jpg`). */
@@ -660,8 +675,10 @@
       const box = el("div", { class: "crop-box" }, ["nw", "ne", "sw", "se"].map((c) => el("span", { class: `crop-handle ${c}`, "data-corner": c })));
       const paint = () => Object.assign(box.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
       const setup = () => {
-        const maxW = Math.min(window.innerWidth * 0.8, 640);
-        const maxH = window.innerHeight * 0.6;
+        // La fenêtre et la souris sont en pixels réels, le cadre en pixels de la page, multipliés par la taille de l'interface.
+        const zoom = UI_SCALES[uiScaleName()].factor;
+        const maxW = Math.min((window.innerWidth * 0.8) / zoom, 640);
+        const maxH = (window.innerHeight * 0.6) / zoom;
         k = Math.min(maxW / bitmap.width, maxH / bitmap.height, 1);
         W = Math.round(bitmap.width * k);
         H = Math.round(bitmap.height * k);
@@ -690,8 +707,9 @@
       });
       box.addEventListener("pointermove", (e) => {
         if (!drag) return;
-        const dx = e.clientX - drag.x;
-        const dy = e.clientY - drag.y;
+        const zoom = UI_SCALES[uiScaleName()].factor;
+        const dx = (e.clientX - drag.x) / zoom;
+        const dy = (e.clientY - drag.y) / zoom;
         const o = drag.r;
         if (!drag.corner) {
           r = { ...o, x: Math.min(Math.max(0, o.x + dx), W - o.w), y: Math.min(Math.max(0, o.y + dy), H - o.h) };
@@ -2027,9 +2045,22 @@
     if (!$("edit-dialog").open) $("edit-dialog").showModal();
   }
 
-  // --- Taille des photos (0.6.4) ---
+  // --- Réglages de ce navigateur : taille de l'interface (0.7.0), taille des photos (0.6.5) ---
 
-  function openPhotoSize() {
+  function openSettings() {
+    const scales = Object.entries(UI_SCALES).map(([name, s]) =>
+      el(
+        "label",
+        { class: "choice" },
+        el("input", {
+          type: "radio",
+          name: "ui-scale",
+          checked: name === uiScaleName(),
+          onchange: () => (localStorage.setItem("markgo.uiScale", name), applyUiScale()),
+        }),
+        ` ${s.label}`,
+      ),
+    );
     const choices = Object.entries(PHOTO_SIZES).map(([name, s]) =>
       el(
         "label",
@@ -2046,7 +2077,11 @@
     const box = el(
       "div",
       { class: "editor" },
-      el("h2", {}, "Taille des photos"),
+      el("h2", {}, "Réglages"),
+      el("h3", {}, "Taille de l'interface"),
+      el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
+      el("div", { class: "choices" }, scales),
+      el("h3", {}, "Taille des photos"),
       el("p", { class: "hint" }, "Pour les nouvelles photos de ce navigateur (côté le plus long). Les icônes restent à 256 px."),
       el("div", { class: "choices" }, choices),
       readOnly
@@ -2126,7 +2161,7 @@
   $("menu-trash").addEventListener("click", openTrash);
   $("menu-problems").addEventListener("click", openProblems);
   $("menu-export").addEventListener("click", exportZip);
-  $("menu-photo-size").addEventListener("click", openPhotoSize);
+  $("menu-settings").addEventListener("click", openSettings);
   $("menu-demo-add").addEventListener("click", () => write(() => tools.addDemoData(folder, deviceId)));
   $("menu-demo-remove").addEventListener("click", () => write(() => tools.removeDemoData(folder, snapshot, deviceId)));
   for (const item of document.querySelectorAll("#menu button")) {

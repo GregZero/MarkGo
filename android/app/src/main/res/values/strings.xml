@@ -294,7 +294,14 @@
     <string name="perf_empty">Aucune mesure pour l\'instant.</string>
     <string name="perf_count">%1$d fois</string>
     <string name="perf_line">%1$d fois · moyenne %2$s · max %3$s · dernier %4$s · total %5$s ms</string>
-    <string name="photo_size_menu">Taille des photos…</string>
+    <string name="settings_menu">Réglages…</string>
+    <string name="settings_title">Réglages</string>
+    <string name="ui_scale_title">Taille de l\'interface</string>
+    <string name="ui_scale_hint">Texte, boutons et icônes de cet appareil, en plus de la taille de police d\'Android.</string>
+    <string name="ui_scale_small">Petite</string>
+    <string name="ui_scale_normal">Normale</string>
+    <string name="ui_scale_large">Grande</string>
+    <string name="ui_scale_xlarge">Très grande</string>
     <string name="photo_size_title">Taille des photos</string>
     <string name="photo_size_hint">Pour les nouvelles photos de cet appareil (côté le plus long). Les icônes restent à 256 px.</string>
     <string name="photo_size_normal">Normale : cartes %1$d px, articles %2$d px</string>
