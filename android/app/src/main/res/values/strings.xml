@@ -274,6 +274,18 @@
     <string name="browse_add">+ Ajouter</string>
     <string name="browse_in_list">✓ Dans la liste</string>
     <string name="browse_done">Terminé</string>
+    <string name="browse_title_list">Ajouter à « %1$s »</string>
+    <string name="browse_layout_rows">Lignes</string>
+    <string name="browse_layout_grid">Grille</string>
+    <string name="browse_layout_sections">Rayons</string>
+    <plurals name="browse_added">
+        <item quantity="one">%1$d article ajouté</item>
+        <item quantity="other">%1$d articles ajoutés</item>
+    </plurals>
+    <plurals name="browse_count">
+        <item quantity="one">%1$d article</item>
+        <item quantity="other">%1$d articles</item>
+    </plurals>
     <string name="perf_title">Performances</string>
     <string name="perf_menu">Performances</string>
     <string name="perf_reset">Remettre à zéro</string>

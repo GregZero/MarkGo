@@ -243,8 +243,6 @@ button.wide { width: 100%; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .chips:empty { display: none; }
 .chip.selected { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
-.browse { min-width: min(560px, 90vw); }
-.browse-rows { max-height: 55vh; overflow-y: auto; }
 .row.tile.added { opacity: .6; }
 h3.group { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 4px; }
 ul.items { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -274,7 +272,6 @@ ul.items .qty { color: var(--muted); font-size: 13px; }
 .create-product { display: block; margin: -4px 0 10px; }
 .crop-handle.nw, .crop-handle.ne { top: -6px; } .crop-handle.sw, .crop-handle.se { bottom: -6px; }
 .crop-handle.nw, .crop-handle.sw { left: -6px; } .crop-handle.ne, .crop-handle.se { right: -6px; }
-.browse-rows .tag { margin-left: auto; }
 
 /* Photo en grand (0.6.4) */
 #photo-dialog { width: fit-content; max-width: 96vw; background: #111; color: #fff; padding: 12px; }
@@ -284,3 +281,35 @@ ul.items .qty { color: var(--muted); font-size: 13px; }
 #photo-dialog .dialog-actions { justify-content: center; margin-top: 8px; }
 .photos img.zoomable, .photo-slot img { cursor: zoom-in; }
 button.thumb { border: none; background: none; padding: 0 2px; cursor: zoom-in; line-height: 0; }
+
+/* Parcourir les articles depuis une liste (0.6.6) : trois mises en page */
+#edit-dialog:has(.browse) { width: min(820px, 96vw); }
+.browse { display: flex; flex-direction: column; gap: 10px; }
+.browse .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; align-self: flex-start; }
+.segmented button { border: none; border-radius: 0; padding: 6px 16px; }
+.segmented button + button { border-left: 1px solid var(--line); }
+.segmented button.selected { background: var(--primary); color: var(--primary-text); }
+.browse-body { height: calc(92vh - 330px); min-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.browse-body .tag { margin-left: auto; }
+.browse-row { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.browse-row .info { flex: 1; min-width: 0; }
+.browse-row .name { font-weight: 600; }
+.browse-row .sub { color: var(--muted); font-size: 13px; }
+button.round { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-size: 22px; line-height: 1; }
+.stepper { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.stepper span { min-width: 28px; text-align: center; }
+.stepper button { width: 34px; height: 34px; border-radius: 50%; padding: 0; border-color: var(--primary); color: var(--primary); font-size: 18px; }
+.browse-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.browse-tile { position: relative; display: flex; flex-direction: column; align-items: stretch; padding: 0; overflow: hidden; text-align: left; border-radius: var(--radius); }
+.browse-tile .im { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--muted); font-size: 34px; font-weight: 700; }
+.browse-tile .im img { width: 100%; height: 100%; object-fit: cover; }
+.browse-tile .n { padding: 6px 8px 0; font-weight: 600; font-size: 14px; }
+.browse-tile .sub { padding: 0 8px 6px; color: var(--muted); font-size: 12px; min-height: 1.2em; }
+.browse-tile.selected { border: 2px solid var(--primary); }
+.browse-tile .ok { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--primary); color: var(--primary-text); display: flex; align-items: center; justify-content: center; font-size: 13px; }
+.section-head { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 12px 14px; font-weight: 600; background: var(--bg); }
+.section-head .sub { color: var(--muted); font-weight: 400; font-size: 13px; }
+.browse-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
+.browse-foot .sub { color: var(--muted); }
+.browse input.search { width: 100%; max-width: none; }

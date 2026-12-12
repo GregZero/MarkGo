@@ -186,7 +186,12 @@ fun ListScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            if (editable) item { AddItemRow(snapshot, actions, todo.mapNotNull { it.productId }.toSet(), loadPhoto) }
+            if (editable) {
+                item {
+                    val inList = todo.mapNotNull { i -> i.productId?.let { pid -> folder.items[i.id]?.let { pid to it } } }.toMap()
+                    AddItemRow(snapshot, list.name, actions, inList, loadPhoto)
+                }
+            }
             if (suggestions.isNotEmpty()) {
                 item {
                     Row(
@@ -282,7 +287,7 @@ private fun ItemRow(
 
 /** Saisie d'un article : nom (catalogue proposé pendant la frappe), code-barres ou texte libre, et quantité. */
 @Composable
-private fun AddItemRow(snapshot: Snapshot, actions: ListActions, inList: Set<String>, loadPhoto: PhotoLoader) {
+private fun AddItemRow(snapshot: Snapshot, listName: String, actions: ListActions, inList: Map<String, Stored<MarkGoItem>>, loadPhoto: PhotoLoader) {
     var text by rememberSaveable { mutableStateOf("") }
     var browsing by rememberSaveable { mutableStateOf(false) }
     var qty by rememberSaveable { mutableStateOf("") }
@@ -332,7 +337,13 @@ private fun AddItemRow(snapshot: Snapshot, actions: ListActions, inList: Set<Str
             }
         }
         if (browsing) {
-            BrowseDialog(snapshot, inList, loadPhoto, onAdd = { actions.onAdd(it, null, null) }, onDismiss = { browsing = false })
+            BrowseDialog(
+                snapshot, listName, inList, loadPhoto,
+                onAdd = { actions.onAdd(it, null, null) },
+                onSaveItem = actions.onSaveItem,
+                onRemoveItem = actions.onDeleteItem,
+                onDismiss = { browsing = false },
+            )
         }
         val typed = text.trim()
         // Aucun article ne porte ce nom : on propose de le créer (0.5.1).

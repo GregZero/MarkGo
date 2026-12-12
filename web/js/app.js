@@ -1090,38 +1090,141 @@
     );
   }
 
-  /** Parcourir le catalogue par rayon et cocher ce qu'on ajoute à la liste ; le dialogue reste ouvert (0.5.3). */
+  /**
+   * Parcourir le catalogue et ajouter à la liste ; le dialogue reste ouvert (0.5.3). Trois mises en page au choix,
+   * mémorisées dans ce navigateur (0.6.6) : grandes lignes avec la quantité, grille de photos, rayons repliables.
+   */
   function browseCatalog(listId) {
+    const LAYOUTS = [["rows", "Lignes"], ["grid", "Grille"], ["sections", "Rayons"]];
+    let layout = localStorage.getItem("markgo.browseLayout");
+    if (!LAYOUTS.some(([k]) => k === layout)) layout = "rows";
     let category = null;
+    let added = 0;
+    const open = new Set();
+    const listName = ((snapshot.lists.get(listId) || {}).list || {}).name;
     const search = el("input", { type: "search", class: "search", placeholder: "Filtrer…", "aria-label": "Filtrer les articles" });
+    const switcher = el("div", { class: "segmented", role: "group", "aria-label": "Mise en page" });
     const chips = el("div", { class: "chips" });
-    const rows = el("div", { class: "rows browse-rows" });
+    const rows = el("div", { class: "browse-body" });
+    const counter = el("span", { class: "sub" });
+    const path = `lists/${listId}`;
+    const act = async (fn) => {
+      await write(fn);
+      draw();
+    };
+    const add = (p) => ((added += 1), act(() => addItem(listId, p, null, null)));
+    const remove = (item) => ((added = Math.max(0, added - 1)), act(() => core.remove(folder, path, item)));
+    const step = (item, delta) => {
+      const q = (item.quantity || 1) + delta;
+      return q <= 0 ? remove(item) : act(() => core.save(folder, path, { ...item, quantity: q }));
+    };
+    const photoOf = (p) => core.photo(snapshot, "products", p.id, "photo");
     const draw = () => {
       const all = core.sortedProducts(snapshot);
-      const inList = new Set(core.listItems(snapshot, listId).filter((i) => !i.checked).map((i) => i.productId));
+      const inList = new Map(core.listItems(snapshot, listId).filter((i) => !i.checked && i.productId).map((i) => [i.productId, i]));
+      switcher.replaceChildren(
+        ...LAYOUTS.map(([k, label]) =>
+          el("button", {
+            type: "button",
+            class: k === layout ? "selected" : null,
+            "aria-pressed": String(k === layout),
+            onclick: () => {
+              layout = k;
+              localStorage.setItem("markgo.browseLayout", k);
+              draw();
+            },
+          }, label),
+        ),
+      );
+      if (category !== null && !all.some((p) => (p.category || "") === category)) category = null;
+      // Les rayons repliables montrent tous les rayons : pas de filtre par puce.
+      const chosen = layout === "sections" ? null : category;
+      chips.hidden = layout === "sections";
       chips.replaceChildren(...categoryChips(all, category, (c) => ((category = c), draw())));
-      const products = filterProducts(all, search.value, category);
+      const products = filterProducts(all, search.value, chosen);
+      const groups = chosen === null ? groupByCategory(products) : [[chosen, products]];
+      rows.className = `browse-body layout-${layout}`;
       rows.replaceChildren();
+      counter.textContent = added === 1 ? "1 article ajouté" : `${added} articles ajoutés`;
       if (!products.length) rows.append(el("p", { class: "empty" }, all.length ? "Aucun article ne correspond." : "Le catalogue est vide."));
-      for (const [c, group] of category === null ? groupByCategory(products) : [[category, products]]) {
-        if (category === null) rows.append(el("h3", { class: "group" }, c || "Sans rayon"));
-        for (const p of group) {
-          const added = inList.has(p.id);
+      for (const [c, group] of groups) {
+        const title = c || "Sans rayon";
+        if (layout === "sections") {
+          const expanded = search.value.trim() !== "" || open.has(c);
           rows.append(
             el(
               "button",
-              {
-                type: "button",
-                class: "row tile" + (added ? " added" : ""),
-                disabled: added,
-                onclick: async () => {
-                  await write(() => addItem(listId, p, null, null));
-                  draw();
-                },
-              },
-              icon("product", p, 32),
+              { type: "button", class: "section-head", "aria-expanded": String(expanded), onclick: () => (open.has(c) ? open.delete(c) : open.add(c), draw()) },
+              el("span", {}, `${expanded ? "▾" : "▸"} ${title}`),
+              el("span", { class: "sub" }, group.length === 1 ? "1 article" : `${group.length} articles`),
+            ),
+          );
+          if (!expanded) continue;
+          for (const p of group) {
+            const isIn = inList.has(p.id);
+            rows.append(
+              el(
+                "button",
+                { type: "button", class: "row tile" + (isIn ? " added" : ""), disabled: isIn, onclick: () => add(p) },
+                icon("product", p, 32),
+                el("div", { class: "info" }, el("div", { class: "name" }, p.name)),
+                el("span", { class: "tag" }, isIn ? "✓ dans la liste" : "+ Ajouter"),
+              ),
+            );
+          }
+          continue;
+        }
+        if (chosen === null) rows.append(el("h3", { class: "group" }, title));
+        if (layout === "grid") {
+          rows.append(
+            el(
+              "div",
+              { class: "browse-grid" },
+              group.map((p) => {
+                const item = inList.get(p.id);
+                const ph = photoOf(p);
+                const img = el("div", { class: "im" }, p.name.slice(0, 1).toUpperCase());
+                if (ph) photoUrl(ph).then((url) => url && img.replaceChildren(el("img", { src: url, alt: "" })));
+                return el(
+                  "button",
+                  {
+                    type: "button",
+                    class: "browse-tile" + (item ? " selected" : ""),
+                    title: item ? "Retirer de la liste" : "Ajouter à la liste",
+                    onclick: () => (item ? remove(item) : add(p)),
+                    // Clic droit : la photo en grand.
+                    oncontextmenu: (e) => ph && (e.preventDefault(), viewPhoto(ph, p.name)),
+                  },
+                  img,
+                  item && el("span", { class: "ok" }, "✓"),
+                  el("span", { class: "n" }, p.name),
+                  el("span", { class: "sub" }, (item ? quantity(item) : p.brand) || " "),
+                );
+              }),
+            ),
+          );
+          continue;
+        }
+        for (const p of group) {
+          const item = inList.get(p.id);
+          const ph = photoOf(p);
+          rows.append(
+            el(
+              "div",
+              { class: "browse-row" },
+              ph
+                ? el("button", { type: "button", class: "thumb", title: "Afficher la photo", onclick: () => viewPhoto(ph, p.name) }, icon("product", p, 48))
+                : icon("product", p, 48),
               el("div", { class: "info" }, el("div", { class: "name" }, p.name), el("div", { class: "sub" }, [p.brand, p.defaultUnit].filter(Boolean).join(" · "))),
-              el("span", { class: "tag" }, added ? "✓ dans la liste" : "+ Ajouter"),
+              item
+                ? el(
+                    "div",
+                    { class: "stepper" },
+                    el("button", { type: "button", "aria-label": "Moins", onclick: () => step(item, -1) }, "−"),
+                    el("span", {}, String(item.quantity || 1).replace(".", ",")),
+                    el("button", { type: "button", "aria-label": "Plus", onclick: () => step(item, 1) }, "+"),
+                  )
+                : el("button", { type: "button", class: "primary round", "aria-label": "Ajouter", onclick: () => add(p) }, "+"),
             ),
           );
         }
@@ -1131,11 +1234,12 @@
     const box = el(
       "div",
       { class: "editor browse" },
-      el("h2", {}, "Parcourir les articles"),
+      el("h2", {}, listName ? `Ajouter à « ${listName} »` : "Parcourir les articles"),
       search,
+      switcher,
       chips,
       rows,
-      el("div", { class: "dialog-actions" }, el("button", { type: "button", class: "primary", onclick: () => $("edit-dialog").close() }, "Terminé")),
+      el("div", { class: "browse-foot" }, counter, el("button", { type: "button", class: "primary", onclick: () => $("edit-dialog").close() }, "Terminé")),
     );
     draw();
     $("edit-dialog").replaceChildren(box);

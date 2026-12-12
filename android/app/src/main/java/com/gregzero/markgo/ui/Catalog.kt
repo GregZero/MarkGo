@@ -1,29 +1,71 @@
 package com.gregzero.markgo.ui
 
+import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedIconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.gregzero.markgo.core.ListItem as MarkGoItem
+import com.gregzero.markgo.core.Stored
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
@@ -53,85 +95,267 @@ internal fun groupByCategory(products: List<Product>): List<Pair<String, List<Pr
 /** Puces des rayons : « Tous », chaque rayon avec son nombre d'articles, « Sans rayon ». */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CategoryChips(all: List<Product>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
+internal fun CategoryChips(all: List<Product>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, scroll: Boolean = false) {
     val counts = all.groupingBy { it.category ?: "" }.eachCount()
     val options = buildList<Pair<String?, String>> {
         add(null to stringResource(R.string.category_all, all.size))
         counts.keys.filter { it.isNotEmpty() }.sortedBy { it.lowercase() }.forEach { add(it to "$it (${counts[it]})") }
         counts[""]?.let { add("" to stringResource(R.string.category_none_count, it)) }
     }
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (value, label) ->
-            FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(label) })
+    // Sur une ligne qui défile quand la place compte (parcourir depuis une liste), sinon sur plusieurs lignes.
+    if (scroll) {
+        Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (value, label) ->
+                FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(label) })
+            }
+        }
+    } else {
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (value, label) ->
+                FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(label) })
+            }
         }
     }
 }
 
-/** Parcourir le catalogue et ajouter des articles à une liste ; reste ouvert pour en ajouter plusieurs. */
+/** Mises en page pour parcourir le catalogue depuis une liste (0.6.6), au choix et mémorisée sur l'appareil. */
+internal enum class BrowseLayout { ROWS, GRID, SECTIONS }
+
+private const val BROWSE_LAYOUT_PREF = "browse_layout"
+
+/**
+ * Parcourir le catalogue et ajouter des articles à une liste, en plein écran ; reste ouvert pour en ajouter plusieurs.
+ * Trois mises en page : grandes lignes avec réglage de la quantité, grille de photos, rayons repliables.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun BrowseDialog(
     snapshot: Snapshot,
-    /** Articles déjà dans la liste, pas encore cochés. */
-    inList: Set<String>,
+    listName: String,
+    /** Lignes pas encore cochées de la liste, par article du catalogue. */
+    inList: Map<String, Stored<MarkGoItem>>,
     loadPhoto: PhotoLoader,
     onAdd: (Product) -> Unit,
+    onSaveItem: (MarkGoItem, Stored<MarkGoItem>) -> Unit,
+    onRemoveItem: (Stored<MarkGoItem>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val prefs = LocalContext.current.getSharedPreferences("markgo", Context.MODE_PRIVATE)
+    var layout by remember {
+        mutableStateOf(runCatching { BrowseLayout.valueOf(prefs.getString(BROWSE_LAYOUT_PREF, null)!!) }.getOrDefault(BrowseLayout.ROWS))
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var added by rememberSaveable { mutableIntStateOf(0) }
+    var open by rememberSaveable { mutableStateOf(setOf<String>()) }
+    var viewing by remember { mutableStateOf<Pair<String, String>?>(null) }
     val all = snapshot.activeProducts().sortedBy { it.name.lowercase() }
     if (category != null && all.none { (it.category ?: "") == category }) category = null
-    val products = filterProducts(all, query, category) { "${it.name} ${it.brand.orEmpty()} ${it.notes.orEmpty()}" }
-    val groups = if (category == null) groupByCategory(products) else listOf(category!! to products)
+    // Les rayons repliables montrent tous les rayons : le filtre par puce n'y sert pas.
+    val chosen = if (layout == BrowseLayout.SECTIONS) null else category
+    val products = filterProducts(all, query, chosen) { "${it.name} ${it.brand.orEmpty()} ${it.notes.orEmpty()}" }
+    val groups = if (chosen == null) groupByCategory(products) else listOf(chosen to products)
     val noCategory = stringResource(R.string.category_none)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.browse_title)) },
-        text = {
-            Column {
+    fun photo(p: Product) = snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO)
+    fun add(p: Product) { onAdd(p); added++ }
+    fun remove(p: Product) { inList[p.id]?.let(onRemoveItem); if (added > 0) added-- }
+    fun step(p: Product, delta: Double) {
+        val stored = inList[p.id] ?: return
+        val q = (stored.value.quantity ?: 1.0) + delta
+        if (q <= 0.0) remove(p) else onSaveItem(stored.value.copy(quantity = q), stored)
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.browse_title_list, listName), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
+                    },
+                )
+            },
+            bottomBar = {
+                Surface(tonalElevation = 3.dp) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(pluralStringResource(R.plurals.browse_added, added, added), modifier = Modifier.weight(1f))
+                        Button(onClick = onDismiss) { Text(stringResource(R.string.browse_done)) }
+                    }
+                }
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text(stringResource(R.string.browse_filter)) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                CategoryChips(all, category, { category = it }, Modifier.padding(vertical = 8.dp))
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    if (products.isEmpty()) {
-                        item { Text(stringResource(if (all.isEmpty()) R.string.products_empty else R.string.products_no_match)) }
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    val labels = listOf(R.string.browse_layout_rows, R.string.browse_layout_grid, R.string.browse_layout_sections)
+                    BrowseLayout.entries.forEachIndexed { i, l ->
+                        SegmentedButton(
+                            selected = layout == l,
+                            onClick = { layout = l; prefs.edit().putString(BROWSE_LAYOUT_PREF, l.name).apply() },
+                            shape = SegmentedButtonDefaults.itemShape(i, BrowseLayout.entries.size),
+                        ) { Text(stringResource(labels[i])) }
                     }
-                    groups.forEach { (c, group) ->
-                        if (category == null) {
-                            item(key = "h:$c") { GroupHeader(c.ifEmpty { noCategory }) }
+                }
+                if (layout != BrowseLayout.SECTIONS) {
+                    CategoryChips(all, category, { category = it }, Modifier.padding(horizontal = 16.dp), scroll = true)
+                }
+                if (products.isEmpty()) {
+                    Text(
+                        stringResource(if (all.isEmpty()) R.string.products_empty else R.string.products_no_match),
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+                when (layout) {
+                    BrowseLayout.ROWS -> LazyColumn(Modifier.weight(1f)) {
+                        groups.forEach { (c, group) ->
+                            if (chosen == null) item(key = "h:$c") { GroupHeader(c.ifEmpty { noCategory }) }
+                            items(group, key = { it.id }) { p ->
+                                val stored = inList[p.id]
+                                val ph = photo(p)
+                                ListItem(
+                                    leadingContent = {
+                                        Box(if (ph != null) Modifier.clickable { viewing = ph to p.name } else Modifier) {
+                                            EntityIcon(IconShape.Product, p.name, null, null, null, ph, loadPhoto, height = 52.dp)
+                                        }
+                                    },
+                                    headlineContent = { Text(p.name) },
+                                    supportingContent = listOfNotNull(p.brand, p.defaultUnit).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+                                    trailingContent = {
+                                        if (stored == null) {
+                                            FilledIconButton(onClick = { add(p) }) { IconRes(R.drawable.ic_add, stringResource(R.string.browse_add)) }
+                                        } else {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                OutlinedIconButton(onClick = { step(p, -1.0) }) { Text("−", style = MaterialTheme.typography.titleMedium) }
+                                                Text(
+                                                    quantityText(stored.value.quantity ?: 1.0, null).orEmpty(),
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    modifier = Modifier.padding(horizontal = 6.dp),
+                                                )
+                                                OutlinedIconButton(onClick = { step(p, 1.0) }) { Text("+", style = MaterialTheme.typography.titleMedium) }
+                                            }
+                                        }
+                                    },
+                                )
+                                HorizontalDivider()
+                            }
                         }
-                        items(group, key = { it.id }) { p ->
-                            val added = p.id in inList
-                            ListItem(
-                                modifier = Modifier.alpha(if (added) 0.6f else 1f).clickable(enabled = !added) { onAdd(p) },
-                                leadingContent = {
-                                    EntityIcon(
-                                        IconShape.Product, p.name, null, null, null,
-                                        snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), loadPhoto, height = 32.dp,
-                                    )
-                                },
-                                headlineContent = { Text(p.name) },
-                                supportingContent = listOfNotNull(p.brand, p.defaultUnit).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
-                                trailingContent = {
+                    }
+                    BrowseLayout.GRID -> LazyVerticalGrid(
+                        columns = GridCells.Adaptive(104.dp),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        groups.forEach { (c, group) ->
+                            if (chosen == null) {
+                                item(key = "h:$c", span = { GridItemSpan(maxLineSpan) }) { GroupHeader(c.ifEmpty { noCategory }) }
+                            }
+                            items(group, key = { it.id }) { p ->
+                                val stored = inList[p.id]
+                                val ph = photo(p)
+                                GridTile(
+                                    p, ph, stored, loadPhoto,
+                                    Modifier.combinedClickable(
+                                        onClick = { if (stored == null) add(p) else remove(p) },
+                                        onLongClick = { ph?.let { viewing = it to p.name } },
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    BrowseLayout.SECTIONS -> LazyColumn(Modifier.weight(1f)) {
+                        groups.forEach { (c, group) ->
+                            // Une recherche ouvre tous les rayons qui ont un résultat.
+                            val expanded = query.isNotBlank() || c in open
+                            item(key = "h:$c") {
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                                        .clickable { open = if (c in open) open - c else open + c }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(if (expanded) "▾" else "▸", modifier = Modifier.padding(end = 8.dp))
+                                    Text(c.ifEmpty { noCategory }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                     Text(
-                                        stringResource(if (added) R.string.browse_in_list else R.string.browse_add),
-                                        color = if (added) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.labelLarge,
+                                        pluralStringResource(R.plurals.browse_count, group.size, group.size),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                },
-                            )
+                                }
+                                HorizontalDivider()
+                            }
+                            if (expanded) {
+                                items(group, key = { it.id }) { p ->
+                                    val isIn = p.id in inList
+                                    ListItem(
+                                        modifier = Modifier.clickable(enabled = !isIn) { add(p) },
+                                        leadingContent = { EntityIcon(IconShape.Product, p.name, null, null, null, photo(p), loadPhoto, height = 36.dp) },
+                                        headlineContent = { Text(p.name) },
+                                        trailingContent = {
+                                            Text(
+                                                stringResource(if (isIn) R.string.browse_in_list else R.string.browse_add),
+                                                color = if (isIn) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                                style = MaterialTheme.typography.labelLarge,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.browse_done)) } },
-    )
+        }
+    }
+    viewing?.let { (ph, name) -> PhotoViewer(ph, loadPhoto, name, onDismiss = { viewing = null }) }
+}
+
+/** Vignette de la grille : photo (ou initiale), nom, quantité ; cadre et coche verts si l'article est dans la liste. */
+@Composable
+private fun GridTile(p: Product, photo: String?, stored: Stored<MarkGoItem>?, loadPhoto: PhotoLoader, modifier: Modifier) {
+    val image by produceState<ImageBitmap?>(null, photo) { value = photo?.let { loadPhoto(it, ICON_DECODE_SIDE) } }
+    val primary = MaterialTheme.colorScheme.primary
+    OutlinedCard(
+        modifier = modifier,
+        border = BorderStroke(if (stored != null) 2.dp else 1.dp, if (stored != null) primary else MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                val bitmap = image
+                if (bitmap != null) {
+                    Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    Text(
+                        p.name.take(1).uppercase(),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (stored != null) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).background(primary, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Text("✓", color = MaterialTheme.colorScheme.onPrimary) }
+            }
+        }
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            Text(p.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val qty = stored?.let { quantityText(it.value.quantity, it.value.unit) } ?: p.brand
+            Text(qty.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
 }
 
 @Composable
