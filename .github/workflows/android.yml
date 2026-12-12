@@ -29,8 +29,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Tests du cœur et compilation de l'APK debug
-        run: ./gradlew --stacktrace :core:test :app:assembleDebug
+      - name: Tests du cœur et compilation de l'APK
+        run: ./gradlew --stacktrace :core:test :app:assembleRelease
 
       - name: Rapport des tests
         if: failure()
@@ -43,7 +43,7 @@ jobs:
         id: apk
         run: |
           v="$(tr -d '[:space:]' < ../VERSION)"
-          cp "app/build/outputs/apk/debug/MarkGo-$v-debug.apk" "../MarkGo-$v.apk"
+          cp "app/build/outputs/apk/release/MarkGo-$v-release.apk" "../MarkGo-$v.apk"
           echo "name=MarkGo-$v" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4

@@ -1,5 +1,5 @@
 # Crée le tag vX.Y.Z et la release GitHub quand le fichier VERSION change sur main.
-# Les notes de version viennent de la section correspondante de CHANGELOG.md ; l'APK debug est joint.
+# Les notes de version viennent de la section correspondante de CHANGELOG.md ; l'APK (version optimisée, signée avec la clé commune) est joint.
 name: Release
 
 on:
@@ -54,10 +54,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: steps.version.outputs.exists == 'false'
 
-      - name: Compiler l'APK debug
+      - name: Compiler l'APK
         if: steps.version.outputs.exists == 'false'
         working-directory: android
-        run: ./gradlew :core:test :app:assembleDebug
+        run: ./gradlew :core:test :app:assembleRelease
 
       - name: Créer le tag et la release
         if: steps.version.outputs.exists == 'false'
@@ -66,7 +66,7 @@ jobs:
         run: |
           v="${{ steps.version.outputs.version }}"
           # Nom de l'APK publié : MarkGo-<version>.apk (demande de Greg, 3 décembre 2026).
-          cp "android/app/build/outputs/apk/debug/MarkGo-$v-debug.apk" "MarkGo-$v.apk"
+          cp "android/app/build/outputs/apk/release/MarkGo-$v-release.apk" "MarkGo-$v.apk"
           # Page web : le dossier web/ sans les tests, à ouvrir dans Chrome ou Edge.
           (cd web && zip -qr "../MarkGo-web-$v.zip" index.html README.md css js img vendor)
           gh release create "v$v" --target "$GITHUB_SHA" --title "MarkGo $v" \
