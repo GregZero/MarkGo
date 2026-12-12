@@ -122,6 +122,8 @@ fun ListScreen(
     var editList by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    // Photo d'article affichée en grand : (chemin, nom de l'article).
+    var viewing by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     if (scanning) {
         ScanScreen(onResult = { scanning = false; actions.onScanned(it) }, onCancel = { scanning = false })
@@ -207,18 +209,19 @@ fun ListScreen(
             groups.forEach { (category, group) ->
                 item(key = "g:$category") { GroupHeader(category.ifEmpty { stringResource(R.string.list_other) }) }
                 items(group, key = { it.id }) { item ->
-                    ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id })
+                    ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it })
                 }
             }
             if (done.isNotEmpty()) {
                 item(key = "done") { GroupHeader(stringResource(R.string.list_basket, done.size)) }
                 items(done, key = { it.id }) { item ->
-                    ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id })
+                    ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it })
                 }
             }
         }
     }
 
+    viewing?.let { (photo, name) -> PhotoViewer(photo, loadPhoto, name, onDismiss = { viewing = null }) }
     editing?.let { id ->
         val stored = folder.items[id]
         if (stored == null) editing = null else ItemDialog(snapshot, stored, actions, onDismiss = { editing = null })
@@ -249,6 +252,7 @@ private fun ItemRow(
     loadPhoto: PhotoLoader,
     onCheck: (Boolean) -> Unit,
     onClick: () -> Unit,
+    onPhoto: (Pair<String, String>) -> Unit,
 ) {
     val product = snapshot.product(item.productId)
     val photo = product?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it.id, PhotoSlot.PHOTO) }
@@ -257,7 +261,11 @@ private fun ItemRow(
         modifier = Modifier.clickable(onClick = onClick),
         leadingContent = { Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled) },
         trailingContent = if (photo != null && product != null) {
-            { EntityIcon(IconShape.Product, product.name, null, null, null, photo, loadPhoto, height = 32.dp) }
+            {
+                Box(Modifier.clickable { onPhoto(photo to product.name) }.padding(4.dp)) {
+                    EntityIcon(IconShape.Product, product.name, null, null, null, photo, loadPhoto, height = 40.dp)
+                }
+            }
         } else null,
         supportingContent = if (detail.isNotEmpty()) {
             { Text(detail) }

@@ -89,9 +89,7 @@ fun CardEditScreen(
     var barcodeValue by rememberSaveable { mutableStateOf(card?.barcode?.value ?: "") }
     var barcodeFormat by rememberSaveable { mutableStateOf(card?.barcode?.format ?: "EAN_13") }
     var cardNumber by rememberSaveable { mutableStateOf(card?.cardNumber ?: "") }
-    var login by rememberSaveable { mutableStateOf(card?.account?.login ?: "") }
     var url by rememberSaveable { mutableStateOf(card?.account?.url ?: "") }
-    var accountNotes by rememberSaveable { mutableStateOf(card?.account?.notes ?: "") }
     var notes by rememberSaveable { mutableStateOf(card?.notes ?: "") }
     var color by rememberSaveable { mutableStateOf(card?.color) }
     var textColor by rememberSaveable { mutableStateOf(card?.textColor) }
@@ -110,7 +108,8 @@ fun CardEditScreen(
             return
         }
         val base = card ?: Card.create(name.trim())
-        val account = Account(login.clean(), url.clean(), accountNotes.clean()).takeUnless { it.isEmpty }
+        // Seule l'adresse du site est gérée ; un ancien identifiant ou des notes de compte restent dans le fichier.
+        val account = (card?.account ?: Account()).copy(url = url.clean()).takeUnless { it.isEmpty }
         onSave(
             base.copy(
                 name = name.trim(),
@@ -237,27 +236,12 @@ fun CardEditScreen(
                 Switch(checked = favorite, onCheckedChange = { favorite = it })
             }
 
-            Text(stringResource(R.string.card_account), style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(
-                value = login,
-                onValueChange = { login = it },
-                label = { Text(stringResource(R.string.card_login)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth(),
-            )
             OutlinedTextField(
                 value = url,
                 onValueChange = { url = it },
                 label = { Text(stringResource(R.string.card_url)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = accountNotes,
-                onValueChange = { accountNotes = it },
-                label = { Text(stringResource(R.string.card_account_notes)) },
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
@@ -319,6 +303,7 @@ internal fun PhotoSlot(
     val context = LocalContext.current
     var pendingUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var viewer by remember { mutableStateOf(false) }
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = pendingUri
         if (ok && uri != null) onAddPhoto(PhotoSource.Picked(uri)) { onChange(it) }
@@ -333,7 +318,7 @@ internal fun PhotoSlot(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             if (hash != null) {
-                PhotoThumb(hash, loadPhoto, Modifier.fillMaxWidth()) { menu = true }
+                PhotoThumb(hash, loadPhoto, Modifier.fillMaxWidth()) { viewer = true }
             } else {
                 Surface(
                     modifier = Modifier.fillMaxWidth().aspectRatio(1.586f).clickable { menu = true },
@@ -365,6 +350,27 @@ internal fun PhotoSlot(
             }
         }
         Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+    }
+    // Toucher une photo l'affiche en grand, avec ses options en bas (0.6.4).
+    if (viewer && hash != null) {
+        PhotoViewer(hash, loadPhoto, label, onDismiss = { viewer = false }) {
+            ViewerAction(stringResource(R.string.photo_edit_short)) {
+                viewer = false
+                onAddPhoto(PhotoSource.Existing(hash)) { onChange(it) }
+            }
+            ViewerAction(stringResource(R.string.photo_take_short)) {
+                viewer = false
+                cameraPermission.launch(Manifest.permission.CAMERA)
+            }
+            ViewerAction(stringResource(R.string.photo_pick_short)) {
+                viewer = false
+                pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            ViewerAction(stringResource(R.string.photo_remove)) {
+                viewer = false
+                onChange(null)
+            }
+        }
     }
 }
 

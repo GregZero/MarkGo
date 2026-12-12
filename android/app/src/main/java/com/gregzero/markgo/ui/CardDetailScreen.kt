@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -55,6 +56,8 @@ fun CardDetailScreen(
     val card = stored.value
     var confirmDelete by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    var viewing by remember { mutableStateOf<String?>(null) }
     if (fullscreen && card.barcode != null) {
         BarcodeFullscreen(card) { fullscreen = false }
         return
@@ -105,11 +108,16 @@ fun CardDetailScreen(
             }
 
             Field(stringResource(R.string.card_number), card.cardNumber)
-            card.account?.takeUnless { it.isEmpty }?.let { account ->
-                Text(stringResource(R.string.card_account), style = MaterialTheme.typography.titleMedium)
-                Field(stringResource(R.string.card_login), account.login)
-                Field(stringResource(R.string.card_url), account.url)
-                Field(stringResource(R.string.card_account_notes), account.notes)
+            card.account?.url?.takeUnless { it.isBlank() }?.let { url ->
+                Column {
+                    Text(stringResource(R.string.card_url), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        url,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { runCatching { uriHandler.openUri(if ("://" in url) url else "https://$url") } },
+                    )
+                }
             }
             Field(stringResource(R.string.card_notes), card.notes)
 
@@ -117,13 +125,14 @@ fun CardDetailScreen(
             if (photos.isNotEmpty()) {
                 Text(stringResource(R.string.card_photos), style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    photos.forEach { PhotoThumb(it, loadPhoto, Modifier.weight(1f)) }
+                    photos.forEach { hash -> PhotoThumb(hash, loadPhoto, Modifier.weight(1f)) { viewing = hash } }
                     if (photos.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
     }
 
+    viewing?.let { PhotoViewer(it, loadPhoto, card.name, onDismiss = { viewing = null }) }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },

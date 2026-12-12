@@ -28,6 +28,8 @@ class DemoDataTest {
         assertEquals(5, withDemo.listItems(withDemo.activeLists().single().id).size)
         assertEquals(1, withDemo.archivedLists().size)
         assertTrue(withDemo.activeProducts().any { it.brand != null })
+        val apples = withDemo.activeProducts().single { it.name == "Pommes" }
+        assertTrue(withDemo.photo(MarkGoFolder.PRODUCTS, apples.id, PhotoSlot.PHOTO) != null)
         val history = folder.loadHistory()
         assertEquals(10, history.purchases.size)
         // Pain et café à racheter ; le lait aussi, sauf dans la liste qui le contient déjà.

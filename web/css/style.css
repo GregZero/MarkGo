@@ -275,3 +275,12 @@ ul.items .qty { color: var(--muted); font-size: 13px; }
 .crop-handle.nw, .crop-handle.ne { top: -6px; } .crop-handle.sw, .crop-handle.se { bottom: -6px; }
 .crop-handle.nw, .crop-handle.sw { left: -6px; } .crop-handle.ne, .crop-handle.se { right: -6px; }
 .browse-rows .tag { margin-left: auto; }
+
+/* Photo en grand (0.6.4) */
+#photo-dialog { width: fit-content; max-width: 96vw; background: #111; color: #fff; padding: 12px; }
+#photo-dialog img { display: block; max-width: 92vw; max-height: 78vh; margin: 8px auto; object-fit: contain; cursor: zoom-out; }
+#photo-dialog .photo-view-head { display: flex; align-items: center; gap: 12px; padding-right: 40px; min-height: 28px; }
+#photo-dialog .close { color: #fff; background: transparent; }
+#photo-dialog .dialog-actions { justify-content: center; margin-top: 8px; }
+.photos img.zoomable, .photo-slot img { cursor: zoom-in; }
+button.thumb { border: none; background: none; padding: 0 2px; cursor: zoom-in; line-height: 0; }

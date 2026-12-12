@@ -500,9 +500,7 @@
       card.barcode && barcodeBox(card.barcode),
       card.barcode && el("button", { type: "button", class: "wide", onclick: () => fullscreenBarcode(card) }, "Afficher en grand pour la caisse"),
       field("Numéro de carte", card.cardNumber),
-      field("Identifiant du compte", account.login),
-      field("Adresse du site", account.url),
-      field("Notes sur le compte", account.notes),
+      account.url && field("Site web", el("a", { href: account.url, target: "_blank", rel: "noopener" }, account.url)),
       field("Notes", card.notes),
       el("div", { class: "photos", id: "detail-photos" }),
       el(
@@ -526,7 +524,8 @@
     $("card-dialog").showModal();
     for (const [slot, alt] of [["front", "Recto"], ["back", "Verso"]]) {
       const url = await photoUrl(core.photo(snapshot, "cards", card.id, slot));
-      if (url) $("detail-photos").append(el("img", { src: url, alt }));
+      const hash = core.photo(snapshot, "cards", card.id, slot);
+      if (url) $("detail-photos").append(el("img", { src: url, alt, class: "zoomable", onclick: () => viewPhoto(hash, `${card.name} · ${alt}`) }));
     }
   }
 
@@ -741,6 +740,27 @@
    * Emplacement de photo d'une fiche. `aspect` : rapport du recadrage (1 pour une icône, 1,586 pour une carte),
    * nul pour un recadrage libre. L'élément renvoyé a une méthode `set(clé)` pour poser une photo de l'extérieur.
    */
+  /**
+   * Photo affichée en grand (0.6.4) ; `actions` : boutons [libellé, fonction] en bas, la vue se ferme avant l'action.
+   * Toucher l'image ou le fond ferme la vue.
+   */
+  async function viewPhoto(hash, title, actions) {
+    const url = hash && (await photoUrl(hash));
+    if (!url) return;
+    const dialog = $("photo-dialog");
+    const close = () => dialog.close();
+    fill(
+      dialog,
+      el("div", { class: "photo-view-head" }, el("strong", {}, title || ""), el("button", { type: "button", class: "close", "aria-label": "Fermer", onclick: close }, "×")),
+      el("img", { src: url, alt: title || "", onclick: close }),
+      actions && actions.length
+        ? el("div", { class: "dialog-actions" }, actions.map(([label, run]) => el("button", { type: "button", onclick: () => (close(), run()) }, label)))
+        : null,
+    );
+    dialog.onclick = (e) => e.target === dialog && close();
+    dialog.showModal();
+  }
+
   function photoSlot(label, hash, onChange, maxSide, small, aspect) {
     const preview = el("div", { class: small ? "photo-slot small" : "photo-slot" }, "+");
     const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
@@ -764,7 +784,21 @@
       onChange(key);
       await paint(key);
     };
-    preview.addEventListener("click", () => fileInput.click());
+    // Sans photo : choisir un fichier ; avec une photo : l'afficher en grand avec ses options.
+    const retouch = async () => {
+      try {
+        const url = await photoUrl(current);
+        if (!url) return;
+        await crop(await createImageBitmap(await (await fetch(url)).blob()), true);
+      } catch (e) {
+        toast(`Photo illisible : ${e.message}`, true);
+      }
+    };
+    preview.addEventListener("click", () =>
+      current
+        ? viewPhoto(current, label, [["Retoucher", retouch], ["Remplacer", () => fileInput.click()], ["Retirer", () => (onChange(null), paint(null))]])
+        : fileInput.click(),
+    );
     fileInput.addEventListener("change", async () => {
       const file = fileInput.files[0];
       fileInput.value = "";
@@ -776,15 +810,7 @@
       }
     });
     // Retouche de la photo actuelle (0.5.4) : recadrer, pivoter ; le réenregistrement la réduit aussi.
-    editBtn.addEventListener("click", async () => {
-      try {
-        const url = await photoUrl(current);
-        if (!url) return;
-        await crop(await createImageBitmap(await (await fetch(url)).blob()), true);
-      } catch (e) {
-        toast(`Photo illisible : ${e.message}`, true);
-      }
-    });
+    editBtn.addEventListener("click", retouch);
     removeBtn.addEventListener("click", () => (onChange(null), paint(null)));
     paint(hash);
     const field = el("div", { class: "photo-field" }, el("div", { class: "label" }, label), preview, fileInput, el("div", { class: "photo-actions" }, editBtn, removeBtn));
@@ -837,10 +863,7 @@
         photoSlot("Recto", draft.photos.front, (h) => (draft.photos.front = h), 1280, false, 1.586),
         photoSlot("Verso", draft.photos.back, (h) => (draft.photos.back = h), 1280, false, 1.586),
       ),
-      el("h3", {}, "Compte en ligne"),
-      input("Identifiant", "login", draft.account && draft.account.login, { type: "email" }),
-      input("Adresse du site", "url", draft.account && draft.account.url, { type: "url" }),
-      textarea("Notes sur le compte", "accountNotes", draft.account && draft.account.notes),
+      input("Site web", "url", draft.account && draft.account.url, { type: "url" }),
       textarea("Notes", "notes", draft.notes),
       error,
       el(
@@ -875,7 +898,8 @@
           bgColor: draft.bgColor || null,
           iconText: value("iconText"),
           favorite: f.get("favorite") === "on",
-          account: { ...(draft.account || {}), login: value("login"), url: value("url"), notes: value("accountNotes") },
+          // Seule l'adresse du site est gérée ; un ancien identifiant ou des notes de compte restent dans le fichier.
+          account: { ...(draft.account || {}), url: value("url") },
           notes: value("notes"),
         };
         const saved = await core.save(folder, "cards", isNew ? core.create(fields) : { ...card, ...fields });
@@ -1409,7 +1433,13 @@
           "aria-label": "Pris",
           onchange: (e) => write(() => core.setChecked(folder, deviceId, snapshot, history, listId, item, e.target.checked)),
         }),
-        product && core.photo(snapshot, "products", product.id, "photo") ? icon("product", product, 28) : null,
+        product && core.photo(snapshot, "products", product.id, "photo")
+          ? el(
+              "button",
+              { type: "button", class: "thumb", title: "Afficher la photo", onclick: () => viewPhoto(core.photo(snapshot, "products", product.id, "photo"), product.name) },
+              icon("product", product, 36),
+            )
+          : null,
         el(
           "button",
           { type: "button", class: "item-label", onclick: () => !readOnly && editItem(listId, item) },

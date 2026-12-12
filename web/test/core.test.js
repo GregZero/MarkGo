@@ -277,6 +277,7 @@ test("données de démonstration : ajout puis retrait", async () => {
   assert.ok(sug.includes("Pain de mie") && sug.includes("Café moulu") && sug.includes("Lait demi-écrémé"));
   assert.ok(!core.suggestions(s, h, Date.now(), core.activeLists(s)[0].id).some((x) => x.product.name === "Lait demi-écrémé"));
   assert.ok(tools.hasDemoData(s));
+  assert.ok(core.photo(s, "products", [...s.products.values()].find((p) => p.name === "Pommes").id, "photo"));
   assert.equal(s.conflicts.length, 1);
   assert.equal(core.conflictOrigin(s.conflicts[0]).device, "DEMO000");
   assert.equal(s.conflicts[0].newest, "original");

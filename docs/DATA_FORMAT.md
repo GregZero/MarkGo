@@ -110,9 +110,9 @@ Objet `account` :
 
 | Champ | Type | Obligatoire | Description |
 |---|---|---|---|
-| `login` | chaîne | non | Identifiant ou adresse e-mail du compte |
-| `url` | chaîne | non | Adresse du site ou de l'espace client |
-| `notes` | chaîne | non | Notes sur le compte |
+| `login` | chaîne | non | Identifiant ou adresse e-mail du compte. Depuis 0.6.4, ni affiché ni modifiable ; conservé tel quel s'il existe |
+| `url` | chaîne | non | Adresse du site ou de l'espace client, seul champ du compte proposé par les applications |
+| `notes` | chaîne | non | Notes sur le compte. Depuis 0.6.4, ni affichées ni modifiables ; conservées telles quelles |
 
 **Pas de mot de passe.** La version 1 ne stocke aucun mot de passe : le dossier est synchronisé en clair. Un champ chiffré pourra être ajouté dans une version ultérieure.
 

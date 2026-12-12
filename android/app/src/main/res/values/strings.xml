@@ -91,6 +91,9 @@
     <string name="photo_pick">Choisir une image</string>
     <string name="photo_remove">Retirer</string>
     <string name="photo_edit">Retoucher (recadrer, pivoter)</string>
+    <string name="photo_edit_short">Retoucher</string>
+    <string name="photo_take_short">Reprendre</string>
+    <string name="photo_pick_short">Remplacer</string>
     <string name="scan_action">Scanner</string>
     <string name="scan_hint">Placez le code-barres dans le cadre</string>
     <string name="scan_permission_denied">MarkGo a besoin de la caméra pour scanner. Autorisez-la, ou saisissez le code à la main.</string>
@@ -113,10 +116,7 @@
     <string name="import_title">Import terminé</string>
     <string name="card_number">Numéro de carte</string>
     <string name="card_store">Magasin</string>
-    <string name="card_account">Compte en ligne</string>
-    <string name="card_login">Identifiant</string>
-    <string name="card_url">Adresse du site</string>
-    <string name="card_account_notes">Notes sur le compte</string>
+    <string name="card_url">Site web</string>
     <string name="card_notes">Notes</string>
     <string name="card_favorite">Favori</string>
     <string name="card_favorite_hint">Les favoris s\'affichent en tête de liste.</string>
