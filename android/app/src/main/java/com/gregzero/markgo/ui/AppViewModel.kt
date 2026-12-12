@@ -660,7 +660,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun prunePhotoCache(photos: Set<String>) {
         for ((cacheKey, cached) in photoCache.snapshot()) {
             val key = cacheKey.substringBeforeLast('@')
-            if (key.startsWith(PENDING) || key in inflightPhotos) continue
+            if (key.startsWith(PENDING) || inflightPhotos.containsKey(key)) continue
             val current = store?.signature(key)
             if (key !in photos || current == null || current != cached.signature) photoCache.remove(cacheKey)
         }
