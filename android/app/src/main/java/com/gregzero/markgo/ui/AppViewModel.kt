@@ -13,6 +13,7 @@ import com.gregzero.markgo.core.DemoData
 import com.gregzero.markgo.core.LoyaltyCardImport
 import com.gregzero.markgo.R
 import com.gregzero.markgo.media.PhotoProcessor
+import com.gregzero.markgo.media.PhotoSize
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import java.io.IOException
@@ -94,6 +95,8 @@ data class UiState(
     val crop: CropRequest? = null,
     /** Dernière liste ouverte ou utilisée, proposée en premier. */
     val lastListId: String? = null,
+    /** Taille des photos enregistrées sur cet appareil (0.6.4). */
+    val photoSize: PhotoSize = PhotoSize.NORMAL,
 )
 
 /**
@@ -106,6 +109,7 @@ class CropRequest(
     val maxSide: Int,
     val onDone: (String) -> Unit,
     val whole: Boolean = false,
+    val quality: Int = 80,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -119,7 +123,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val ioLock = Mutex()
 
     init {
-        _state.update { it.copy(lastListId = prefs.getString(KEY_LAST_LIST, null)) }
+        _state.update {
+            it.copy(
+                lastListId = prefs.getString(KEY_LAST_LIST, null),
+                photoSize = runCatching { PhotoSize.valueOf(prefs.getString(KEY_PHOTO_SIZE, null)!!) }.getOrDefault(PhotoSize.NORMAL),
+            )
+        }
         val saved = prefs.getString(KEY_TREE, null)?.toUri()
         when {
             saved == null -> _state.update { it.copy(folder = FolderState.None) }
@@ -468,11 +477,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Petite photo d'icône : recadrage carré, côté réduit à 256 px (DATA_FORMAT.md § 7). */
     fun addIconPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, 1f, PhotoProcessor.ICON_SIDE, onSaved)
 
+    fun setPhotoSize(size: PhotoSize) {
+        prefs.edit { putString(KEY_PHOTO_SIZE, size.name) }
+        _state.update { it.copy(photoSize = size) }
+    }
+
+    /** Réduit les photos déjà enregistrées à la taille choisie (0.6.4) ; seules celles qui y gagnent sont réécrites. */
+    fun shrinkPhotos() = io {
+        val f = folder!!
+        val size = _state.value.photoSize
+        val app = getApplication<Application>()
+        toast(app.getString(R.string.photo_shrink_running))
+        var count = 0
+        var gained = 0L
+        for (path in ready().snapshot.photos.sorted()) {
+            val bytes = f.readPhoto(path) ?: continue
+            val smaller = runCatching { PhotoProcessor.shrink(bytes, size.sideFor(path), size.quality) }.getOrNull() ?: continue
+            f.savePhoto(path, smaller)
+            count++
+            gained += bytes.size - smaller.size
+        }
+        loadNow()
+        val mb = if (gained >= 1_048_576) String.format(java.util.Locale.FRANCE, "%.1f Mo", gained / 1_048_576.0) else "${gained / 1024} Ko"
+        _state.update {
+            it.copy(info = app.getString(R.string.photo_size_title) to app.resources.getQuantityString(R.plurals.photo_shrink_done, count, count, mb))
+        }
+    }
+
     /** Recto ou verso d'une carte : recadrage au format carte bancaire. */
-    fun addPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, CARD_RATIO, PhotoProcessor.CARD_SIDE, onSaved)
+    fun addPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, CARD_RATIO, _state.value.photoSize.cardSide, onSaved)
 
     /** Photo d'article : recadrage libre, côté long 800 px. */
-    fun addProductPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, null, PhotoProcessor.PRODUCT_SIDE, onSaved)
+    fun addProductPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, null, _state.value.photoSize.productSide, onSaved)
 
     /**
      * Charge l'image (prise, choisie, ou photo actuelle à retoucher) puis ouvre le recadrage ; la photo préparée
@@ -483,7 +519,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is PhotoSource.Picked -> PhotoProcessor.load(getApplication<Application>().contentResolver, source.uri)
             is PhotoSource.Existing -> PhotoProcessor.load(photoBytes(source.key) ?: throw IOException("photo introuvable"))
         }
-        _state.update { it.copy(crop = CropRequest(bitmap, aspect, maxSide, onSaved, whole = source is PhotoSource.Existing)) }
+        _state.update {
+            it.copy(crop = CropRequest(bitmap, aspect, maxSide, onSaved, whole = source is PhotoSource.Existing, quality = it.photoSize.quality))
+        }
     }
 
     /** Fin du recadrage : [bitmap] éventuellement tourné, [rect] en pixels de cette image ; null pour annuler. */
@@ -492,7 +530,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(crop = null) }
         if (rect == null) return
         io {
-            val key = stage(PhotoProcessor.encode(bitmap, rect, request.maxSide))
+            val key = stage(PhotoProcessor.encode(bitmap, rect, request.maxSide, request.quality))
             withContext(Dispatchers.Main) { request.onDone(key) }
         }
     }
@@ -519,7 +557,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // L'API répond 404 quand le code est inconnu : produit non trouvé, pas une erreur.
                     val product = OpenFoodFacts.lookup(code) { url -> httpGet(url, notFoundIsNull = true)?.toString(Charsets.UTF_8) }
                     val photo = product?.imageUrl?.let { img ->
-                        runCatching { stage(PhotoProcessor.encode(PhotoProcessor.load(httpGet(img)!!), null, PhotoProcessor.PRODUCT_SIDE)) }.getOrNull()
+                        runCatching { val size = _state.value.photoSize
+                        stage(PhotoProcessor.encode(PhotoProcessor.load(httpGet(img)!!), null, size.productSide, size.quality)) }.getOrNull()
                     }
                     Triple(product, photo, null)
                 }.getOrElse { Triple(null, null, it.message ?: it.toString()) }
@@ -774,6 +813,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_TREE = "treeUri"
         const val KEY_DEVICE = "deviceId"
         const val KEY_LAST_LIST = "lastListId"
+        const val KEY_PHOTO_SIZE = "photoSize"
         const val CARD_RATIO = 1.586f
         const val PENDING = "pending:"
         const val PERF_SAVE = "Enregistrement (arrière-plan)"

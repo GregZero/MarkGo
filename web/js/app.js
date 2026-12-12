@@ -22,7 +22,19 @@
   const photoStamps = new Map(); // chemin de photo -> « date:taille » du fichier lu, pour ne recharger que les photos modifiées
   const pendingPhotos = new Map(); // clé « pending: » -> octets JPEG pas encore enregistrés
   /** Côté long d'une photo d'article (DATA_FORMAT.md § 7) : petite vignette, inutile de garder 1280 px. */
-  const PRODUCT_PHOTO_SIDE = 800;
+  /** Taille des photos enregistrées, choisie sur chaque appareil (0.6.4), comme sur Android. Icônes : 256 px. */
+  const PHOTO_SIZES = {
+    NORMAL: { label: "Normale", card: 1280, product: 800, quality: 0.8 },
+    REDUCED: { label: "Réduite", card: 1024, product: 600, quality: 0.75 },
+    SMALL: { label: "Petite", card: 800, product: 400, quality: 0.7 },
+  };
+  const photoSizeName = () => (PHOTO_SIZES[localStorage.getItem("markgo.photoSize")] ? localStorage.getItem("markgo.photoSize") : "NORMAL");
+  const photoSize = () => PHOTO_SIZES[photoSizeName()];
+  /** Côté long visé pour une photo du dossier (`<dir>/<id>.<slot>.jpg`). */
+  const sideFor = (path) => {
+    const slot = path.replace(/\.jpg$/, "").split(".").pop();
+    return slot === "icon" ? 256 : slot === "photo" ? photoSize().product : photoSize().card;
+  };
 
   const CARD_COLORS = [
     "#D32F2F", "#C2185B", "#7B1FA2", "#303F9F", "#1976D2", "#0097A7",
@@ -283,7 +295,7 @@
 
   /**
    * Prépare une photo (DATA_FORMAT.md § 7) : orientation appliquée, recadrage éventuel ({ x, y, w, h } en pixels
-   * de l'image), côté long réduit à `maxSide` (1280 px par défaut), JPEG 80, sans EXIF.
+   * de l'image), côté long réduit à `maxSide` (1280 px par défaut), JPEG à la qualité de la taille choisie, sans EXIF.
    */
   async function preparePhoto(source, maxSide, crop) {
     const bitmap = source instanceof ImageBitmap ? source : await createImageBitmap(source, { imageOrientation: "from-image" });
@@ -293,7 +305,7 @@
     canvas.width = Math.max(1, Math.round(r.w * scale));
     canvas.height = Math.max(1, Math.round(r.h * scale));
     canvas.getContext("2d").drawImage(bitmap, r.x, r.y, r.w, r.h, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", photoSize().quality));
     return new Uint8Array(await blob.arrayBuffer());
   }
 
@@ -860,8 +872,8 @@
       el(
         "div",
         { class: "two" },
-        photoSlot("Recto", draft.photos.front, (h) => (draft.photos.front = h), 1280, false, 1.586),
-        photoSlot("Verso", draft.photos.back, (h) => (draft.photos.back = h), 1280, false, 1.586),
+        photoSlot("Recto", draft.photos.front, (h) => (draft.photos.front = h), photoSize().card, false, 1.586),
+        photoSlot("Verso", draft.photos.back, (h) => (draft.photos.back = h), photoSize().card, false, 1.586),
       ),
       input("Site web", "url", draft.account && draft.account.url, { type: "url" }),
       textarea("Notes", "notes", draft.notes),
@@ -1160,7 +1172,7 @@
     const cats = el("datalist", { id: "category-list" }, categories().map((c) => el("option", { value: c })));
     const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId).filter((o) => o.value !== "__new__"));
     storeSelect.options[0].textContent = "Aucun magasin habituel";
-    const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), PRODUCT_PHOTO_SIDE, false, null);
+    const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), photoSize().product, false, null);
     const offStatus = el("p", { class: "hint", hidden: true });
     /** Pré-remplit les champs vides depuis les bases Open Facts (nom, marque, photo). */
     const fromOff = async () => {
@@ -1184,7 +1196,7 @@
           try {
             const res = await fetch(found.imageUrl);
             if (res.ok) {
-              photoField.set(stagePhoto(await preparePhoto(await res.blob(), PRODUCT_PHOTO_SIDE)));
+              photoField.set(stagePhoto(await preparePhoto(await res.blob(), photoSize().product)));
               photo = ", photo";
             }
           } catch (e) {
@@ -1911,6 +1923,67 @@
     if (!$("edit-dialog").open) $("edit-dialog").showModal();
   }
 
+  // --- Taille des photos (0.6.4) ---
+
+  function openPhotoSize() {
+    const choices = Object.entries(PHOTO_SIZES).map(([name, s]) =>
+      el(
+        "label",
+        { class: "choice" },
+        el("input", {
+          type: "radio",
+          name: "photo-size",
+          checked: name === photoSizeName(),
+          onchange: () => localStorage.setItem("markgo.photoSize", name),
+        }),
+        ` ${s.label} : cartes ${s.card} px, articles ${s.product} px`,
+      ),
+    );
+    const box = el(
+      "div",
+      { class: "editor" },
+      el("h2", {}, "Taille des photos"),
+      el("p", { class: "hint" }, "Pour les nouvelles photos de ce navigateur (côté le plus long). Les icônes restent à 256 px."),
+      el("div", { class: "choices" }, choices),
+      readOnly
+        ? null
+        : el("p", {}, el("button", { type: "button", onclick: shrinkPhotos }, "Réduire les photos existantes")),
+      el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Terminé")),
+    );
+    $("edit-dialog").replaceChildren(box);
+    if (!$("edit-dialog").open) $("edit-dialog").showModal();
+  }
+
+  /** Réduit les photos déjà enregistrées à la taille choisie ; seules celles qui gagnent au moins 10 % sont réécrites. */
+  async function shrinkPhotos() {
+    const ok = window.confirm(
+      "Toutes les photos du dossier plus grandes que la taille choisie seront réduites et réenregistrées, sur tous les appareils synchronisés. Une photo réduite ne peut pas retrouver sa taille d'origine.",
+    );
+    if (!ok) return;
+    $("edit-dialog").close();
+    toast("Réduction des photos en cours…");
+    let count = 0;
+    let gained = 0;
+    try {
+      for (const path of [...snapshot.photos].sort()) {
+        const blob = await folder.readBlob(path);
+        if (!blob) continue;
+        const bytes = await preparePhoto(blob, sideFor(path));
+        if (bytes.length >= blob.size * 0.9) continue;
+        await core.savePhoto(folder, path, bytes);
+        count++;
+        gained += blob.size - bytes.length;
+      }
+    } catch (e) {
+      toast(friendlyError(e), true);
+    }
+    await refresh();
+    const size = gained >= 1048576
+      ? `${(gained / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`
+      : `${Math.round(gained / 1024)} Ko`;
+    toast(`${plural(count, "photo réduite", "photos réduites")}, ${size} gagnés.`);
+  }
+
   // --- Export zip (§ 12) ---
 
   async function exportZip() {
@@ -1949,6 +2022,7 @@
   $("menu-trash").addEventListener("click", openTrash);
   $("menu-problems").addEventListener("click", openProblems);
   $("menu-export").addEventListener("click", exportZip);
+  $("menu-photo-size").addEventListener("click", openPhotoSize);
   $("menu-demo-add").addEventListener("click", () => write(() => tools.addDemoData(folder, deviceId)));
   $("menu-demo-remove").addEventListener("click", () => write(() => tools.removeDemoData(folder, snapshot, deviceId)));
   for (const item of document.querySelectorAll("#menu button")) {

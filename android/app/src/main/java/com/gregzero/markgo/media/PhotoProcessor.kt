@@ -56,12 +56,22 @@ object PhotoProcessor {
     }
 
     /** JPEG de [bitmap], recadré sur [crop] (pixels de l'image, null : toute l'image), côté long réduit à [maxSide]. */
-    fun encode(bitmap: Bitmap, crop: Rect?, maxSide: Int = MAX_SIDE): ByteArray {
+    fun encode(bitmap: Bitmap, crop: Rect?, maxSide: Int = MAX_SIDE, quality: Int = QUALITY): ByteArray {
         val result = transform(bitmap, crop, maxSide, 0f)
         return ByteArrayOutputStream().use { out ->
-            result.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)
+            result.compress(Bitmap.CompressFormat.JPEG, quality, out)
             out.toByteArray()
         }
+    }
+
+    /**
+     * Réduit une photo déjà enregistrée à [maxSide] et [quality] (0.6.4). Renvoie le nouveau JPEG, ou null s'il ne
+     * gagne pas au moins 10 % : inutile de dégrader une photo pour presque rien.
+     */
+    fun shrink(jpeg: ByteArray, maxSide: Int, quality: Int): ByteArray? {
+        val bitmap = load(jpeg, maxSide)
+        val out = encode(bitmap, null, maxSide, quality)
+        return out.takeIf { it.size < jpeg.size * 0.9 }
     }
 
     /** [bitmap] tourné d'un quart de tour dans le sens des aiguilles d'une montre. */

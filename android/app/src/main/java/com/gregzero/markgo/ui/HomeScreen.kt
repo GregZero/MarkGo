@@ -81,6 +81,9 @@ class HomeActions(
     val onOpenProblems: () -> Unit,
     val onExport: () -> Unit,
     val onOpenPerformance: () -> Unit,
+    val photoSize: com.gregzero.markgo.media.PhotoSize,
+    val onSetPhotoSize: (com.gregzero.markgo.media.PhotoSize) -> Unit,
+    val onShrinkPhotos: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,6 +102,7 @@ fun HomeScreen(
     var addToList by remember { mutableStateOf<Product?>(null) }
     var menu by remember { mutableStateOf(false) }
     var newList by rememberSaveable { mutableStateOf(false) }
+    var photoSizeDialog by rememberSaveable { mutableStateOf(false) }
     var productQuery by rememberSaveable { mutableStateOf("") }
     var productCategory by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -147,6 +151,10 @@ fun HomeScreen(
                             DropdownMenuItem(
                                 text = { Text(if (issues > 0) stringResource(R.string.problems_menu_count, issues) else stringResource(R.string.problems_menu)) },
                                 onClick = { menu = false; actions.onOpenProblems() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.photo_size_menu)) },
+                                onClick = { menu = false; photoSizeDialog = true },
                             )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.perf_menu)) },
@@ -231,6 +239,9 @@ fun HomeScreen(
             addToList = null
             actions.onAddToList(listId, product)
         }
+    }
+    if (photoSizeDialog) {
+        PhotoSizeDialog(actions.photoSize, readOnly, actions.onSetPhotoSize, actions.onShrinkPhotos, onDismiss = { photoSizeDialog = false })
     }
     if (newList) {
         ListEditDialog(null, snapshot.activeStores().sortedBy { it.name.lowercase() }, onDismiss = { newList = false }) { name, storeId ->
