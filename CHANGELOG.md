@@ -4,6 +4,14 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.3] - 2026-12-12
+
+### Modifié
+- **Retour immédiat après « Enregistrer »** (Android) : l'écran affiche tout de suite l'article, la carte, le magasin ou la ligne de liste enregistrés, et l'écriture dans le dossier se fait ensuite en arrière-plan. Même chose pour cocher, ajouter ou retirer un article d'une liste et pour les favoris. Une erreur d'écriture reste signalée, et l'écran montre alors ce qui a vraiment été écrit.
+
+### Ajouté
+- **Écran « Performances »** (menu ⋮, Android) : temps mesurés sur le téléphone pour lister les dossiers, lire et écrire les fichiers, décoder les photos et relire tout le dossier, avec la taille du dossier. Remettre à zéro, refaire l'action lente, puis lire les chiffres. Rien ne quitte le téléphone. La page web, qui lit le dossier directement, n'en a pas besoin.
+
 ## [0.6.2] - 2026-12-12
 
 ### Corrigé
