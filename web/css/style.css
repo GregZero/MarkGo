@@ -293,7 +293,7 @@ button.thumb { border: none; background: none; padding: 0 2px; cursor: zoom-in; 
 .segmented button { border: none; border-radius: 0; padding: 6px 16px; }
 .segmented button + button { border-left: 1px solid var(--line); }
 .segmented button.selected { background: var(--primary); color: var(--primary-text); }
-.browse-body { height: calc(92vh - 330px); min-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.browse-body { height: calc(92vh / var(--zoom) - 330px); min-height: 200px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .browse-body .tag { margin-left: auto; }
 .browse-row { display: flex; align-items: center; gap: 14px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .browse-row .info { flex: 1; min-width: 0; }
