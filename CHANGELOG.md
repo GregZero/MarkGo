@@ -4,6 +4,11 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.8] - 2026-12-13
+
+### Modifié
+- **Affichage réglable écran par écran** (menu ⋮ → Réglages…, Android et web) : Lignes, Grille ou Groupes se choisissent séparément pour les cartes, les magasins, les articles, les listes et « Parcourir ». Chaque écran part du choix fait en 0.6.7. La taille de l'interface reste commune à toute l'appli.
+
 ## [0.6.7] - 2026-12-12
 
 ### Ajouté

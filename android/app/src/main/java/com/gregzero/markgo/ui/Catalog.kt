@@ -120,6 +120,18 @@ internal fun CategoryChips(all: List<Product>, selected: String?, onSelect: (Str
 enum class BrowseLayout { ROWS, GRID, SECTIONS }
 
 /**
+ * Écrans dont l'affichage se règle séparément (0.6.8, demande de Greg) ; [key] : préférence de l'appareil.
+ * « Parcourir » garde la clé de 0.6.6 ; les autres partent de sa valeur tant qu'ils n'ont pas été réglés.
+ */
+enum class LayoutScreen(val key: String, val label: Int) {
+    CARDS("layout_cards", com.gregzero.markgo.R.string.tab_cards),
+    STORES("layout_stores", com.gregzero.markgo.R.string.tab_stores),
+    PRODUCTS("layout_products", com.gregzero.markgo.R.string.tab_products),
+    LISTS("layout_lists", com.gregzero.markgo.R.string.tab_lists),
+    BROWSE("browse_layout", com.gregzero.markgo.R.string.layout_browse),
+}
+
+/**
  * Parcourir le catalogue et ajouter des articles à une liste, en plein écran ; reste ouvert pour en ajouter plusieurs.
  * Trois mises en page : grandes lignes avec réglage de la quantité, grille de photos, rayons repliables.
  */

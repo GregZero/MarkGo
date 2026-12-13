@@ -303,8 +303,9 @@
     <string name="ui_scale_large">Grande</string>
     <string name="ui_scale_xlarge">Très grande</string>
     <string name="layout_title">Affichage des listes</string>
-    <string name="layout_hint">Cartes, magasins, articles et listes : lignes détaillées, grille de vignettes, ou groupes repliables (par magasin, rayon ou lettre).</string>
+    <string name="layout_hint">Pour chaque écran : lignes détaillées, grille de vignettes, ou groupes repliables (par magasin, rayon ou lettre).</string>
     <string name="layout_sections">Groupes</string>
+    <string name="layout_browse">Parcourir (depuis une liste)</string>
     <string name="group_favorites">★ Favorites</string>
     <string name="group_no_store">Sans magasin</string>
     <plurals name="count_cards">

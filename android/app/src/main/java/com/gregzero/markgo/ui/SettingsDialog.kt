@@ -9,9 +9,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,12 +34,13 @@ import com.gregzero.markgo.media.PhotoSize
  * Réglages de cet appareil (0.7.0) : taille de l'interface, taille des nouvelles photos et réduction des photos déjà
  * enregistrées. Rien n'est écrit dans le dossier synchronisé, sauf par « Réduire les photos existantes ».
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsDialog(
     uiScale: UiScale,
     onSetUiScale: (UiScale) -> Unit,
-    layout: BrowseLayout,
-    onSetLayout: (BrowseLayout) -> Unit,
+    layouts: Map<LayoutScreen, BrowseLayout>,
+    onSetLayout: (LayoutScreen, BrowseLayout) -> Unit,
     photoSize: PhotoSize,
     readOnly: Boolean,
     onSetPhotoSize: (PhotoSize) -> Unit,
@@ -69,8 +74,19 @@ fun SettingsDialog(
                     modifier = Modifier.padding(top = 16.dp),
                 )
                 Text(stringResource(R.string.layout_hint), style = MaterialTheme.typography.bodySmall)
-                BrowseLayout.entries.forEach { l ->
-                    Choice(stringResource(layoutLabel(l)), l == layout) { onSetLayout(l) }
+                LayoutScreen.entries.forEach { screen ->
+                    val current = layouts[screen] ?: BrowseLayout.ROWS
+                    Text(stringResource(screen.label), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        BrowseLayout.entries.forEachIndexed { i, l ->
+                            SegmentedButton(
+                                selected = l == current,
+                                onClick = { onSetLayout(screen, l) },
+                                shape = SegmentedButtonDefaults.itemShape(i, BrowseLayout.entries.size),
+                                icon = {},
+                            ) { Text(stringResource(layoutLabel(l)), maxLines = 1) }
+                        }
+                    }
                 }
                 Text(
                     stringResource(R.string.photo_size_title),

@@ -89,8 +89,8 @@ class HomeActions(
     val uiScale: UiScale,
     val onSetUiScale: (UiScale) -> Unit,
     /** Affichage des listes (0.6.7), même réglage que « Parcourir ». */
-    val layout: BrowseLayout,
-    val onSetLayout: (BrowseLayout) -> Unit,
+    val layouts: Map<LayoutScreen, BrowseLayout>,
+    val onSetLayout: (LayoutScreen, BrowseLayout) -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -229,7 +229,7 @@ fun HomeScreen(
         var open by remember { mutableStateOf(mapOf<String, Set<String>>()) }
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             fun style(scope: String) = EntriesStyle(
-                layout = actions.layout,
+                layout = actions.layouts[LayoutScreen.valueOf(scope.uppercase())] ?: BrowseLayout.ROWS,
                 columns = (maxWidth / 120.dp).toInt().coerceAtLeast(2),
                 loadPhoto = loadPhoto,
                 open = open[scope].orEmpty(),
@@ -273,7 +273,7 @@ fun HomeScreen(
         SettingsDialog(
             uiScale = actions.uiScale,
             onSetUiScale = actions.onSetUiScale,
-            layout = actions.layout,
+            layouts = actions.layouts,
             onSetLayout = actions.onSetLayout,
             photoSize = actions.photoSize,
             readOnly = readOnly,

@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.7";
+  const VERSION = "0.6.8";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -459,11 +459,19 @@
 
   // --- Affichage des listes : Lignes, Grille ou Groupes repliables, pour tous les onglets (0.6.7) ---
 
-  /** Même réglage que « Parcourir » (0.6.6) : une seule mise en page pour tout ce navigateur. */
   const LAYOUTS = [["rows", "Lignes"], ["grid", "Grille"], ["sections", "Groupes"]];
-  const layoutName = () => {
-    const v = localStorage.getItem("markgo.browseLayout");
-    return LAYOUTS.some(([k]) => k === v) ? v : "rows";
+  /**
+   * Un affichage par écran (0.6.8, demande de Greg), mémorisé dans ce navigateur. « Parcourir » garde sa clé de 0.6.6 ;
+   * les autres écrans partent de sa valeur tant qu'ils n'ont pas été réglés. Mêmes écrans que sur Android.
+   */
+  const LAYOUT_SCREENS = [["cards", "Cartes"], ["stores", "Magasins"], ["products", "Articles"], ["lists", "Listes"], ["browse", "Parcourir (depuis une liste)"]];
+  const layoutKey = (screen) => (screen === "browse" ? "markgo.browseLayout" : `markgo.layout.${screen}`);
+  const layoutName = (screen) => {
+    const valid = (v) => LAYOUTS.some(([k]) => k === v);
+    const v = localStorage.getItem(layoutKey(screen));
+    if (valid(v)) return v;
+    const fallback = localStorage.getItem(layoutKey("browse"));
+    return valid(fallback) ? fallback : "rows";
   };
   /** Groupes ouverts par onglet, en affichage Groupes. */
   const openGroups = new Map();
@@ -475,7 +483,7 @@
    * [expandAll] : en Groupes, tout ouvrir (recherche en cours).
    */
   function renderEntries(box, scope, groups, { headers = false, expandAll = false, unit = ["élément", "éléments"] } = {}) {
-    const layout = layoutName();
+    const layout = layoutName(scope.split("-")[0]);
     box.className = `entries layout-${layout}`;
     box.replaceChildren();
     if (!openGroups.has(scope)) openGroups.set(scope, new Set());
@@ -570,7 +578,7 @@
     });
     // Groupes : favorites, puis par magasin, « Sans magasin » à la fin.
     const groups = new Map();
-    if (layoutName() === "sections") {
+    if (layoutName("cards") === "sections") {
       const key = (c) => (c.favorite ? "\u0000" : (core.ref(snapshot.stores, c.storeId) || {}).name || "\uffff");
       for (const c of [...cards].sort((a, b) => key(a).localeCompare(key(b), "fr"))) {
         const k = key(c);
@@ -1048,7 +1056,7 @@
     const groups = new Map();
     for (const s of stores) {
       const n = cardsByStore.get(s.id) || 0;
-      const k = layoutName() === "sections" ? initial(s.name) : "";
+      const k = layoutName("stores") === "sections" ? initial(s.name) : "";
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push({
         kind: "store",
@@ -1179,7 +1187,7 @@
       onclick: () => !readOnly && editProduct(p),
       // Clic droit (ou appui long) : ajouter à une liste.
       oncontextmenu: (e) => !readOnly && (e.preventDefault(), addToListDialog(p)),
-      after: layoutName() === "rows" && el("button", { type: "button", class: "add-to-list edit-only", title: "Ajouter à une liste", onclick: () => addToListDialog(p) }, "+ Liste"),
+      after: layoutName("products") === "rows" && el("button", { type: "button", class: "add-to-list edit-only", title: "Ajouter à une liste", onclick: () => addToListDialog(p) }, "+ Liste"),
     });
     renderEntries(
       box,
@@ -1194,7 +1202,7 @@
    * mémorisées dans ce navigateur (0.6.6) : grandes lignes avec la quantité, grille de photos, rayons repliables.
    */
   function browseCatalog(listId) {
-    let layout = layoutName();
+    let layout = layoutName("browse");
     let category = null;
     let added = 0;
     const open = new Set();
@@ -1227,9 +1235,8 @@
             "aria-pressed": String(k === layout),
             onclick: () => {
               layout = k;
-              localStorage.setItem("markgo.browseLayout", k);
+              localStorage.setItem(layoutKey("browse"), k);
               draw();
-              render(); // même réglage pour les onglets (0.6.7)
             },
           }, label),
         ),
@@ -1614,9 +1621,9 @@
     // Groupes : par magasin, « Sans magasin » à la fin.
     const groups = new Map();
     const storeOf = (l) => (core.ref(snapshot.stores, l.storeId) || {}).name || "";
-    const sorted = layoutName() === "sections" ? [...lists].sort((a, b) => !storeOf(a) - !storeOf(b) || storeOf(a).localeCompare(storeOf(b), "fr")) : lists;
+    const sorted = layoutName("lists") === "sections" ? [...lists].sort((a, b) => !storeOf(a) - !storeOf(b) || storeOf(a).localeCompare(storeOf(b), "fr")) : lists;
     for (const l of sorted) {
-      const k = layoutName() === "sections" ? storeOf(l) || "Sans magasin" : "";
+      const k = layoutName("lists") === "sections" ? storeOf(l) || "Sans magasin" : "";
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(entry(l));
     }
@@ -2154,19 +2161,26 @@
         ` ${s.label}`,
       ),
     );
-    const layouts = LAYOUTS.map(([k, label]) =>
-      el(
-        "label",
-        { class: "choice" },
-        el("input", {
-          type: "radio",
-          name: "layout",
-          checked: k === layoutName(),
-          onchange: () => (localStorage.setItem("markgo.browseLayout", k), render()),
-        }),
-        ` ${label}`,
-      ),
-    );
+    const layouts = LAYOUT_SCREENS.map(([screen, name]) => {
+      const group = el("div", { class: "segmented", role: "group", "aria-label": name });
+      const draw = () =>
+        group.replaceChildren(
+          ...LAYOUTS.map(([k, label]) =>
+            el(
+              "button",
+              {
+                type: "button",
+                class: k === layoutName(screen) ? "selected" : null,
+                "aria-pressed": String(k === layoutName(screen)),
+                onclick: () => (localStorage.setItem(layoutKey(screen), k), draw(), render()),
+              },
+              label,
+            ),
+          ),
+        );
+      draw();
+      return el("div", { class: "layout-choice" }, el("span", {}, name), group);
+    });
     const choices = Object.entries(PHOTO_SIZES).map(([name, s]) =>
       el(
         "label",
@@ -2188,7 +2202,7 @@
       el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
       el("div", { class: "choices" }, scales),
       el("h3", {}, "Affichage des listes"),
-      el("p", { class: "hint" }, "Cartes, magasins, articles et listes : lignes détaillées, grille de vignettes, ou groupes repliables (par magasin, rayon ou lettre)."),
+      el("p", { class: "hint" }, "Pour chaque écran : lignes détaillées, grille de vignettes, ou groupes repliables (par magasin, rayon ou lettre)."),
       el("div", { class: "choices" }, layouts),
       el("h3", {}, "Taille des photos"),
       el("p", { class: "hint" }, "Pour les nouvelles photos de ce navigateur (côté le plus long). Les icônes restent à 256 px."),
