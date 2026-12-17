@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.8";
+  const VERSION = "0.6.9";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -464,7 +464,44 @@
    * Un affichage par écran (0.6.8, demande de Greg), mémorisé dans ce navigateur. « Parcourir » garde sa clé de 0.6.6 ;
    * les autres écrans partent de sa valeur tant qu'ils n'ont pas été réglés. Mêmes écrans que sur Android.
    */
-  const LAYOUT_SCREENS = [["cards", "Cartes"], ["stores", "Magasins"], ["products", "Articles"], ["lists", "Listes"], ["browse", "Parcourir (depuis une liste)"]];
+  /** Icônes des affichages (mêmes dessins que sur Android). */
+  const LAYOUT_ICONS = {
+    rows: "M3,5h4v4H3zM9,6h12v2H9zM3,10h4v4H3zM9,11h12v2H9zM3,15h4v4H3zM9,16h12v2H9z",
+    grid: "M3,3h8v8H3zM13,3h8v8h-8zM3,13h8v8H3zM13,13h8v8h-8z",
+    sections: "M3,4h18v4H3zM6,10h15v2H6zM6,14h15v2H6zM3,18h18v3H3z",
+  };
+  /**
+   * Bouton qui montre l'affichage de [screen] ; chaque clic passe au suivant, Lignes → Grille → Groupes (0.6.9,
+   * demande de Greg). [onChange] redessine l'écran.
+   */
+  function layoutToggle(screen, onChange) {
+    const button = el("button", { type: "button", class: "layout-toggle" });
+    const draw = () => {
+      const current = layoutName(screen);
+      const i = LAYOUTS.findIndex(([k]) => k === current);
+      const [, label] = LAYOUTS[i];
+      const [nextKey, nextLabel] = LAYOUTS[(i + 1) % LAYOUTS.length];
+      button.title = `Affichage : ${label}. Cliquer pour passer en ${nextLabel}`;
+      button.setAttribute("aria-label", button.title);
+      const svg = document.createElementNS(SVG, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "20");
+      svg.setAttribute("height", "20");
+      svg.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(SVG, "path");
+      path.setAttribute("d", LAYOUT_ICONS[current]);
+      path.setAttribute("fill", "currentColor");
+      svg.append(path);
+      button.replaceChildren(svg);
+      button.onclick = () => {
+        localStorage.setItem(layoutKey(screen), nextKey);
+        draw();
+        onChange();
+      };
+    };
+    draw();
+    return button;
+  }
   const layoutKey = (screen) => (screen === "browse" ? "markgo.browseLayout" : `markgo.layout.${screen}`);
   const layoutName = (screen) => {
     const valid = (v) => LAYOUTS.some(([k]) => k === v);
@@ -1208,7 +1245,7 @@
     const open = new Set();
     const listName = ((snapshot.lists.get(listId) || {}).list || {}).name;
     const search = el("input", { type: "search", class: "search", placeholder: "Filtrer…", "aria-label": "Filtrer les articles" });
-    const switcher = el("div", { class: "segmented", role: "group", "aria-label": "Mise en page" });
+    const switcher = layoutToggle("browse", () => ((layout = layoutName("browse")), draw()));
     const chips = el("div", { class: "chips" });
     const rows = el("div", { class: "browse-body" });
     const counter = el("span", { class: "sub" });
@@ -1227,20 +1264,6 @@
     const draw = () => {
       const all = core.sortedProducts(snapshot);
       const inList = new Map(core.listItems(snapshot, listId).filter((i) => !i.checked && i.productId).map((i) => [i.productId, i]));
-      switcher.replaceChildren(
-        ...LAYOUTS.map(([k, label]) =>
-          el("button", {
-            type: "button",
-            class: k === layout ? "selected" : null,
-            "aria-pressed": String(k === layout),
-            onclick: () => {
-              layout = k;
-              localStorage.setItem(layoutKey("browse"), k);
-              draw();
-            },
-          }, label),
-        ),
-      );
       if (category !== null && !all.some((p) => (p.category || "") === category)) category = null;
       // Les rayons repliables montrent tous les rayons : pas de filtre par puce.
       const chosen = layout === "sections" ? null : category;
@@ -1339,9 +1362,8 @@
     const box = el(
       "div",
       { class: "editor browse" },
-      el("h2", {}, listName ? `Ajouter à « ${listName} »` : "Parcourir les articles"),
+      el("div", { class: "browse-head" }, el("h2", {}, listName ? `Ajouter à « ${listName} »` : "Parcourir les articles"), switcher),
       search,
-      switcher,
       chips,
       rows,
       el("div", { class: "browse-foot" }, counter, el("button", { type: "button", class: "primary", onclick: () => $("edit-dialog").close() }, "Terminé")),
@@ -2161,26 +2183,6 @@
         ` ${s.label}`,
       ),
     );
-    const layouts = LAYOUT_SCREENS.map(([screen, name]) => {
-      const group = el("div", { class: "segmented", role: "group", "aria-label": name });
-      const draw = () =>
-        group.replaceChildren(
-          ...LAYOUTS.map(([k, label]) =>
-            el(
-              "button",
-              {
-                type: "button",
-                class: k === layoutName(screen) ? "selected" : null,
-                "aria-pressed": String(k === layoutName(screen)),
-                onclick: () => (localStorage.setItem(layoutKey(screen), k), draw(), render()),
-              },
-              label,
-            ),
-          ),
-        );
-      draw();
-      return el("div", { class: "layout-choice" }, el("span", {}, name), group);
-    });
     const choices = Object.entries(PHOTO_SIZES).map(([name, s]) =>
       el(
         "label",
@@ -2201,9 +2203,6 @@
       el("h3", {}, "Taille de l'interface"),
       el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
       el("div", { class: "choices" }, scales),
-      el("h3", {}, "Affichage des listes"),
-      el("p", { class: "hint" }, "Pour chaque écran : lignes détaillées, grille de vignettes, ou groupes repliables (par magasin, rayon ou lettre)."),
-      el("div", { class: "choices" }, layouts),
       el("h3", {}, "Taille des photos"),
       el("p", { class: "hint" }, "Pour les nouvelles photos de ce navigateur (côté le plus long). Les icônes restent à 256 px."),
       el("div", { class: "choices" }, choices),
@@ -2301,6 +2300,12 @@
       if (tab.dataset.tab === "lists" && openListId) ((openListId = null), renderLists());
     });
   }
+
+  // Un bouton d'affichage dans la barre de chaque onglet (0.6.9).
+  $("tab-cards").querySelector(".toolbar").append(layoutToggle("cards", () => renderCards()));
+  $("tab-stores").querySelector(".toolbar").append(layoutToggle("stores", () => renderStores()));
+  $("tab-products").querySelector(".toolbar").append(layoutToggle("products", () => renderProducts()));
+  $("lists-toolbar").append(layoutToggle("lists", () => renderLists()));
 
   window.MarkGoApp = { useFolder, VERSION };
   start();

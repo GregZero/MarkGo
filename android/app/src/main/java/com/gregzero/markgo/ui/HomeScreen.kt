@@ -58,7 +58,15 @@ enum class Tab(val label: Int, val icon: Int) {
     Cards(R.string.tab_cards, R.drawable.ic_card),
     Stores(R.string.tab_stores, R.drawable.ic_store),
     Products(R.string.tab_products, R.drawable.ic_product),
-    Lists(R.string.tab_lists, R.drawable.ic_list),
+    Lists(R.string.tab_lists, R.drawable.ic_list);
+
+    val layoutScreen: LayoutScreen
+        get() = when (this) {
+            Cards -> LayoutScreen.CARDS
+            Stores -> LayoutScreen.STORES
+            Products -> LayoutScreen.PRODUCTS
+            Lists -> LayoutScreen.LISTS
+        }
 }
 
 /** Actions de l'écran principal. */
@@ -118,6 +126,9 @@ fun HomeScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
+                    // Affichage de l'onglet : chaque appui passe au suivant (0.6.9, demande de Greg).
+                    val screen = tab.layoutScreen
+                    LayoutToggle(actions.layouts[screen] ?: BrowseLayout.ROWS) { actions.onSetLayout(screen, it) }
                     IconButton(onClick = actions.onRefresh) { IconRes(R.drawable.ic_refresh, stringResource(R.string.action_refresh)) }
                     Box {
                         IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.action_more)) }
@@ -273,8 +284,6 @@ fun HomeScreen(
         SettingsDialog(
             uiScale = actions.uiScale,
             onSetUiScale = actions.onSetUiScale,
-            layouts = actions.layouts,
-            onSetLayout = actions.onSetLayout,
             photoSize = actions.photoSize,
             readOnly = readOnly,
             onSetPhotoSize = actions.onSetPhotoSize,

@@ -27,9 +27,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.mutableIntStateOf
@@ -119,6 +116,25 @@ internal fun CategoryChips(all: List<Product>, selected: String?, onSelect: (Str
 /** Mises en page pour parcourir le catalogue depuis une liste (0.6.6), au choix et mémorisée sur l'appareil. */
 enum class BrowseLayout { ROWS, GRID, SECTIONS }
 
+/** Bouton de la barre du haut : montre l'affichage en cours, chaque appui passe au suivant (Lignes → Grille → Groupes). */
+@Composable
+fun LayoutToggle(layout: BrowseLayout, onChange: (BrowseLayout) -> Unit) {
+    val next = BrowseLayout.entries[(layout.ordinal + 1) % BrowseLayout.entries.size]
+    val icon = when (layout) {
+        BrowseLayout.ROWS -> R.drawable.ic_layout_rows
+        BrowseLayout.GRID -> R.drawable.ic_layout_grid
+        BrowseLayout.SECTIONS -> R.drawable.ic_layout_sections
+    }
+    val description = stringResource(R.string.layout_toggle, stringResource(layoutLabel(layout)), stringResource(layoutLabel(next)))
+    IconButton(onClick = { onChange(next) }) { IconRes(icon, description) }
+}
+
+internal fun layoutLabel(layout: BrowseLayout) = when (layout) {
+    BrowseLayout.ROWS -> R.string.browse_layout_rows
+    BrowseLayout.GRID -> R.string.browse_layout_grid
+    BrowseLayout.SECTIONS -> R.string.layout_sections
+}
+
 /**
  * Écrans dont l'affichage se règle séparément (0.6.8, demande de Greg) ; [key] : préférence de l'appareil.
  * « Parcourir » garde la clé de 0.6.6 ; les autres partent de sa valeur tant qu'ils n'ont pas été réglés.
@@ -180,6 +196,7 @@ internal fun BrowseDialog(
                     navigationIcon = {
                         IconButton(onClick = onDismiss) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
                     },
+                    actions = { LayoutToggle(layout, onLayout) },
                 )
             },
             bottomBar = {
@@ -199,16 +216,6 @@ internal fun BrowseDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    val labels = listOf(R.string.browse_layout_rows, R.string.browse_layout_grid, R.string.browse_layout_sections)
-                    BrowseLayout.entries.forEachIndexed { i, l ->
-                        SegmentedButton(
-                            selected = layout == l,
-                            onClick = { onLayout(l) },
-                            shape = SegmentedButtonDefaults.itemShape(i, BrowseLayout.entries.size),
-                        ) { Text(stringResource(labels[i])) }
-                    }
-                }
                 if (layout != BrowseLayout.SECTIONS) {
                     CategoryChips(all, category, { category = it }, Modifier.padding(horizontal = 16.dp), scroll = true)
                 }

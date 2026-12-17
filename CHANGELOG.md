@@ -4,6 +4,14 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.9] - 2026-12-17
+
+### Modifié
+- **Bouton d'affichage sur chaque écran** (Android et web) : une icône en haut de chaque onglet (cartes, magasins, articles, listes) et de « Parcourir » montre l'affichage en cours ; chaque appui passe au suivant, Lignes → Grille → Groupes. Le choix est retenu par écran. Il n'est plus dans les Réglages, qui gardent la taille de l'interface et la taille des photos.
+
+### Corrigé
+- **L'appli se fermait en touchant « Scanner »** (Android) depuis la version optimisée (0.6.5) : l'optimiseur retirait ou renommait des parties du lecteur de codes-barres (ML Kit) et de l'appareil photo appelées indirectement. Elles sont maintenant conservées.
+
 ## [0.6.8] - 2026-12-13
 
 ### Modifié
