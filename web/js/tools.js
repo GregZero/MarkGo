@@ -192,7 +192,7 @@
   async function addDemoData(folder, deviceId) {
     const store = (name, color, address) => core.save(folder, "stores", core.create({ name, address, color, demo: true }));
     const supermarket = await store("Supermarché du Centre", "#D32F2F", "12 rue de la Gare");
-    const diy = await store("Brico Plus", "#1976D2");
+    const diy = await store("Brico Plus", "#9E9E9E"); // gris (0.6.10)
     const bakery = await store("Boulangerie Martin", "#F57C00");
     const card = (fields) => core.save(folder, "cards", core.create({ ...fields, demo: true }));
     await card({
@@ -220,7 +220,8 @@
       `cards/${library.id}.sync-conflict-${stamp}-${DEMO_DEVICE}.json`,
       core.encode({ ...library, notes: "Prêt de 15 documents", color: "#00838F", updatedAt: earlier.toISOString() }),
     );
-    await card({ name: "Pharmacie des Halles", barcode: { value: ean("9638507"), format: "EAN_8" }, color: "#388E3C" });
+    // Contour blanc sur fond vert (0.6.10).
+    await card({ name: "Pharmacie des Halles", barcode: { value: ean("9638507"), format: "EAN_8" }, color: "#FFFFFF", bgColor: "#388E3C" });
     await card({ name: "Boulangerie Martin", storeId: bakery.id, cardNumber: "0815", color: "#F57C00", notes: "10 tampons = 1 baguette" });
 
     // Articles, listes et historique (0.5.0, complétés en 0.5.1) : tous les modules ont des exemples.

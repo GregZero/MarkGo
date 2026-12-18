@@ -87,7 +87,7 @@ internal fun groupByCategory(products: List<Product>): List<Pair<String, List<Pr
         .sortedWith(compareBy<Pair<String, List<Product>>> { it.first.isEmpty() }.thenBy { it.first.lowercase() })
 
 /**
- * Filtre par rayon en liste déroulante (0.7.0, demande de Greg, au lieu des puces) : « Tous », chaque rayon avec son
+ * Filtre par rayon en liste déroulante (0.6.10, demande de Greg, au lieu des puces) : « Tous », chaque rayon avec son
  * nombre d'articles, « Sans rayon ».
  */
 @Composable
@@ -102,7 +102,7 @@ internal fun CategoryFilter(all: List<Product>, selected: String?, onSelect: (St
 }
 
 /**
- * Choix du rayon d'un article en liste déroulante (0.7.0), avec « + Nouveau rayon… » qui demande un nom.
+ * Choix du rayon d'un article en liste déroulante (0.6.10), avec « + Nouveau rayon… » qui demande un nom.
  * [category] : "" = aucun rayon.
  */
 @Composable

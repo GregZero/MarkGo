@@ -19,7 +19,7 @@
   --text-2xl: 26px;
   --zoom: 1; /* taille de l'interface (0.7.0) : les vw et vh sont zoomés avec la page, on les divise */
   color-scheme: light dark;
-  /* Couleur d'accent (Réglages › Thème, 0.7.0), mêmes tons que sur Android (Theme.kt) : clair, sombre, texte sur sombre */
+  /* Couleur d'accent (Réglages › Thème, 0.6.10), mêmes tons que sur Android (Theme.kt) : clair, sombre, texte sur sombre */
   --accent-l: #2e7d32; --accent-d: #81c784; --accent-d-text: #0b1f0c;
 }
 :root[data-accent="blue"] { --accent-l: #1565c0; --accent-d: #a8c7fa; --accent-d-text: #041e49; }
@@ -103,7 +103,7 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
 .tabs button[aria-selected="true"] { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
 .tabs span { opacity: .8; }
 
-/* Champs de recherche compacts (0.7.0, demande de Greg) */
+/* Champs de recherche compacts (0.6.10, demande de Greg) */
 #card-search, .search {
   width: 100%; max-width: 320px; font: inherit; font-size: var(--text-sm); padding: 5px 12px; margin-bottom: 10px;
   border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text);
@@ -331,7 +331,8 @@ button.round { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-s
 .section-head .sub { color: var(--muted); font-weight: 400; font-size: var(--text-sm); }
 .browse-foot { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
 .browse-foot .sub { color: var(--muted); }
-.browse input.search { width: 100%; max-width: none; }
+.browse input.search { width: 100%; max-width: none; padding: 6px 12px; font-size: var(--text-sm); border-radius: 999px; margin: 0; }
+.browse .create-product { align-self: flex-start; }
 
 /* --- Affichage des listes dans tous les onglets : Lignes, Grille, Groupes (0.6.7) --- */
 .entries { display: flex; flex-direction: column; gap: 8px; }
@@ -349,7 +350,7 @@ button.round { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-s
 .browse-head { display: flex; align-items: center; gap: 12px; }
 .browse-head h2 { flex: 1; }
 
-/* --- 0.7.0 : rayons en liste déroulante, fiche article, séparation des favorites, thème --- */
+/* --- 0.6.10 : rayons en liste déroulante, fiche article, séparation des favorites, thème --- */
 select.filter {
   font: inherit; font-size: var(--text-sm); padding: 5px 10px; border-radius: 999px; max-width: 320px;
   border: 1px solid var(--line); background: var(--surface); color: var(--text);
@@ -360,7 +361,7 @@ select.filter {
 .product-head .photo-slot { height: 120px; }
 .photo-field.whole .photo-slot img { object-fit: contain; }
 .input input[name="categoryNew"] { margin-top: 6px; }
-.entries .separator { height: 6px; border-radius: 3px; background: var(--line); margin: 6px 0; }
+.entries .separator { height: 4px; border-radius: 2px; background: var(--line); margin: 6px 0; }
 .detail-head .grow { flex: 1; min-width: 0; }
 .accents { display: flex; gap: 14px; flex-wrap: wrap; }
 .accents label { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--text-xs); color: var(--muted); cursor: pointer; }

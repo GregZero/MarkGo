@@ -298,7 +298,7 @@ internal fun PhotoSlot(
     loadPhoto: PhotoLoader,
     onAddPhoto: PhotoInput,
     modifier: Modifier,
-    /** Largeur / hauteur du cadre ; [whole] : photo entière, sans rognage (articles, 0.7.0). */
+    /** Largeur / hauteur du cadre ; [whole] : photo entière, sans rognage (articles, 0.6.10). */
     aspect: Float = 1.586f,
     whole: Boolean = false,
     onChange: (String?) -> Unit,

@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.9";
+  const VERSION = "0.6.10";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -43,7 +43,7 @@
     document.documentElement.style.setProperty("--zoom", String(factor));
   };
   applyUiScale();
-  /** Thème de ce navigateur (0.7.0), comme Réglages › Thème sur Android (sans les couleurs du fond d'écran). */
+  /** Thème de ce navigateur (0.6.10), comme Réglages › Thème sur Android (sans les couleurs du fond d'écran). */
   const THEME_MODES = { auto: "Automatique (comme le système)", light: "Clair", dark: "Sombre" };
   const ACCENTS = { green: ["Vert", "#2e7d32"], blue: ["Bleu", "#1565c0"], orange: ["Orange", "#9a4a00"], violet: ["Violet", "#6750a4"] };
   const themeMode = () => (THEME_MODES[localStorage.getItem("markgo.theme")] ? localStorage.getItem("markgo.theme") : "auto");
@@ -69,7 +69,7 @@
   const CARD_COLORS = [
     "#D32F2F", "#C2185B", "#7B1FA2", "#303F9F", "#1976D2", "#0097A7",
     "#388E3C", "#AFB42B", "#F57C00", "#5D4037", "#455A64", "#212121",
-    // Blanc et gris (0.7.0, demande de Greg).
+    // Blanc et gris (0.6.10, demande de Greg).
     "#FFFFFF", "#9E9E9E",
   ];
 
@@ -536,7 +536,7 @@
    * oncontextmenu?, after? (bouton à côté de la ligne). [headers] : titres de groupe en Lignes et Grille.
    * [expandAll] : en Groupes, tout ouvrir (recherche en cours).
    */
-  /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.7.0). */
+  /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
   const SEPARATOR = "\u0000separator";
 
   function renderEntries(box, scope, groups, { headers = false, expandAll = false, unit = ["élément", "éléments"] } = {}) {
@@ -646,7 +646,7 @@
         groups.get(title).push(entry(c));
       }
     } else {
-      // Favorites puis les autres, avec une légère séparation entre les deux (0.7.0, demande de Greg).
+      // Favorites puis les autres, avec une légère séparation entre les deux (0.6.10, demande de Greg).
       const favorites = cards.filter((c) => c.favorite);
       const others = cards.filter((c) => !c.favorite);
       if (favorites.length) groups.set("", favorites.map(entry));
@@ -1217,7 +1217,7 @@
   }
 
   /**
-   * Filtre par rayon en liste déroulante (0.7.0, demande de Greg, au lieu des puces) : « Tous », chaque rayon avec son
+   * Filtre par rayon en liste déroulante (0.6.10, demande de Greg, au lieu des puces) : « Tous », chaque rayon avec son
    * nombre d'articles, « Sans rayon ». Valeurs : null = tous, "" = sans rayon.
    */
   function categoryFilter(all, selected, onSelect) {
@@ -1235,7 +1235,7 @@
   }
 
   /**
-   * Choix du rayon d'un article en liste déroulante (0.7.0), avec « + Nouveau rayon… » qui fait apparaître un champ.
+   * Choix du rayon d'un article en liste déroulante (0.6.10), avec « + Nouveau rayon… » qui fait apparaître un champ.
    * `read(FormData)` rend le rayon choisi (null : aucun).
    */
   function categoryPicker(current) {
@@ -1311,7 +1311,7 @@
       placeholder: create ? "Chercher un article ou un code-barres…" : "Filtrer…",
       "aria-label": "Filtrer les articles",
     });
-    // Texte cherché sans article du même nom : le créer (0.7.0).
+    // Texte cherché sans article du même nom : le créer (0.6.10).
     const createBtn = el("button", { type: "button", class: "link create-product", hidden: true });
     createBtn.addEventListener("click", () => {
       const v = search.value.trim();
@@ -1482,7 +1482,7 @@
     const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId).filter((o) => o.value !== "__new__"));
     storeSelect.options[0].textContent = "Aucun magasin habituel";
     const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), photoSize().product, false, null);
-    // Photo entière, sans rognage (0.7.0).
+    // Photo entière, sans rognage (0.6.10).
     photoField.classList.add("whole");
     const categoryField = categoryPicker(draft.category);
     const offStatus = el("p", { class: "hint", hidden: true });
@@ -1522,7 +1522,7 @@
     };
     form.append(
       el("h2", {}, isNew ? "Nouvel article" : "Modifier l'article"),
-      // Photo à gauche, nom et marque à droite, alignés en haut (0.7.0, demande de Greg).
+      // Photo à gauche, nom et marque à droite, alignés en haut (0.6.10, demande de Greg).
       el(
         "div",
         { class: "product-head" },
@@ -1806,7 +1806,7 @@
           { class: "detail-head" },
           icon("list", meta, 48),
           el("div", { class: "grow" }, el("h2", {}, meta.name), el("div", { class: "sub" }, [store && store.name, meta.archived && "Archivée", `${done.length} / ${items.length} pris`].filter(Boolean).join(" · "))),
-          // Ajouter un article : choisir (recherche, rayon) ou créer (0.7.0, demande de Greg).
+          // Ajouter un article : choisir (recherche, rayon) ou créer (0.6.10, demande de Greg).
           !readOnly && !meta.archived && el("button", { type: "button", class: "primary", onclick: () => browseCatalog(listId, { create: true }) }, "+ Ajouter un article"),
         ),
         suggestions.length > 0 &&

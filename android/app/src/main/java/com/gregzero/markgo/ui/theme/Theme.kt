@@ -18,7 +18,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.gregzero.markgo.R
 
-/** Clair, sombre ou comme le téléphone (0.7.0). */
+/** Clair, sombre ou comme le téléphone (0.6.10). */
 enum class ThemeMode(@StringRes val label: Int) {
     AUTO(R.string.theme_auto),
     LIGHT(R.string.theme_light),
@@ -26,7 +26,7 @@ enum class ThemeMode(@StringRes val label: Int) {
 }
 
 /**
- * Couleur d'accent quand les couleurs du fond d'écran ne sont pas utilisées (0.7.0) : tons clairs puis sombres
+ * Couleur d'accent quand les couleurs du fond d'écran ne sont pas utilisées (0.6.10) : tons clairs puis sombres
  * (principal, conteneur, texte sur le conteneur). Mêmes valeurs sur la page web (style.css, [data-accent]).
  */
 enum class Accent(

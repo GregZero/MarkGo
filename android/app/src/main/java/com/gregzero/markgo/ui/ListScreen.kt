@@ -147,7 +147,7 @@ fun ListScreen(
                 },
                 actions = {
                     if (editable) {
-                        // Ajouter un article, au même niveau que le scan (0.7.0, demande de Greg).
+                        // Ajouter un article, au même niveau que le scan (0.6.10, demande de Greg).
                         IconButton(onClick = { adding = true }) { IconRes(R.drawable.ic_add, stringResource(R.string.list_add_product)) }
                         IconButton(onClick = { scanning = true }) { IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan)) }
                     }

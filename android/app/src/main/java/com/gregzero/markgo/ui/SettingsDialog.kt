@@ -40,7 +40,7 @@ import com.gregzero.markgo.R
 import com.gregzero.markgo.media.PhotoSize
 
 /**
- * Réglages de cet appareil (0.7.0) : thème, taille de l'interface, taille des nouvelles photos et réduction des photos déjà
+ * Réglages de cet appareil (0.6.10) : thème, taille de l'interface, taille des nouvelles photos et réduction des photos déjà
  * enregistrées. Rien n'est écrit dans le dossier synchronisé, sauf par « Réduire les photos existantes ».
  */
 @Composable
@@ -101,7 +101,7 @@ fun SettingsDialog(
     )
 }
 
-/** Réglages › Thème (0.7.0) : clair, sombre ou automatique, noir pur, couleurs du fond d'écran ou accent. */
+/** Réglages › Thème (0.6.10) : clair, sombre ou automatique, noir pur, couleurs du fond d'écran ou accent. */
 @Composable
 private fun ThemeSection(theme: ThemeSettings, onSet: (ThemeSettings) -> Unit) {
     Text(stringResource(R.string.theme_title), style = MaterialTheme.typography.titleSmall)

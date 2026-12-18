@@ -17,7 +17,7 @@ object DemoData {
                 .also { folder.saveStore(it) }
 
         val supermarket = store("Supermarché du Centre", "#D32F2F", "12 rue de la Gare")
-        val diy = store("Brico Plus", "#1976D2")
+        val diy = store("Brico Plus", "#9E9E9E") // gris (0.6.10)
         val bakery = store("Boulangerie Martin", "#F57C00")
 
         fun card(name: String, build: Card.() -> Card) =
@@ -45,7 +45,8 @@ object DemoData {
         val earlier = now.minus(Duration.ofHours(1))
         folder.saveDemoConflictCopy(library.copy(notes = "Prêt de 15 documents", color = "#00838F", updatedAt = earlier), earlier)
         card("Pharmacie des Halles") {
-            copy(barcode = Barcode(ean("9638507"), "EAN_8"), color = "#388E3C")
+            // Contour blanc sur fond vert (0.6.10).
+            copy(barcode = Barcode(ean("9638507"), "EAN_8"), color = "#FFFFFF", bgColor = "#388E3C")
         }
         card("Boulangerie Martin") {
             copy(storeId = bakery.id, cardNumber = "0815", color = "#F57C00", notes = "10 tampons = 1 baguette")

@@ -38,7 +38,7 @@ import androidx.compose.ui.res.painterResource
 val CARD_COLORS = listOf(
     "#D32F2F", "#C2185B", "#7B1FA2", "#303F9F", "#1976D2", "#0097A7",
     "#388E3C", "#AFB42B", "#F57C00", "#5D4037", "#455A64", "#212121",
-    // Blanc et gris (0.7.0, demande de Greg).
+    // Blanc et gris (0.6.10, demande de Greg).
     "#FFFFFF", "#9E9E9E",
 )
 
@@ -66,7 +66,7 @@ fun appVersion(): String {
 }
 
 /**
- * Champ de recherche compact (0.7.0, demande de Greg : plus petit que les champs de saisie), utilisé sur tous les
+ * Champ de recherche compact (0.6.10, demande de Greg : plus petit que les champs de saisie), utilisé sur tous les
  * écrans qui filtrent : loupe, texte, croix pour effacer.
  */
 @Composable
@@ -106,7 +106,7 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 }
 
 /**
- * Liste déroulante d'un choix parmi [options] (valeur, libellé), dans un champ compact (0.7.0). [extra] : une
+ * Liste déroulante d'un choix parmi [options] (valeur, libellé), dans un champ compact (0.6.10). [extra] : une
  * entrée en plus à la fin de la liste (« + Nouveau rayon… »), qui appelle [onExtra].
  */
 @Composable

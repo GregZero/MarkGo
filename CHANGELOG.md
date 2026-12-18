@@ -4,6 +4,19 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.10] - 2026-12-18
+
+### Ajouté
+- **Thèmes** (menu ⋮ → Réglages… → Thème) : automatique (comme le téléphone ou l'ordinateur), clair ou sombre ; **noir pur** en sombre pour les écrans OLED ; **couleur d'accent** au choix, vert, bleu, orange ou violet. Sur Android 12 et plus, les **couleurs du fond d'écran** restent possibles (activées par défaut, comme avant). La page web a les mêmes réglages, sauf les couleurs du fond d'écran.
+- **Blanc et gris** dans les couleurs des cartes et des magasins. Démo : Brico Plus en gris, carte Pharmacie au contour blanc sur fond vert.
+
+### Modifié
+- **Champs de recherche plus petits** sur tous les écrans qui en ont (Android et web).
+- **Articles** : le choix du rayon se fait dans une **liste déroulante** au lieu de rangées de boutons, dans l'onglet Articles et dans l'ajout d'articles à une liste.
+- **Fiche d'un article** : la photo est à gauche, entière (plus rognée), alignée avec le nom et la marque ; le **rayon se choisit dans une liste déroulante**, avec « + Nouveau rayon… » pour en créer un. Même liste dans la fiche courte créée depuis une liste.
+- **Cartes** : une légère séparation entre les favorites et les autres ; les détails sous le nom sont écrits plus petit (sur tous les écrans en lignes).
+- **Liste de courses** : le bouton **+ Ajouter un article** est en haut, à côté du scan (Android) ; il ouvre le choix des articles (recherche, rayon) et propose de **créer l'article** s'il n'existe pas, ou de le créer avec un code-barres tapé. La zone de saisie sous le titre disparaît.
+
 ## [0.6.9] - 2026-12-17
 
 ### Modifié

@@ -343,7 +343,7 @@ private fun LazyListScope.cards(snapshot: Snapshot, style: EntriesStyle, labels:
             byStore.forEach { (store, group) -> add(store.ifEmpty { labels.noStore } to group) }
         }.map { (t, g) -> t to g.map(::entry) }
     } else {
-        // Favorites puis les autres, avec une légère séparation entre les deux (0.7.0, demande de Greg).
+        // Favorites puis les autres, avec une légère séparation entre les deux (0.6.10, demande de Greg).
         val (favorites, others) = cards.partition { it.favorite }
         listOfNotNull(
             ("" to favorites.map(::entry)).takeIf { favorites.isNotEmpty() },

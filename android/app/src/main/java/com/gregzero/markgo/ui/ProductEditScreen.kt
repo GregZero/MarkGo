@@ -205,7 +205,7 @@ fun ProductEditScreen(
                 .verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Photo entière à gauche, nom et marque à droite, alignés en haut (0.7.0, demande de Greg).
+            // Photo entière à gauche, nom et marque à droite, alignés en haut (0.6.10, demande de Greg).
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PhotoSlot(
                     stringResource(R.string.product_photo), photoKey, loadPhoto, onAddPhoto,

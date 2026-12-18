@@ -57,7 +57,7 @@ internal class Entry(
     val onLongClick: (() -> Unit)? = null,
 )
 
-/** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.7.0). */
+/** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
 internal const val SEPARATOR = "\u0000separator"
 
 /** État de l'affichage pour un onglet. */
@@ -128,7 +128,7 @@ internal fun EntryRow(e: Entry, iconHeight: Dp) {
     ListItem(
         modifier = Modifier.entryClick(e),
         leadingContent = { e.icon(iconHeight) },
-        // Détails plus petits que le nom (0.7.0, demande de Greg).
+        // Détails plus petits que le nom (0.6.10, demande de Greg).
         supportingContent = e.subtitle?.takeIf { it.isNotEmpty() }?.let {
             { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
         },

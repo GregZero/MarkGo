@@ -101,7 +101,7 @@ data class UiState(
     val uiScale: UiScale = UiScale.NORMAL,
     /** Affichage des listes sur cet appareil (0.6.7), aussi dans « Parcourir ». */
     val layouts: Map<LayoutScreen, BrowseLayout> = emptyMap(),
-    /** Thème de cet appareil (0.7.0). */
+    /** Thème de cet appareil (0.6.10). */
     val theme: com.gregzero.markgo.ui.theme.ThemeSettings = com.gregzero.markgo.ui.theme.ThemeSettings(),
 )
 
