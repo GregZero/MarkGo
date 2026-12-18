@@ -5,7 +5,7 @@
   --text: #1b1f1c;
   --muted: #5f6b63;
   --line: #dfe4e0;
-  --primary: #2e7d32;
+  --primary: var(--accent-l);
   --primary-text: #ffffff;
   --warn-bg: #fdecea;
   --warn-text: #8a1c12;
@@ -19,20 +19,28 @@
   --text-2xl: 26px;
   --zoom: 1; /* taille de l'interface (0.7.0) : les vw et vh sont zoomés avec la page, on les divise */
   color-scheme: light dark;
+  /* Couleur d'accent (Réglages › Thème, 0.7.0), mêmes tons que sur Android (Theme.kt) : clair, sombre, texte sur sombre */
+  --accent-l: #2e7d32; --accent-d: #81c784; --accent-d-text: #0b1f0c;
+}
+:root[data-accent="blue"] { --accent-l: #1565c0; --accent-d: #a8c7fa; --accent-d-text: #041e49; }
+:root[data-accent="orange"] { --accent-l: #9a4a00; --accent-d: #ffb77c; --accent-d-text: #311300; }
+:root[data-accent="violet"] { --accent-l: #6750a4; --accent-d: #d0bcff; --accent-d-text: #21005d; }
+/* Thème : comme le système (sans data-theme), ou forcé clair ou sombre */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121412; --surface: #1d211e; --text: #e6ebe7; --muted: #9aa69e; --line: #2f3631;
+  --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #121412;
-    --surface: #1d211e;
-    --text: #e6ebe7;
-    --muted: #9aa69e;
-    --line: #2f3631;
-    --primary: #81c784;
-    --primary-text: #0b1f0c;
-    --warn-bg: #3b1714;
-    --warn-text: #ffb4a9;
+  :root:not([data-theme="light"]) {
+    --bg: #121412; --surface: #1d211e; --text: #e6ebe7; --muted: #9aa69e; --line: #2f3631;
+    --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9;
   }
+  :root[data-black]:not([data-theme="light"]) { --bg: #000000; --surface: #0e0e0e; --line: #262626; }
 }
+/* Noir pur en sombre (écrans OLED) */
+:root[data-black][data-theme="dark"] { --bg: #000000; --surface: #0e0e0e; --line: #262626; }
 * { box-sizing: border-box; }
 html, body { overscroll-behavior-y: none; } /* pas de « tirer pour recharger » sur mobile */
 body {
@@ -95,8 +103,9 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
 .tabs button[aria-selected="true"] { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
 .tabs span { opacity: .8; }
 
+/* Champs de recherche compacts (0.7.0, demande de Greg) */
 #card-search, .search {
-  width: 100%; max-width: 360px; font: inherit; padding: 9px 14px; margin-bottom: 14px;
+  width: 100%; max-width: 320px; font: inherit; font-size: var(--text-sm); padding: 5px 12px; margin-bottom: 10px;
   border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text);
 }
 
@@ -108,7 +117,7 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
 }
 .tile .info { min-width: 0; }
 .tile .name { font-weight: 600; display: flex; gap: 6px; align-items: center; }
-.tile .sub { color: var(--muted); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .sub { color: var(--muted); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .icon { flex: none; color: var(--muted); overflow: visible; }
 .icon text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .icon-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 10px; }
@@ -123,7 +132,7 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
 
 .rows { display: flex; flex-direction: column; gap: 8px; }
 .row { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
-.row .sub { color: var(--muted); font-size: var(--text-sm); }
+.row .sub { color: var(--muted); font-size: var(--text-xs); }
 
 .list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; margin-bottom: 14px; }
 .list h3 { margin: 0 0 4px; }
@@ -194,7 +203,7 @@ dialog { max-height: calc(92vh / var(--zoom)); overflow-y: auto; }
 .editor .hint { color: var(--muted); font-size: var(--text-xs); margin: 4px 0; }
 .check { display: flex; gap: 8px; align-items: center; margin: 14px 0 4px; }
 .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
-.swatch { width: 30px; height: 30px; border-radius: 50%; padding: 0; border: 2px solid transparent; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; padding: 0; border: 1px solid var(--line); }
 .swatch.none { background: var(--bg); color: var(--muted); border-color: var(--line); }
 .swatch.selected { outline: 3px solid var(--text); outline-offset: 2px; }
 .photo-slot {
@@ -339,3 +348,23 @@ button.round { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-s
 .layout-toggle:hover { color: var(--primary); }
 .browse-head { display: flex; align-items: center; gap: 12px; }
 .browse-head h2 { flex: 1; }
+
+/* --- 0.7.0 : rayons en liste déroulante, fiche article, séparation des favorites, thème --- */
+select.filter {
+  font: inherit; font-size: var(--text-sm); padding: 5px 10px; border-radius: 999px; max-width: 320px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text);
+}
+#product-cats { margin-bottom: 10px; }
+.product-head { display: grid; grid-template-columns: 120px 1fr; gap: 14px; align-items: start; }
+.product-head .photo-field .label { margin-top: 10px; }
+.product-head .photo-slot { height: 120px; }
+.photo-field.whole .photo-slot img { object-fit: contain; }
+.input input[name="categoryNew"] { margin-top: 6px; }
+.entries .separator { height: 6px; border-radius: 3px; background: var(--line); margin: 6px 0; }
+.detail-head .grow { flex: 1; min-width: 0; }
+.accents { display: flex; gap: 14px; flex-wrap: wrap; }
+.accents label { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: var(--text-xs); color: var(--muted); cursor: pointer; }
+.accents input { position: absolute; opacity: 0; pointer-events: none; }
+.accents .dot { width: 36px; height: 36px; border-radius: 50%; }
+.accents input:checked + .dot { outline: 3px solid var(--text); outline-offset: 2px; }
+.accents input:focus-visible + .dot { outline: 3px solid var(--primary); outline-offset: 2px; }

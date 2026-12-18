@@ -256,6 +256,7 @@ internal fun BrowseDialog(
                     )
                 }
                 if (products.isEmpty()) {
+                    Text(
                         stringResource(if (all.isEmpty()) R.string.products_empty else R.string.products_no_match),
                         modifier = Modifier.padding(16.dp),
                     )

@@ -12,11 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -112,7 +109,6 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
  * Liste déroulante d'un choix parmi [options] (valeur, libellé), dans un champ compact (0.7.0). [extra] : une
  * entrée en plus à la fin de la liste (« + Nouveau rayon… »), qui appelle [onExtra].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> Dropdown(
     label: String?,
@@ -126,16 +122,19 @@ fun <T> Dropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val text = options.firstOrNull { it.first == selected }?.second.orEmpty()
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
-        val anchor = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth()
+    val arrow = if (expanded) "▴" else "▾"
+    Box(modifier) {
         if (compact) {
             val colors = MaterialTheme.colorScheme
             Row(
-                anchor.heightIn(min = 40.dp).border(1.dp, colors.outline, RoundedCornerShape(20.dp)).padding(start = 14.dp, end = 8.dp),
+                Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                    .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
+                    .clickable { expanded = true }
+                    .padding(start = 14.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1)
-                ExposedDropdownMenuDefaults.TrailingIcon(expanded)
+                Text(arrow, color = colors.onSurfaceVariant)
             }
         } else {
             OutlinedTextField(
@@ -144,11 +143,13 @@ fun <T> Dropdown(
                 readOnly = true,
                 singleLine = true,
                 label = label?.let { { Text(it) } },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                modifier = anchor,
+                trailingIcon = { Text(arrow) },
+                modifier = Modifier.fillMaxWidth(),
             )
+            // Le champ en lecture seule garde les touches : une couche transparente ouvre la liste.
+            Box(Modifier.matchParentSize().clickable { expanded = true })
         }
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (value, name) ->
                 DropdownMenuItem(
                     text = { Text(name, fontWeight = if (value == selected) FontWeight.SemiBold else null) },

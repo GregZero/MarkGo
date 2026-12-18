@@ -43,6 +43,21 @@
     document.documentElement.style.setProperty("--zoom", String(factor));
   };
   applyUiScale();
+  /** Thème de ce navigateur (0.7.0), comme Réglages › Thème sur Android (sans les couleurs du fond d'écran). */
+  const THEME_MODES = { auto: "Automatique (comme le système)", light: "Clair", dark: "Sombre" };
+  const ACCENTS = { green: ["Vert", "#2e7d32"], blue: ["Bleu", "#1565c0"], orange: ["Orange", "#9a4a00"], violet: ["Violet", "#6750a4"] };
+  const themeMode = () => (THEME_MODES[localStorage.getItem("markgo.theme")] ? localStorage.getItem("markgo.theme") : "auto");
+  const accentName = () => (ACCENTS[localStorage.getItem("markgo.accent")] ? localStorage.getItem("markgo.accent") : "green");
+  const themeBlack = () => localStorage.getItem("markgo.themeBlack") === "1";
+  const applyTheme = () => {
+    const root = document.documentElement;
+    if (themeMode() === "auto") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", themeMode());
+    root.toggleAttribute("data-black", themeBlack());
+    if (accentName() === "green") root.removeAttribute("data-accent");
+    else root.setAttribute("data-accent", accentName());
+  };
+  applyTheme();
   const photoSizeName = () => (PHOTO_SIZES[localStorage.getItem("markgo.photoSize")] ? localStorage.getItem("markgo.photoSize") : "NORMAL");
   const photoSize = () => PHOTO_SIZES[photoSizeName()];
   /** Côté long visé pour une photo du dossier (`<dir>/<id>.<slot>.jpg`). */
@@ -54,6 +69,8 @@
   const CARD_COLORS = [
     "#D32F2F", "#C2185B", "#7B1FA2", "#303F9F", "#1976D2", "#0097A7",
     "#388E3C", "#AFB42B", "#F57C00", "#5D4037", "#455A64", "#212121",
+    // Blanc et gris (0.7.0, demande de Greg).
+    "#FFFFFF", "#9E9E9E",
   ];
 
   // Noms bwip-js des formats MarkGo (ZXing).
@@ -519,6 +536,9 @@
    * oncontextmenu?, after? (bouton à côté de la ligne). [headers] : titres de groupe en Lignes et Grille.
    * [expandAll] : en Groupes, tout ouvrir (recherche en cours).
    */
+  /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.7.0). */
+  const SEPARATOR = "\u0000separator";
+
   function renderEntries(box, scope, groups, { headers = false, expandAll = false, unit = ["élément", "éléments"] } = {}) {
     const layout = layoutName(scope.split("-")[0]);
     box.className = `entries layout-${layout}`;
@@ -551,7 +571,9 @@
         el("span", { class: "sub" }, e.sub || " "),
       );
     };
-    for (const [title, entries] of groups) {
+    for (const [rawTitle, entries] of groups) {
+      if (rawTitle === SEPARATOR) box.append(el("div", { class: "separator", role: "separator" }));
+      const title = rawTitle === SEPARATOR ? "" : rawTitle;
       if (layout === "sections" && !title) {
         box.append(el("div", { class: "rows" }, entries.map((e) => row(e, 32))));
         continue;
@@ -623,7 +645,13 @@
         if (!groups.has(title)) groups.set(title, []);
         groups.get(title).push(entry(c));
       }
-    } else groups.set("", cards.map(entry));
+    } else {
+      // Favorites puis les autres, avec une légère séparation entre les deux (0.7.0, demande de Greg).
+      const favorites = cards.filter((c) => c.favorite);
+      const others = cards.filter((c) => !c.favorite);
+      if (favorites.length) groups.set("", favorites.map(entry));
+      if (others.length) groups.set(favorites.length ? SEPARATOR : "", others.map(entry));
+    }
     renderEntries(box, "cards", [...groups], { expandAll: !!query, unit: ["carte", "cartes"] });
   }
 
@@ -1173,7 +1201,7 @@
     return all.filter(
       (p) =>
         (category === null || (p.category || "") === category) &&
-        (!q || [p.name, productSubtitle(p), p.notes].join(" ").toLocaleLowerCase("fr").includes(q)),
+        (!q || [p.name, productSubtitle(p), p.notes, p.barcode && p.barcode.value].join(" ").toLocaleLowerCase("fr").includes(q)),
     );
   }
 
@@ -1188,15 +1216,48 @@
     return [...groups];
   }
 
-  /** Puces des rayons : « Tous », chaque rayon avec son nombre d'articles, « Sans rayon ». */
-  function categoryChips(all, selected, onSelect) {
+  /**
+   * Filtre par rayon en liste déroulante (0.7.0, demande de Greg, au lieu des puces) : « Tous », chaque rayon avec son
+   * nombre d'articles, « Sans rayon ». Valeurs : null = tous, "" = sans rayon.
+   */
+  function categoryFilter(all, selected, onSelect) {
     const counts = new Map();
     for (const p of all) counts.set(p.category || "", (counts.get(p.category || "") || 0) + 1);
-    const options = [[null, `Tous (${all.length})`], ...categories().map((c) => [c, `${c} (${counts.get(c) || 0})`])];
+    const options = [["*", `Tous (${all.length})`], ...categories().map((c) => [c, `${c} (${counts.get(c) || 0})`])];
     if (counts.get("")) options.push(["", `Sans rayon (${counts.get("")})`]);
-    return options.map(([value, label]) =>
-      el("button", { type: "button", class: "chip" + (value === selected ? " selected" : ""), "aria-pressed": String(value === selected), onclick: () => onSelect(value) }, label),
+    const select = el(
+      "select",
+      { class: "filter", "aria-label": "Rayon" },
+      options.map(([value, label]) => el("option", { value, selected: value === (selected === null ? "*" : selected) }, label)),
     );
+    select.addEventListener("change", () => onSelect(select.value === "*" ? null : select.value));
+    return select;
+  }
+
+  /**
+   * Choix du rayon d'un article en liste déroulante (0.7.0), avec « + Nouveau rayon… » qui fait apparaître un champ.
+   * `read(FormData)` rend le rayon choisi (null : aucun).
+   */
+  function categoryPicker(current) {
+    const cats = [...new Set([...categories(), ...(current ? [current] : [])])].sort((a, b) => a.localeCompare(b, "fr"));
+    const select = el(
+      "select",
+      { name: "category" },
+      el("option", { value: "" }, "Aucun rayon"),
+      cats.map((c) => el("option", { value: c, selected: c === current }, c)),
+      el("option", { value: "__new__" }, "+ Nouveau rayon…"),
+    );
+    const fresh = el("input", { name: "categoryNew", placeholder: "Nom du nouveau rayon", "aria-label": "Nouveau rayon", hidden: true });
+    select.addEventListener("change", () => {
+      fresh.hidden = select.value !== "__new__";
+      if (!fresh.hidden) fresh.focus();
+    });
+    const node = el("label", { class: "input" }, el("span", {}, "Rayon ou catégorie"), select, fresh);
+    node.read = (f) => {
+      const v = (f.get("category") || "").toString();
+      return (v === "__new__" ? (f.get("categoryNew") || "").toString() : v).trim() || null;
+    };
+    return node;
   }
 
   function renderProducts() {
@@ -1204,7 +1265,7 @@
     $("count-products").textContent = `(${all.length})`;
     if (productCategory !== null && !all.some((p) => (p.category || "") === productCategory)) productCategory = null;
     $("product-cats").replaceChildren(
-      ...(all.length ? categoryChips(all, productCategory, (c) => ((productCategory = c), renderProducts())) : []),
+      ...(all.length ? [categoryFilter(all, productCategory, (c) => ((productCategory = c), renderProducts()))] : []),
     );
     const query = $("product-search").value;
     const products = filterProducts(all, query, productCategory);
@@ -1238,13 +1299,26 @@
    * Parcourir le catalogue et ajouter à la liste ; le dialogue reste ouvert (0.5.3). Trois mises en page au choix,
    * mémorisées dans ce navigateur (0.6.6) : grandes lignes avec la quantité, grille de photos, rayons repliables.
    */
-  function browseCatalog(listId) {
+  function browseCatalog(listId, { create = false } = {}) {
     let layout = layoutName("browse");
     let category = null;
     let added = 0;
     const open = new Set();
     const listName = ((snapshot.lists.get(listId) || {}).list || {}).name;
-    const search = el("input", { type: "search", class: "search", placeholder: "Filtrer…", "aria-label": "Filtrer les articles" });
+    const search = el("input", {
+      type: "search",
+      class: "search",
+      placeholder: create ? "Chercher un article ou un code-barres…" : "Filtrer…",
+      "aria-label": "Filtrer les articles",
+    });
+    // Texte cherché sans article du même nom : le créer (0.7.0).
+    const createBtn = el("button", { type: "button", class: "link create-product", hidden: true });
+    createBtn.addEventListener("click", () => {
+      const v = search.value.trim();
+      if (/^\d{8,14}$/.test(v)) {
+        editProduct(null, { barcode: { value: v, format: v.length === 8 ? "EAN_8" : "EAN_13" } }, (p) => addItem(listId, p, null, null));
+      } else quickProduct(listId, v, null);
+    });
     const switcher = layoutToggle("browse", () => ((layout = layoutName("browse")), draw()));
     const chips = el("div", { class: "chips" });
     const rows = el("div", { class: "browse-body" });
@@ -1268,8 +1342,12 @@
       // Les rayons repliables montrent tous les rayons : pas de filtre par puce.
       const chosen = layout === "sections" ? null : category;
       chips.hidden = layout === "sections";
-      chips.replaceChildren(...categoryChips(all, category, (c) => ((category = c), draw())));
+      chips.replaceChildren(categoryFilter(all, category, (c) => ((category = c), draw())));
       const products = filterProducts(all, search.value, chosen);
+      const typed = search.value.trim();
+      const lower = typed.toLocaleLowerCase("fr");
+      createBtn.hidden = !create || !typed || all.some((p) => p.name.toLocaleLowerCase("fr") === lower || (p.barcode && p.barcode.value === typed));
+      createBtn.textContent = /^\d{8,14}$/.test(typed) ? `+ Créer l'article avec le code ${typed}` : `+ Créer l'article « ${typed} »`;
       const groups = chosen === null ? groupByCategory(products) : [[chosen, products]];
       rows.className = `browse-body layout-${layout}`;
       rows.replaceChildren();
@@ -1364,6 +1442,7 @@
       { class: "editor browse" },
       el("div", { class: "browse-head" }, el("h2", {}, listName ? `Ajouter à « ${listName} »` : "Parcourir les articles"), switcher),
       search,
+      createBtn,
       chips,
       rows,
       el("div", { class: "browse-foot" }, counter, el("button", { type: "button", class: "primary", onclick: () => $("edit-dialog").close() }, "Terminé")),
@@ -1400,10 +1479,12 @@
     draft.photos = { photo: product ? core.photo(snapshot, "products", product.id, "photo") : null };
     const form = el("form", { method: "dialog", class: "editor" });
     const formats = [...new Set([...core.BARCODE_FORMATS, ...(draft.barcode ? [draft.barcode.format] : [])])];
-    const cats = el("datalist", { id: "category-list" }, categories().map((c) => el("option", { value: c })));
     const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId).filter((o) => o.value !== "__new__"));
     storeSelect.options[0].textContent = "Aucun magasin habituel";
     const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), photoSize().product, false, null);
+    // Photo entière, sans rognage (0.7.0).
+    photoField.classList.add("whole");
+    const categoryField = categoryPicker(draft.category);
     const offStatus = el("p", { class: "hint", hidden: true });
     /** Pré-remplit les champs vides depuis les bases Open Facts (nom, marque, photo). */
     const fromOff = async () => {
@@ -1441,9 +1522,13 @@
     };
     form.append(
       el("h2", {}, isNew ? "Nouvel article" : "Modifier l'article"),
-      input("Nom de l'article", "name", draft.name, { required: true, autofocus: true }),
-      input("Marque", "brand", draft.brand),
-      el("div", { class: "icon-row" }, photoField),
+      // Photo à gauche, nom et marque à droite, alignés en haut (0.7.0, demande de Greg).
+      el(
+        "div",
+        { class: "product-head" },
+        photoField,
+        el("div", {}, input("Nom de l'article", "name", draft.name, { required: true, autofocus: true }), input("Marque", "brand", draft.brand)),
+      ),
       el(
         "div",
         { class: "two" },
@@ -1457,8 +1542,7 @@
       ),
       el("button", { type: "button", class: "link", onclick: fromOff }, "Chercher ce code sur Open Food Facts"),
       offStatus,
-      el("div", { class: "two" }, input("Rayon ou catégorie", "category", draft.category, { list: "category-list" }), input("Unité par défaut", "defaultUnit", draft.defaultUnit, { placeholder: "kg, paquet…" })),
-      cats,
+      el("div", { class: "two" }, categoryField, input("Unité par défaut", "defaultUnit", draft.defaultUnit, { placeholder: "kg, paquet…" })),
       el("label", { class: "input" }, el("span", {}, "Magasin habituel"), storeSelect),
       textarea("Notes (taille, goût…)", "notes", draft.notes),
       el(
@@ -1482,7 +1566,7 @@
           name: value("name"),
           brand: value("brand"),
           barcode: barcodeValue ? { ...(draft.barcode || {}), value: barcodeValue, format: value("barcodeFormat") } : null,
-          category: value("category"),
+          category: categoryField.read(f),
           defaultUnit: value("defaultUnit"),
           storeId: value("storeId"),
           notes: value("notes"),
@@ -1555,12 +1639,11 @@
   /** Fiche courte d'un nouvel article créé depuis une liste, puis ajouté à cette liste. */
   function quickProduct(listId, name, qty) {
     const form = el("form", { method: "dialog", class: "editor" });
-    const cats = el("datalist", { id: "category-list" }, categories().map((c) => el("option", { value: c })));
+    const categoryField = categoryPicker(null);
     form.append(
       el("h2", {}, "Nouvel article"),
       input("Nom de l'article", "name", name, { required: true, autofocus: true }),
-      el("div", { class: "two" }, input("Marque", "brand", ""), input("Rayon ou catégorie", "category", "", { list: "category-list" })),
-      cats,
+      el("div", { class: "two" }, input("Marque", "brand", ""), categoryField),
       el(
         "div",
         { class: "dialog-actions" },
@@ -1580,7 +1663,7 @@
       if (!value("name")) return;
       $("edit-dialog").close();
       await write(async () => {
-        const p = await core.save(folder, "products", core.create({ name: value("name"), brand: value("brand"), category: value("category") }));
+        const p = await core.save(folder, "products", core.create({ name: value("name"), brand: value("brand"), category: categoryField.read(f) }));
         await addItem(listId, p, null, qty);
       });
     });
@@ -1722,9 +1805,10 @@
           "div",
           { class: "detail-head" },
           icon("list", meta, 48),
-          el("div", {}, el("h2", {}, meta.name), el("div", { class: "sub" }, [store && store.name, meta.archived && "Archivée", `${done.length} / ${items.length} pris`].filter(Boolean).join(" · "))),
+          el("div", { class: "grow" }, el("h2", {}, meta.name), el("div", { class: "sub" }, [store && store.name, meta.archived && "Archivée", `${done.length} / ${items.length} pris`].filter(Boolean).join(" · "))),
+          // Ajouter un article : choisir (recherche, rayon) ou créer (0.7.0, demande de Greg).
+          !readOnly && !meta.archived && el("button", { type: "button", class: "primary", onclick: () => browseCatalog(listId, { create: true }) }, "+ Ajouter un article"),
         ),
-        !readOnly && !meta.archived && addItemForm(listId),
         suggestions.length > 0 &&
           el(
             "div",
@@ -1734,7 +1818,7 @@
               el("button", { type: "button", class: "chip", title: `Acheté tous les ${Math.round(sug.interval)} jours environ`, onclick: () => write(() => addItem(listId, sug.product, null)) }, `+ ${sug.product.name}`),
             ),
           ),
-        !items.length && el("p", { class: "empty" }, "Liste vide. Ajoutez des articles ci-dessus."),
+        !items.length && el("p", { class: "empty" }, "Liste vide. Ajoutez des articles avec « + Ajouter un article »."),
         [...groups].map(([c, group]) => [el("h3", { class: "group" }, c || "Autres"), el("ul", { class: "items" }, group.map(row))]),
         done.length > 0 && [el("h3", { class: "group" }, `Dans le panier (${done.length})`), el("ul", { class: "items" }, done.map(row))],
         el(
@@ -1763,48 +1847,6 @@
       return;
     }
     await core.save(folder, `lists/${listId}`, core.create(fields));
-  }
-
-  function addItemForm(listId) {
-    const products = core.sortedProducts(snapshot);
-    const data = el("datalist", { id: "product-names" }, products.map((p) => el("option", { value: p.name })));
-    const text = el("input", { name: "item", list: "product-names", placeholder: "Article, ou code-barres…", "aria-label": "Article à ajouter", autocomplete: "off" });
-    const qty = el("input", { name: "qty", class: "qty-input", placeholder: "Qté", inputmode: "decimal", "aria-label": "Quantité" });
-    const createBtn = el("button", { type: "button", class: "link create-product", hidden: true });
-    // Aucun article ne porte ce nom : on propose de le créer (0.5.1).
-    text.addEventListener("input", () => {
-      const v = text.value.trim();
-      const lower = v.toLocaleLowerCase("fr");
-      const known = !v || /^\d{8,14}$/.test(v) || products.some((p) => p.name.toLocaleLowerCase("fr") === lower);
-      createBtn.hidden = known;
-      createBtn.textContent = `+ Créer l'article « ${v} »`;
-    });
-    createBtn.addEventListener("click", () => quickProduct(listId, text.value.trim(), parseQuantity(qty.value)));
-    const form = el(
-      "form",
-      { class: "add-item" },
-      text,
-      qty,
-      data,
-      el("button", { type: "submit", class: "primary" }, "Ajouter"),
-      el("button", { type: "button", title: "Parcourir les articles par rayon", onclick: () => browseCatalog(listId) }, "Parcourir"),
-    );
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const value = text.value.trim();
-      if (!value) return;
-      const lower = value.toLocaleLowerCase("fr");
-      const product = core.productByBarcode(snapshot, value) || products.find((p) => p.name.toLocaleLowerCase("fr") === lower);
-      const q = parseQuantity(qty.value);
-      if (!product && /^\d{8,14}$/.test(value)) {
-        // Code-barres inconnu : on propose de créer l'article.
-        return editProduct(null, { barcode: { value, format: value.length === 8 ? "EAN_8" : "EAN_13" } }, (p) => addItem(listId, p, null, q));
-      }
-      await write(() => addItem(listId, product, value, q));
-      const again = $("lists").querySelector(".add-item input");
-      if (again) again.focus();
-    });
-    return el("div", {}, form, createBtn);
   }
 
   function editItem(listId, item) {
@@ -2196,10 +2238,37 @@
         ` ${s.label} : cartes ${s.card} px, articles ${s.product} px`,
       ),
     );
+    const modes = Object.entries(THEME_MODES).map(([name, label]) =>
+      el(
+        "label",
+        { class: "choice" },
+        el("input", { type: "radio", name: "theme-mode", checked: name === themeMode(), onchange: () => (localStorage.setItem("markgo.theme", name), applyTheme()) }),
+        ` ${label}`,
+      ),
+    );
+    const accents = Object.entries(ACCENTS).map(([name, [label, color]]) =>
+      el(
+        "label",
+        {},
+        el("input", { type: "radio", name: "accent", checked: name === accentName(), onchange: () => (localStorage.setItem("markgo.accent", name), applyTheme()) }),
+        el("span", { class: "dot", style: `background:${color}` }),
+        label,
+      ),
+    );
     const box = el(
       "div",
       { class: "editor" },
       el("h2", {}, "Réglages"),
+      el("h3", {}, "Thème"),
+      el("div", { class: "choices" }, modes),
+      el(
+        "label",
+        { class: "check" },
+        el("input", { type: "checkbox", checked: themeBlack(), onchange: (e) => (localStorage.setItem("markgo.themeBlack", e.target.checked ? "1" : "0"), applyTheme()) }),
+        " Noir pur en sombre (écrans OLED)",
+      ),
+      el("h3", {}, "Couleur d'accent"),
+      el("div", { class: "accents" }, accents),
       el("h3", {}, "Taille de l'interface"),
       el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
       el("div", { class: "choices" }, scales),
