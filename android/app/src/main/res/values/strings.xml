@@ -126,6 +126,7 @@
     <string name="delete_title">Supprimer cette carte ?</string>
     <string name="delete_text">La carte « %1$s » sera supprimée sur tous vos appareils synchronisés.</string>
     <string name="cancel">Annuler</string>
+    <string name="ok">OK</string>
 
     <!-- Édition -->
     <string name="edit_new_title">Nouvelle carte</string>
@@ -222,7 +223,7 @@
     <string name="list_archived_label">Archivée</string>
     <string name="list_scan">Scanner un article</string>
     <string name="list_suggestions">À racheter :</string>
-    <string name="list_empty_add">Liste vide. Ajoutez des articles ci-dessus.</string>
+    <string name="list_empty_add">Liste vide. Ajoutez des articles avec + en haut.</string>
     <string name="list_other">Autres</string>
     <string name="list_basket">Dans le panier (%1$d)</string>
     <string name="list_add_hint">Article ou code-barres</string>
@@ -296,6 +297,28 @@
     <string name="perf_line">%1$d fois · moyenne %2$s · max %3$s · dernier %4$s · total %5$s ms</string>
     <string name="settings_menu">Réglages…</string>
     <string name="settings_title">Réglages</string>
+    <string name="theme_title">Thème</string>
+    <string name="theme_auto">Automatique (comme le téléphone)</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
+    <string name="theme_black">Noir pur en sombre</string>
+    <string name="theme_black_hint">Écrans OLED, économise la batterie</string>
+    <string name="theme_colors">Couleurs</string>
+    <string name="theme_dynamic">Couleurs du fond d\'écran</string>
+    <string name="theme_dynamic_hint">Android 12 et plus</string>
+    <string name="theme_accent">Sinon, accent :</string>
+    <string name="theme_accent_only">Couleur d\'accent :</string>
+    <string name="accent_green">Vert</string>
+    <string name="accent_blue">Bleu</string>
+    <string name="accent_orange">Orange</string>
+    <string name="accent_violet">Violet</string>
+    <string name="category_choose">Rayon ou catégorie</string>
+    <string name="category_new">+ Nouveau rayon…</string>
+    <string name="category_new_title">Nouveau rayon</string>
+    <string name="category_unset">Aucun rayon</string>
+    <string name="list_add_product">Ajouter un article</string>
+    <string name="add_search">Chercher un article ou un code-barres…</string>
+    <string name="add_create_barcode">+ Créer l’article avec le code %1$s</string>
     <string name="ui_scale_title">Taille de l\'interface</string>
     <string name="ui_scale_hint">Texte, boutons et icônes de cet appareil, en plus de la taille de police d\'Android.</string>
     <string name="ui_scale_small">Petite</string>

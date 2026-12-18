@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,6 +95,8 @@ class HomeActions(
     val onShrinkPhotos: () -> Unit,
     val uiScale: UiScale,
     val onSetUiScale: (UiScale) -> Unit,
+    val theme: com.gregzero.markgo.ui.theme.ThemeSettings,
+    val onSetTheme: (com.gregzero.markgo.ui.theme.ThemeSettings) -> Unit,
     /** Affichage des listes (0.6.7), même réglage que « Parcourir ». */
     val layouts: Map<LayoutScreen, BrowseLayout>,
     val onSetLayout: (LayoutScreen, BrowseLayout) -> Unit,
@@ -256,12 +257,11 @@ fun HomeScreen(
                     Tab.Stores -> stores(snapshot, readOnly, style("stores"), labels, actions.onOpenStore)
                     Tab.Products -> {
                         item {
-                            OutlinedTextField(
-                                value = productQuery,
-                                onValueChange = { productQuery = it },
-                                placeholder = { Text(stringResource(R.string.products_search)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            SearchField(
+                                productQuery,
+                                { productQuery = it },
+                                stringResource(R.string.products_search),
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                             )
                         }
                         products(snapshot, productQuery, productCategory, { productCategory = it }, readOnly, style("products"), labels, actions.onOpenProduct) {
@@ -282,6 +282,8 @@ fun HomeScreen(
     }
     if (settingsDialog) {
         SettingsDialog(
+            theme = actions.theme,
+            onSetTheme = actions.onSetTheme,
             uiScale = actions.uiScale,
             onSetUiScale = actions.onSetUiScale,
             photoSize = actions.photoSize,
@@ -341,7 +343,13 @@ private fun LazyListScope.cards(snapshot: Snapshot, style: EntriesStyle, labels:
             byStore.forEach { (store, group) -> add(store.ifEmpty { labels.noStore } to group) }
         }.map { (t, g) -> t to g.map(::entry) }
     } else {
-        listOf("" to cards.map(::entry))
+        // Favorites puis les autres, avec une légère séparation entre les deux (0.7.0, demande de Greg).
+        val (favorites, others) = cards.partition { it.favorite }
+        listOfNotNull(
+            ("" to favorites.map(::entry)).takeIf { favorites.isNotEmpty() },
+            (SEPARATOR to others.map(::entry)).takeIf { others.isNotEmpty() && favorites.isNotEmpty() },
+            ("" to others.map(::entry)).takeIf { others.isNotEmpty() && favorites.isEmpty() },
+        )
     }
     entries("cards", groups, style, { cardsCount(it) })
 }
@@ -400,7 +408,7 @@ private fun LazyListScope.products(
     val products = filterProducts(all, query, selected) { "${it.name} ${it.brand.orEmpty()} ${subtitle(it)} ${it.notes.orEmpty()}" }
     if (all.isNotEmpty() && style.layout != BrowseLayout.SECTIONS) {
         item(key = "categories") {
-            CategoryChips(all, selected, onCategory, Modifier.padding(horizontal = 16.dp))
+            CategoryFilter(all, selected, onCategory, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
         }
     }
     if (products.isEmpty()) empty(if (all.isEmpty()) R.string.products_empty else R.string.products_no_match)

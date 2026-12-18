@@ -1,6 +1,19 @@
 package com.gregzero.markgo.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Switch
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import com.gregzero.markgo.ui.theme.Accent
+import com.gregzero.markgo.ui.theme.ThemeMode
+import com.gregzero.markgo.ui.theme.ThemeSettings
+import com.gregzero.markgo.ui.theme.dynamicColorsAvailable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,11 +40,13 @@ import com.gregzero.markgo.R
 import com.gregzero.markgo.media.PhotoSize
 
 /**
- * Réglages de cet appareil (0.7.0) : taille de l'interface, taille des nouvelles photos et réduction des photos déjà
+ * Réglages de cet appareil (0.7.0) : thème, taille de l'interface, taille des nouvelles photos et réduction des photos déjà
  * enregistrées. Rien n'est écrit dans le dossier synchronisé, sauf par « Réduire les photos existantes ».
  */
 @Composable
 fun SettingsDialog(
+    theme: ThemeSettings,
+    onSetTheme: (ThemeSettings) -> Unit,
     uiScale: UiScale,
     onSetUiScale: (UiScale) -> Unit,
     photoSize: PhotoSize,
@@ -56,7 +71,12 @@ fun SettingsDialog(
         title = { Text(stringResource(R.string.settings_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.ui_scale_title), style = MaterialTheme.typography.titleSmall)
+                ThemeSection(theme, onSetTheme)
+                Text(
+                    stringResource(R.string.ui_scale_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
                 Text(stringResource(R.string.ui_scale_hint), style = MaterialTheme.typography.bodySmall)
                 UiScale.entries.forEach { scale ->
                     Choice(stringResource(scale.label), scale == uiScale) { onSetUiScale(scale) }
@@ -79,6 +99,64 @@ fun SettingsDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.browse_done)) } },
     )
+}
+
+/** Réglages › Thème (0.7.0) : clair, sombre ou automatique, noir pur, couleurs du fond d'écran ou accent. */
+@Composable
+private fun ThemeSection(theme: ThemeSettings, onSet: (ThemeSettings) -> Unit) {
+    Text(stringResource(R.string.theme_title), style = MaterialTheme.typography.titleSmall)
+    ThemeMode.entries.forEach { mode ->
+        Choice(stringResource(mode.label), mode == theme.mode) { onSet(theme.copy(mode = mode)) }
+    }
+    SwitchRow(stringResource(R.string.theme_black), stringResource(R.string.theme_black_hint), theme.black, enabled = theme.mode != ThemeMode.LIGHT) {
+        onSet(theme.copy(black = it))
+    }
+    Text(stringResource(R.string.theme_colors), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+    val dynamic = theme.dynamic && dynamicColorsAvailable
+    if (dynamicColorsAvailable) {
+        SwitchRow(stringResource(R.string.theme_dynamic), stringResource(R.string.theme_dynamic_hint), theme.dynamic) {
+            onSet(theme.copy(dynamic = it))
+        }
+    }
+    Text(
+        stringResource(if (dynamicColorsAvailable) R.string.theme_accent else R.string.theme_accent_only),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    // Accents grisés tant que les couleurs du fond d'écran sont actives.
+    Row(Modifier.fillMaxWidth().alpha(if (dynamic) 0.45f else 1f), horizontalArrangement = Arrangement.SpaceBetween) {
+        Accent.entries.forEach { accent ->
+            val color = Color(accent.light)
+            val selected = accent == theme.accent
+            Column(
+                Modifier.selectable(selected = selected, enabled = !dynamic, onClick = { onSet(theme.copy(accent = accent)) }).padding(4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.size(40.dp)
+                        .then(if (selected) Modifier.border(2.dp, color, CircleShape).padding(4.dp) else Modifier)
+                        .background(color, CircleShape),
+                )
+                Text(stringResource(accent.label), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+/** Ligne avec interrupteur : libellé, explication, toute la ligne est cliquable. */
+@Composable
+private fun SwitchRow(label: String, hint: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, onValueChange = onChange).padding(vertical = 6.dp)
+            .alpha(if (enabled) 1f else 0.45f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
 }
 
 /** Ligne d'un choix unique : bouton radio et libellé, toute la ligne est cliquable. */

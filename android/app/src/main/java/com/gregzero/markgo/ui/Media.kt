@@ -134,13 +134,23 @@ fun BarcodeFullscreen(card: Card, onClose: () -> Unit) {
 
 /** Photo du dossier (empreinte SHA-256) ; emplacement vide si elle est absente (§ 7). */
 @Composable
-fun PhotoThumb(hash: String, load: PhotoLoader, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+fun PhotoThumb(
+    hash: String,
+    load: PhotoLoader,
+    modifier: Modifier = Modifier,
+    aspect: Float = 1.586f,
+    /** Photo entière dans le cadre (Fit) plutôt que rognée pour le remplir. */
+    whole: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     val image by produceState<ImageBitmap?>(null, hash) { value = load(hash, FULL_DECODE_SIDE) }
     Surface(
-        modifier = modifier.aspectRatio(1.586f).clip(RoundedCornerShape(10.dp))
+        modifier = modifier.aspectRatio(aspect).clip(RoundedCornerShape(10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
-        image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        image?.let {
+            Image(it, contentDescription = null, contentScale = if (whole) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
     }
 }

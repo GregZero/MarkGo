@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -23,12 +21,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -43,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
@@ -125,6 +120,8 @@ fun ListScreen(
     var editList by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var creating by rememberSaveable { mutableStateOf<String?>(null) }
     // Photo d'article affichée en grand : (chemin, nom de l'article).
     var viewing by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -150,6 +147,8 @@ fun ListScreen(
                 },
                 actions = {
                     if (editable) {
+                        // Ajouter un article, au même niveau que le scan (0.7.0, demande de Greg).
+                        IconButton(onClick = { adding = true }) { IconRes(R.drawable.ic_add, stringResource(R.string.list_add_product)) }
                         IconButton(onClick = { scanning = true }) { IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan)) }
                     }
                     if (!readOnly) {
@@ -189,12 +188,6 @@ fun ListScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            if (editable) {
-                item {
-                    val inList = todo.mapNotNull { i -> i.productId?.let { pid -> folder.items[i.id]?.let { pid to it } } }.toMap()
-                    AddItemRow(snapshot, list.name, actions, inList, loadPhoto)
-                }
-            }
             if (suggestions.isNotEmpty()) {
                 item {
                     Row(
@@ -229,6 +222,34 @@ fun ListScreen(
         }
     }
 
+    if (adding && editable) {
+        // Choisir un article (recherche, rayon) ou le créer s'il n'existe pas.
+        val inList = todo.mapNotNull { i -> i.productId?.let { pid -> folder.items[i.id]?.let { pid to it } } }.toMap()
+        BrowseDialog(
+            snapshot, list.name, inList, loadPhoto,
+            onAdd = { actions.onAdd(it, null, null) },
+            onSaveItem = actions.onSaveItem,
+            onRemoveItem = actions.onDeleteItem,
+            layout = actions.layout,
+            onLayout = actions.onSetLayout,
+            onDismiss = { adding = false },
+            onCreate = { typed ->
+                if (BARCODE_RE.matches(typed)) {
+                    adding = false
+                    actions.onUnknownBarcode(Barcode(typed, if (typed.length == 8) "EAN_8" else "EAN_13"))
+                } else {
+                    creating = typed
+                }
+            },
+        )
+    }
+    creating?.let { name ->
+        val categories = snapshot.activeProducts().mapNotNull { it.category }.distinct().sortedBy { it.lowercase() }
+        QuickProductDialog(name, categories, onDismiss = { creating = null }) { n, brand, category ->
+            creating = null
+            actions.onCreateProduct(n, brand, category, null)
+        }
+    }
     viewing?.let { (photo, name) -> PhotoViewer(photo, loadPhoto, name, onDismiss = { viewing = null }) }
     editing?.let { id ->
         val stored = folder.items[id]
@@ -288,102 +309,6 @@ private fun ItemRow(
     HorizontalDivider(Modifier.padding(start = 72.dp))
 }
 
-/** Saisie d'un article : nom (catalogue proposé pendant la frappe), code-barres ou texte libre, et quantité. */
-@Composable
-private fun AddItemRow(snapshot: Snapshot, listName: String, actions: ListActions, inList: Map<String, Stored<MarkGoItem>>, loadPhoto: PhotoLoader) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var browsing by rememberSaveable { mutableStateOf(false) }
-    var qty by rememberSaveable { mutableStateOf("") }
-    var creating by rememberSaveable { mutableStateOf<String?>(null) }
-    val products = snapshot.activeProducts().sortedBy { it.name.lowercase() }
-    val query = text.trim().lowercase()
-    val matches = if (query.isEmpty()) emptyList() else products.filter { query in it.name.lowercase() }.take(5)
-
-    fun submit() {
-        val value = text.trim()
-        if (value.isEmpty()) return
-        val product = snapshot.productByBarcode(value) ?: products.firstOrNull { it.name.equals(value, ignoreCase = true) }
-        if (product == null && BARCODE_RE.matches(value)) {
-            actions.onUnknownBarcode(Barcode(value, if (value.length == 8) "EAN_8" else "EAN_13"))
-        } else {
-            actions.onAdd(product, value, parseQuantity(qty))
-        }
-        text = ""
-        qty = ""
-    }
-
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text(stringResource(R.string.list_add_hint)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = qty,
-                onValueChange = { qty = it },
-                label = { Text(stringResource(R.string.list_qty)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.width(72.dp),
-            )
-        }
-        Row(Modifier.align(Alignment.End).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Parcourir le catalogue par rayon (0.5.3).
-            OutlinedButton(onClick = { browsing = true }) { Text(stringResource(R.string.browse_action)) }
-            FilledTonalButton(onClick = ::submit, enabled = text.isNotBlank()) {
-                Text(stringResource(R.string.list_add))
-            }
-        }
-        if (browsing) {
-            BrowseDialog(
-                snapshot, listName, inList, loadPhoto,
-                onAdd = { actions.onAdd(it, null, null) },
-                onSaveItem = actions.onSaveItem,
-                onRemoveItem = actions.onDeleteItem,
-                layout = actions.layout,
-                onLayout = actions.onSetLayout,
-                onDismiss = { browsing = false },
-            )
-        }
-        val typed = text.trim()
-        // Aucun article ne porte ce nom : on propose de le créer (0.5.1).
-        if (typed.isNotEmpty() && !BARCODE_RE.matches(typed) && products.none { it.name.equals(typed, ignoreCase = true) }) {
-            ListItem(
-                modifier = Modifier.clickable { creating = typed },
-                headlineContent = { Text(stringResource(R.string.list_create_product, typed), color = MaterialTheme.colorScheme.primary) },
-            )
-        }
-        matches.filter { !it.name.equals(text.trim(), ignoreCase = true) }.forEach { p ->
-            val category = p.category
-            ListItem(
-                modifier = Modifier.clickable {
-                    actions.onAdd(p, null, parseQuantity(qty))
-                    text = ""
-                    qty = ""
-                },
-                headlineContent = { Text(p.name) },
-                supportingContent = if (category != null) {
-                    { Text(category) }
-                } else null,
-            )
-        }
-    }
-    creating?.let { name ->
-        val categories = products.mapNotNull { it.category }.distinct().sortedBy { it.lowercase() }
-        QuickProductDialog(name, categories, onDismiss = { creating = null }) { n, brand, category ->
-            creating = null
-            actions.onCreateProduct(n, brand, category, parseQuantity(qty))
-            text = ""
-            qty = ""
-        }
-    }
-}
-
 /** Fiche courte d'un nouvel article, créé depuis une liste. */
 @Composable
 private fun QuickProductDialog(initial: String, categories: List<String>, onDismiss: () -> Unit, onCreate: (String, String?, String?) -> Unit) {
@@ -397,13 +322,7 @@ private fun QuickProductDialog(initial: String, categories: List<String>, onDism
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.product_name)) }, singleLine = true)
                 OutlinedTextField(value = brand, onValueChange = { brand = it }, label = { Text(stringResource(R.string.product_brand)) }, singleLine = true)
-                OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text(stringResource(R.string.product_category)) }, singleLine = true)
-                val others = categories.filter { it != category.trim() }
-                if (others.isNotEmpty()) {
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        others.forEach { c -> AssistChip(onClick = { category = c }, label = { Text(c) }) }
-                    }
-                }
+                CategoryPicker(category, categories) { category = it }
             }
         },
         confirmButton = {

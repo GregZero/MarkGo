@@ -298,6 +298,9 @@ internal fun PhotoSlot(
     loadPhoto: PhotoLoader,
     onAddPhoto: PhotoInput,
     modifier: Modifier,
+    /** Largeur / hauteur du cadre ; [whole] : photo entière, sans rognage (articles, 0.7.0). */
+    aspect: Float = 1.586f,
+    whole: Boolean = false,
     onChange: (String?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -318,10 +321,10 @@ internal fun PhotoSlot(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             if (hash != null) {
-                PhotoThumb(hash, loadPhoto, Modifier.fillMaxWidth()) { viewer = true }
+                PhotoThumb(hash, loadPhoto, Modifier.fillMaxWidth(), aspect, whole) { viewer = true }
             } else {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1.586f).clickable { menu = true },
+                    modifier = Modifier.fillMaxWidth().aspectRatio(aspect).clickable { menu = true },
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {
@@ -422,7 +425,8 @@ internal fun ColorRow(selected: String?, noneLabel: Int = R.string.edit_no_color
                     .background(parseColor(hex)!!, CircleShape)
                     .then(
                         if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                        else Modifier,
+                        // Contour fin pour voir le blanc sur fond clair et le gris sur fond sombre.
+                        else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
                     )
                     .clickable { onSelect(hex) },
             )

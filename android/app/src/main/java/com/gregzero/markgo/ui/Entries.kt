@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -56,6 +57,9 @@ internal class Entry(
     val onLongClick: (() -> Unit)? = null,
 )
 
+/** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.7.0). */
+internal const val SEPARATOR = "\u0000separator"
+
 /** État de l'affichage pour un onglet. */
 internal class EntriesStyle(
     val layout: BrowseLayout,
@@ -86,7 +90,13 @@ internal fun LazyListScope.entries(
     headers: Boolean = false,
     expandAll: Boolean = false,
 ) {
-    groups.forEach { (title, group) ->
+    groups.forEach { (rawTitle, group) ->
+        if (rawTitle == SEPARATOR) {
+            item(key = "$scope:separator") {
+                Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(6.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+            }
+        }
+        val title = if (rawTitle == SEPARATOR) "" else rawTitle
         if (style.layout == BrowseLayout.SECTIONS && title.isNotEmpty()) {
             val expanded = expandAll || title in style.open
             item(key = "$scope:h:$title") {
@@ -118,7 +128,10 @@ internal fun EntryRow(e: Entry, iconHeight: Dp) {
     ListItem(
         modifier = Modifier.entryClick(e),
         leadingContent = { e.icon(iconHeight) },
-        supportingContent = e.subtitle?.takeIf { it.isNotEmpty() }?.let { { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) } },
+        // Détails plus petits que le nom (0.7.0, demande de Greg).
+        supportingContent = e.subtitle?.takeIf { it.isNotEmpty() }?.let {
+            { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
+        },
         trailingContent = if (e.star) {
             { IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
         } else null,

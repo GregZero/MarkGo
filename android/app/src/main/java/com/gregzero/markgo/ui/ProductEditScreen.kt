@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
@@ -206,30 +205,35 @@ fun ProductEditScreen(
                 .verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.product_name)) },
-                    isError = showErrors && name.isBlank(),
-                    supportingText = if (showErrors && name.isBlank()) {
-                        { Text(stringResource(R.string.edit_name_required)) }
-                    } else null,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.weight(1f),
-                )
-                PhotoSlot(stringResource(R.string.product_photo), photoKey, loadPhoto, onAddPhoto, Modifier.width(96.dp)) { photoKey = it }
+            // Photo entière à gauche, nom et marque à droite, alignés en haut (0.7.0, demande de Greg).
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PhotoSlot(
+                    stringResource(R.string.product_photo), photoKey, loadPhoto, onAddPhoto,
+                    Modifier.width(112.dp).padding(top = 8.dp), aspect = 1f, whole = true,
+                ) { photoKey = it }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(stringResource(R.string.product_name)) },
+                        isError = showErrors && name.isBlank(),
+                        supportingText = if (showErrors && name.isBlank()) {
+                            { Text(stringResource(R.string.edit_name_required)) }
+                        } else null,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = brand,
+                        onValueChange = { brand = it },
+                        label = { Text(stringResource(R.string.product_brand)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-
-            OutlinedTextField(
-                value = brand,
-                onValueChange = { brand = it },
-                label = { Text(stringResource(R.string.product_brand)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                modifier = Modifier.fillMaxWidth(),
-            )
 
             Row(verticalAlignment = Alignment.Top) {
                 OutlinedTextField(
@@ -266,20 +270,7 @@ fun ProductEditScreen(
                 )
             }
 
-            OutlinedTextField(
-                value = category,
-                onValueChange = { category = it },
-                label = { Text(stringResource(R.string.product_category)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val others = categories.filter { it != category.trim() }
-            if (others.isNotEmpty()) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    others.forEach { c -> AssistChip(onClick = { category = c }, label = { Text(c) }) }
-                }
-            }
+            CategoryPicker(category, categories) { category = it }
             OutlinedTextField(
                 value = unit,
                 onValueChange = { unit = it },

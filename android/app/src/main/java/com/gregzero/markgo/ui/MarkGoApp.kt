@@ -3,6 +3,9 @@ package com.gregzero.markgo.ui
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +43,12 @@ import com.gregzero.markgo.core.PhotoSlot
 
 @Composable
 fun MarkGoApp(vm: AppViewModel = viewModel()) {
+    val theme by remember(vm) { vm.state.map { it.theme }.distinctUntilChanged() }.collectAsStateWithLifecycle(vm.state.value.theme)
+    com.gregzero.markgo.ui.theme.MarkGoTheme(theme) { MarkGoContent(vm) }
+}
+
+@Composable
+private fun MarkGoContent(vm: AppViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) vm.onFolderPicked(uri)
@@ -136,6 +145,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 photoSize = state.photoSize,
                 uiScale = state.uiScale,
                 onSetUiScale = vm::setUiScale,
+                theme = state.theme,
+                onSetTheme = vm::setTheme,
                 layouts = state.layouts,
                 onSetLayout = vm::setLayout,
                 onSetPhotoSize = vm::setPhotoSize,

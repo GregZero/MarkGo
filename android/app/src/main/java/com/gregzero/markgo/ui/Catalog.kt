@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,9 +16,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -44,13 +46,10 @@ import com.gregzero.markgo.core.Stored
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -87,29 +86,57 @@ internal fun groupByCategory(products: List<Product>): List<Pair<String, List<Pr
     products.groupBy { it.category ?: "" }.toList()
         .sortedWith(compareBy<Pair<String, List<Product>>> { it.first.isEmpty() }.thenBy { it.first.lowercase() })
 
-/** Puces des rayons : « Tous », chaque rayon avec son nombre d'articles, « Sans rayon ». */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Filtre par rayon en liste déroulante (0.7.0, demande de Greg, au lieu des puces) : « Tous », chaque rayon avec son
+ * nombre d'articles, « Sans rayon ».
+ */
 @Composable
-internal fun CategoryChips(all: List<Product>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, scroll: Boolean = false) {
+internal fun CategoryFilter(all: List<Product>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
     val counts = all.groupingBy { it.category ?: "" }.eachCount()
     val options = buildList<Pair<String?, String>> {
         add(null to stringResource(R.string.category_all, all.size))
         counts.keys.filter { it.isNotEmpty() }.sortedBy { it.lowercase() }.forEach { add(it to "$it (${counts[it]})") }
         counts[""]?.let { add("" to stringResource(R.string.category_none_count, it)) }
     }
-    // Sur une ligne qui défile quand la place compte (parcourir depuis une liste), sinon sur plusieurs lignes.
-    if (scroll) {
-        Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (value, label) ->
-                FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(label) })
-            }
-        }
-    } else {
-        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (value, label) ->
-                FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(label) })
-            }
-        }
+    Dropdown(null, selected, options, onSelect, modifier, compact = true)
+}
+
+/**
+ * Choix du rayon d'un article en liste déroulante (0.7.0), avec « + Nouveau rayon… » qui demande un nom.
+ * [category] : "" = aucun rayon.
+ */
+@Composable
+internal fun CategoryPicker(category: String, categories: List<String>, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
+    var creating by rememberSaveable { mutableStateOf(false) }
+    val current = category.trim()
+    val options = buildList<Pair<String, String>> {
+        add("" to stringResource(R.string.category_unset))
+        (categories + listOfNotNull(current.ifEmpty { null })).distinct().sortedBy { it.lowercase() }.forEach { add(it to it) }
+    }
+    Dropdown(
+        stringResource(R.string.category_choose), current, options, onChange, modifier,
+        extra = stringResource(R.string.category_new), onExtra = { creating = true },
+    )
+    if (creating) {
+        var name by rememberSaveable { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            title = { Text(stringResource(R.string.category_new_title)) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { creating = false; onChange(name.trim()) }, enabled = name.isNotBlank()) {
+                    Text(stringResource(R.string.ok))
+                }
+            },
+            dismissButton = { TextButton(onClick = { creating = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }
 
@@ -166,6 +193,8 @@ internal fun BrowseDialog(
     layout: BrowseLayout,
     onLayout: (BrowseLayout) -> Unit,
     onDismiss: () -> Unit,
+    /** Texte cherché sans article du même nom : créer l'article (ou, pour un code-barres inconnu, le scanner). */
+    onCreate: ((String) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
@@ -176,7 +205,7 @@ internal fun BrowseDialog(
     if (category != null && all.none { (it.category ?: "") == category }) category = null
     // Les rayons repliables montrent tous les rayons : le filtre par puce n'y sert pas.
     val chosen = if (layout == BrowseLayout.SECTIONS) null else category
-    val products = filterProducts(all, query, chosen) { "${it.name} ${it.brand.orEmpty()} ${it.notes.orEmpty()}" }
+    val products = filterProducts(all, query, chosen) { "${it.name} ${it.brand.orEmpty()} ${it.notes.orEmpty()} ${it.barcode?.value.orEmpty()}" }
     val groups = if (chosen == null) groupByCategory(products) else listOf(chosen to products)
     val noCategory = stringResource(R.string.category_none)
     fun photo(p: Product) = snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO)
@@ -209,18 +238,24 @@ internal fun BrowseDialog(
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.browse_filter)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                )
+                SearchField(query, { query = it }, stringResource(R.string.browse_filter), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
                 if (layout != BrowseLayout.SECTIONS) {
-                    CategoryChips(all, category, { category = it }, Modifier.padding(horizontal = 16.dp), scroll = true)
+                    CategoryFilter(all, category, { category = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+                }
+                val typed = query.trim()
+                if (onCreate != null && typed.isNotEmpty() && all.none { it.name.equals(typed, ignoreCase = true) || it.barcode?.value == typed }) {
+                    val barcode = typed.matches(Regex("^\\d{8,14}$"))
+                    ListItem(
+                        modifier = Modifier.clickable { onCreate(typed); query = "" },
+                        headlineContent = {
+                            Text(
+                                stringResource(if (barcode) R.string.add_create_barcode else R.string.list_create_product, typed),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                    )
                 }
                 if (products.isEmpty()) {
-                    Text(
                         stringResource(if (all.isEmpty()) R.string.products_empty else R.string.products_no_match),
                         modifier = Modifier.padding(16.dp),
                     )

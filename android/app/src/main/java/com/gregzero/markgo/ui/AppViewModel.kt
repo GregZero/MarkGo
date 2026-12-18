@@ -101,6 +101,8 @@ data class UiState(
     val uiScale: UiScale = UiScale.NORMAL,
     /** Affichage des listes sur cet appareil (0.6.7), aussi dans « Parcourir ». */
     val layouts: Map<LayoutScreen, BrowseLayout> = emptyMap(),
+    /** Thème de cet appareil (0.7.0). */
+    val theme: com.gregzero.markgo.ui.theme.ThemeSettings = com.gregzero.markgo.ui.theme.ThemeSettings(),
 )
 
 /**
@@ -132,6 +134,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 lastListId = prefs.getString(KEY_LAST_LIST, null),
                 photoSize = runCatching { PhotoSize.valueOf(prefs.getString(KEY_PHOTO_SIZE, null)!!) }.getOrDefault(PhotoSize.NORMAL),
                 uiScale = runCatching { UiScale.valueOf(prefs.getString(KEY_UI_SCALE, null)!!) }.getOrDefault(UiScale.NORMAL),
+                theme = com.gregzero.markgo.ui.theme.ThemeSettings(
+                    mode = runCatching { com.gregzero.markgo.ui.theme.ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, null)!!) }
+                        .getOrDefault(com.gregzero.markgo.ui.theme.ThemeMode.AUTO),
+                    black = prefs.getBoolean(KEY_THEME_BLACK, false),
+                    dynamic = prefs.getBoolean(KEY_THEME_DYNAMIC, true),
+                    accent = runCatching { com.gregzero.markgo.ui.theme.Accent.valueOf(prefs.getString(KEY_THEME_ACCENT, null)!!) }
+                        .getOrDefault(com.gregzero.markgo.ui.theme.Accent.GREEN),
+                ),
                 layouts = LayoutScreen.entries.associateWith { screen ->
                     val saved = prefs.getString(screen.key, null) ?: prefs.getString(LayoutScreen.BROWSE.key, null)
                     runCatching { BrowseLayout.valueOf(saved!!) }.getOrDefault(BrowseLayout.ROWS)
@@ -491,6 +501,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(uiScale = scale) }
     }
 
+    fun setTheme(theme: com.gregzero.markgo.ui.theme.ThemeSettings) {
+        prefs.edit {
+            putString(KEY_THEME_MODE, theme.mode.name)
+            putBoolean(KEY_THEME_BLACK, theme.black)
+            putBoolean(KEY_THEME_DYNAMIC, theme.dynamic)
+            putString(KEY_THEME_ACCENT, theme.accent.name)
+        }
+        _state.update { it.copy(theme = theme) }
+    }
+
     fun setLayout(screen: LayoutScreen, layout: BrowseLayout) {
         prefs.edit { putString(screen.key, layout.name) }
         _state.update { it.copy(layouts = it.layouts + (screen to layout)) }
@@ -834,6 +854,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_LAST_LIST = "lastListId"
         const val KEY_PHOTO_SIZE = "photoSize"
         const val KEY_UI_SCALE = "uiScale"
+        const val KEY_THEME_MODE = "themeMode"
+        const val KEY_THEME_BLACK = "themeBlack"
+        const val KEY_THEME_DYNAMIC = "themeDynamic"
+        const val KEY_THEME_ACCENT = "themeAccent"
         const val CARD_RATIO = 1.586f
         const val PENDING = "pending:"
         const val PERF_SAVE = "Enregistrement (arrière-plan)"
