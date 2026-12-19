@@ -4,6 +4,18 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.15] - 2026-12-19
+
+### Ajouté
+- **Passer en caisse** (Android et web) : dans une liste, le bouton « Passer en caisse » sous le panier demande le magasin (celui de la liste est proposé), le total payé saisi à la main, une case « Le ticket contient aussi des articles hors liste » et une photo du ticket (noir et blanc, environ 30 Ko). Seuls les articles cochés partent dans l'historique ; les autres restent dans la liste, on peut repasser en caisse plus tard. Les listes ne sont plus liées à un seul magasin.
+- **Historique des courses** : onglet Listes › sous-onglet « Historique », par mois avec le total du mois. Chaque passage en caisse reste modifiable : magasin, total, notes, photo du ticket, articles (quantités, retrait, ajout depuis le catalogue ou en texte libre une fois rentré), suppression.
+- **Derniers achats** sur les fiches magasin et article.
+- Format : dossier `checkouts/` (DATA_FORMAT § 4.7), photo `checkouts/<id>.ticket.jpg`. Les suggestions « À racheter » tiennent compte des passages en caisse. Démo : neuf passages en caisse sur deux mois, dont un avec ticket, et deux articles cochés prêts à passer en caisse.
+
+### Modifié
+- **Ajouter des articles à une liste** : chaque article montre toujours « − quantité + », avec la quantité réellement présente dans la liste (0 si absent) ; plus ajoute, moins retire, et à zéro l'article sort de la liste. Aussi dans l'affichage par rayons.
+- Cocher un article le met seulement dans le panier : l'achat est noté au passage en caisse. L'historique des achats quitte le menu ⋮ pour l'onglet Listes.
+
 ## [0.6.14] - 2026-12-19
 
 ### Modifié

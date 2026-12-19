@@ -23,6 +23,7 @@ Les UUID sont fixes (version 5) pour que les exemples restent stables ; les appl
 | Liste archivée | `lists/c885b96f-…/` |
 | Dossier de liste sans `_list.json`, à ignorer | `lists/e0929a59-…/` |
 | Catégories (§ 4.6) : type de magasin et rayons rangés, rayons reliés à « Alimentation », types et rayons sans fichier | `categories/`, `type` des magasins `0a8dd64f-…` et `1b1ddcb1-…` |
+| Passages en caisse (§ 4.7) : actif avec total, articles hors liste, article sans produit et photo du ticket ; un supprimé, dont les achats ne comptent pas | `checkouts/` |
 | Historique sur deux appareils, achat annulé depuis l'autre appareil, deux achats le même jour, achat sans produit, type d'événement inconnu, dernière ligne incomplète | `history/` |
 
 ## Résultats attendus

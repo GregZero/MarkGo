@@ -27,6 +27,8 @@ Les mots **doit**, **ne doit pas** et **peut** ont leur sens habituel de spécif
 ├── lists/<listId>/_list.json      # métadonnées d'une liste de courses
 ├── lists/<listId>/<itemId>.json   # article d'une liste
 ├── categories/<id>.json           # type de magasin ou rayon : nom, ordre, liens (depuis 0.6.11)
+├── checkouts/<id>.json            # passage en caisse : courses faites (depuis 0.6.15)
+├── checkouts/<id>.ticket.jpg      # sa photo de ticket
 └── history/<deviceId>.jsonl       # événements d'un appareil (achats, ouvertures de cartes), ajout seul
 ```
 
@@ -171,12 +173,15 @@ Un dossier de liste sans `_list.json` (par exemple pendant une synchronisation p
 | `checked` | booléen | non | Article pris, `false` si absent |
 | `checkedAt` | horodatage | non | Moment où l'article a été coché |
 | `notes` | chaîne | non | Précision (marque, taille…) |
+| `checkoutId` | UUID | non | Passage en caisse qui a emporté l'article (§ 4.7, depuis 0.6.15) ; posé avec `deletedAt` |
 
 Au moins un des champs `productId` ou `name` doit être présent. Si les deux le sont, `productId` sert au calcul des suggestions et `name` remplace le nom du produit à l'affichage.
 
 L'ordre d'affichage est celui de `createdAt`, articles cochés en dernier ; l'application peut regrouper par `category` du produit.
 
-**Cocher** un article pose `checked` et `checkedAt` et ajoute un achat à l'historique (§ 8.1). Le magasin de l'achat est celui de la liste, sinon le magasin habituel du produit. **Décocher** retire `checked` et `checkedAt` et annule (§ 8.2) le dernier achat non annulé portant cet `itemId`.
+**Cocher** un article pose `checked` et `checkedAt` : l'article est « dans le panier ». Depuis 0.6.15, cocher n'écrit plus rien dans l'historique : l'achat est noté au passage en caisse (§ 4.7). **Décocher** retire `checked` et `checkedAt` et, si une version précédente avait écrit un achat (§ 8.1) portant cet `itemId`, annule (§ 8.2) le dernier non annulé.
+
+**Quantité d'un produit dans une liste** (depuis 0.6.15) : somme des `quantity` (1 si absente) de ses articles actifs, cochés ou non ; 0 s'il n'y figure pas. Dans « Parcourir », **plus** l'augmente de 1 (en créant l'article s'il manque), **moins** la diminue de 1 sur l'article non coché s'il y en a un, sinon sur le premier ; un article qui tombe à zéro est supprimé (`deletedAt`).
 
 **Scanner un code-barres** en magasin cherche le produit actif dont `barcode.value` est égal au code lu, puis coche le premier article non coché de la liste qui le cite.
 
@@ -216,6 +221,25 @@ Exemple :
 }
 ```
 
+### 4.7 Passage en caisse (`checkouts/<id>.json`, depuis 0.6.15)
+
+Les listes sont indépendantes des magasins (« courses du lundi », « courses du mois ») et peuvent se faire en plusieurs fois. **Passer en caisse** depuis une liste crée un passage en caisse avec les articles **cochés**, puis les retire de la liste (`deletedAt` et `checkoutId`, § 4.5) ; les articles non cochés restent, et l'on peut repasser en caisse plus tard. Le passage reste modifiable ensuite (magasin, total, articles ajoutés une fois rentré…) ; le supprimer pose `deletedAt`.
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `at` | horodatage | oui | Moment du passage en caisse |
+| `storeId` | UUID | non | Magasin, demandé en caisse (celui de la liste est proposé) |
+| `listId` | UUID | non | Liste d'origine |
+| `listName` | chaîne | non | Nom de la liste au moment du passage, gardé si elle est supprimée |
+| `total` | nombre | non | Montant payé en euros, saisi à la main |
+| `otherItems` | booléen | non | Le ticket contient aussi des articles hors liste |
+| `items` | tableau | non | Articles achetés, chacun `{ productId?, name?, quantity?, unit?, notes? }`, mêmes sens qu'au § 4.5 ; `name` est rempli au passage pour rester lisible si le produit disparaît |
+| `notes` | chaîne | non | Remarque libre |
+
+Photo du ticket : `checkouts/<id>.ticket.jpg` (§ 7), en niveaux de gris, côté long 800 px, qualité réduite jusqu'à environ 30 Ko.
+
+Chaque article d'un passage **actif** compte comme un achat (date `at`, magasin `storeId`) pour les suggestions (§ 9) et les « Derniers achats » des fiches magasin et article. L'historique des courses (onglet Listes › Historique) liste les passages actifs, du plus récent au plus ancien.
+
 ## 5. Suppression logique
 
 Un objet n'est **jamais effacé** du dossier. Pour le supprimer, l'application pose `deletedAt` et met à jour `updatedAt`. Sans cela, un appareil resté hors ligne qui possède encore le fichier le recréerait à la synchronisation suivante.
@@ -226,7 +250,7 @@ Les objets supprimés sont masqués partout. Une référence vers un objet suppr
 
 Les objets supprimés forment la corbeille. **Restaurer** un objet retire `deletedAt` et met à jour `updatedAt`.
 
-**Vider la corbeille** (action explicite de l'utilisateur, depuis 0.4.3) efface pour de bon les fichiers des cartes, magasins et produits supprimés, avec leurs photos (`<id>.*.jpg`), le dossier entier des listes supprimées et, dans les autres listes, les fichiers des articles retirés (depuis 0.5.0), ainsi que les catégories supprimées (depuis 0.6.11, sans les compter dans la corbeille affichée). Syncthing propage ces effacements. Limite connue : un appareil resté hors ligne qui aurait modifié un de ces objets entre-temps le fera réapparaître ; il suffit alors de le supprimer à nouveau.
+**Vider la corbeille** (action explicite de l'utilisateur, depuis 0.4.3) efface pour de bon les fichiers des cartes, magasins et produits supprimés, avec leurs photos (`<id>.*.jpg`), le dossier entier des listes supprimées et, dans les autres listes, les fichiers des articles retirés (depuis 0.5.0), ainsi que les catégories supprimées (depuis 0.6.11) et les passages en caisse supprimés avec leur ticket (depuis 0.6.15), sans les compter dans la corbeille affichée. Syncthing propage ces effacements. Limite connue : un appareil resté hors ligne qui aurait modifié un de ces objets entre-temps le fera réapparaître ; il suffit alors de le supprimer à nouveau.
 
 ## 6. Écriture et conflits
 
@@ -287,6 +311,7 @@ Depuis le schéma 2 (MarkGo 0.4.5), chaque photo est un fichier rangé **à côt
 | Carte | `cards/<id>.icon.jpg` | Petite photo de l'icône |
 | Magasin | `stores/<id>.icon.jpg` | Petite photo de l'icône |
 | Produit | `products/<id>.photo.jpg` | Photo du produit |
+| Passage en caisse | `checkouts/<id>.ticket.jpg` | Photo du ticket (§ 4.7) |
 
 - La photo existe si le fichier existe ; le JSON ne la mentionne pas. Changer une photo réécrit le fichier (écriture atomique, § 6.1) ; la retirer efface le fichier.
 - Format **JPEG**, côté le plus long réduit à **1280 px** au maximum pour le recto et le verso d'une carte, **800 px** pour la photo d'un produit (depuis 0.5.4) et **256 px** pour une photo d'icône, qualité 80 environ. Depuis 0.6.5, chaque appareil peut choisir des photos plus petites (« Taille des photos » : réduite 1024 / 600 px, qualité 75 ; petite 800 / 400 px, qualité 70) et réduire les photos déjà enregistrées. Un lecteur accepte toute taille.
@@ -303,7 +328,7 @@ Un lecteur ignore une ligne illisible (par exemple une dernière ligne incomplè
 
 ### 8.1 Événement `purchase`
 
-Écrit quand un article est coché.
+Écrit quand un article était coché, jusqu'à 0.6.14. Depuis 0.6.15, les achats viennent des passages en caisse (§ 4.7) ; les événements déjà écrits restent lus et comptent toujours.
 
 | Champ | Type | Obligatoire | Description |
 |---|---|---|---|
@@ -345,7 +370,7 @@ Un lecteur ignore une ligne illisible (par exemple une dernière ligne incomplè
 
 Les suggestions sont recalculées à chaque chargement à partir de tous les fichiers `history/*.jsonl`. Rien n'est écrit dans le dossier. Les deux implémentations suivent le même calcul, vérifié par `samples/expected.json` :
 
-1. Réunir les événements de tous les journaux ; retirer les `purchase` annulés par un `cancel` et les `purchase` sans `productId`.
+1. Réunir les événements de tous les journaux ; retirer les `purchase` annulés par un `cancel`. Y ajouter les articles des passages en caisse actifs (§ 4.7), datés de leur `at`. Retirer les achats sans `productId`.
 2. Ignorer les produits supprimés ou absents du catalogue.
 3. Pour chaque produit, trier ses achats par `at` et ne garder qu'un achat par jour calendaire UTC.
 4. Ne retenir que les produits ayant **au moins 2 achats**. Calculer l'**intervalle médian** entre deux achats consécutifs, en jours (nombre décimal).
