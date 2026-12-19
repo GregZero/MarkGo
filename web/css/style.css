@@ -205,9 +205,13 @@ dialog { max-height: calc(92vh / var(--zoom)); overflow-y: auto; }
 .choice { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .editor .label, .input span { display: block; font-size: var(--text-xs); color: var(--muted); margin: 10px 0 4px; }
 .input input, .input select, .input textarea, .editor > input, .editor select {
-  width: 100%; font: inherit; padding: 8px 10px; border-radius: 8px;
+  width: 100%; font: inherit; padding: 8px 10px; border-radius: 12px;
   border: 1px solid var(--line); background: var(--bg); color: var(--text);
 }
+/* Listes déroulantes encadrées, fond légèrement différent ; « + Nouveau… » en gras, couleur d'accent (0.6.12, demande de Greg) */
+select { border-radius: 12px; border: 1px solid var(--muted); background: var(--surface); color: var(--text); }
+select option { background: var(--surface); color: var(--text); }
+select option.new { font-weight: 700; color: var(--primary); }
 .editor > input { margin-top: 6px; }
 .editor .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .editor .hint { color: var(--muted); font-size: var(--text-xs); margin: 4px 0; }

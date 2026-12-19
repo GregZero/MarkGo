@@ -901,7 +901,7 @@
     return [
       el("option", { value: "" }, "Aucun magasin"),
       ...stores.map((s) => el("option", { value: s.id, selected: s.id === selectedId }, s.name)),
-      el("option", { value: "__new__" }, "Nouveau magasin…"),
+      el("option", { value: "__new__", class: "new" }, "+ Nouveau magasin…"),
     ];
   }
 
@@ -1589,7 +1589,7 @@
       { name: t.name },
       el("option", { value: "" }, t.none),
       cats.map((c) => el("option", { value: c, selected: c === current }, c)),
-      el("option", { value: "__new__" }, t.add),
+      el("option", { value: "__new__", class: "new" }, t.add),
     );
     const fresh = el("input", { name: `${t.name}New`, placeholder: t.placeholder, "aria-label": t.placeholder, hidden: true });
     select.addEventListener("change", () => {
