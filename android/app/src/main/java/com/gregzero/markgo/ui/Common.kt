@@ -219,45 +219,31 @@ const val LOGO_BARS = "110100100001011101100010010110000100100111101100001001011
  * sont de la couleur du fond, pour rester foncées sur clair (lisibles par un scanner).
  */
 @Composable
-fun MarkGoLogo(height: androidx.compose.ui.unit.Dp = 36.dp, modifier: Modifier = Modifier) {
-    // 0.6.12 (demande de Greg) : le dessin de l'icône de l'appli (ic_launcher), en petit carré, aux couleurs du thème.
+fun MarkGoLogo(height: androidx.compose.ui.unit.Dp = 40.dp, modifier: Modifier = Modifier) {
+    // 0.6.13 (demande de Greg) : le dessin de l'icône en forme de carte, de la taille des icônes de cartes des listes.
     val colors = MaterialTheme.colorScheme
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val bg = colors.primary
     val ink = colors.onPrimary
-    androidx.compose.foundation.Canvas(modifier.size(height, height)) {
-        // Repère de 240 × 240, comme web/img/icon.svg ; la carte est dans un repère 240 × 160 réduit à 0,9.
-        val k = size.height / 240f
-        drawRoundRect(bg, cornerRadius = androidx.compose.ui.geometry.CornerRadius(40f * k))
-        val c = 0.9f * k
-        fun x(v: Float) = (12f + 0.9f * v) * k
-        fun y(v: Float) = (52f + 0.9f * v) * k
-        val band = androidx.compose.ui.graphics.Path().apply {
-            addRoundRect(
-                androidx.compose.ui.geometry.RoundRect(
-                    x(4f), y(4f), x(236f), y(50f),
-                    topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * c),
-                    topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * c),
-                ),
-            )
-        }
-        drawPath(band, ink)
+    androidx.compose.foundation.Canvas(modifier.size(height * 1.25f, height)) {
+        // Repère de 100 × 80, comme le SVG de la page web.
+        val k = size.height / 80f
+        drawRoundRect(bg, cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f * k))
         drawRoundRect(
             ink,
-            topLeft = androidx.compose.ui.geometry.Offset(x(4f), y(4f)),
-            size = androidx.compose.ui.geometry.Size(232f * c, 152f * c),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * c),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(8f * c),
+            topLeft = androidx.compose.ui.geometry.Offset(8f * k, 7f * k),
+            size = androidx.compose.ui.geometry.Size(84f * k, 17f * k),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * k),
         )
-        val module = 1.8f
-        val x0 = (240f - LOGO_BARS.length * module) / 2f
+        val module = 0.75f
+        val x0 = (100f - LOGO_BARS.length * module) / 2f
         LOGO_BARS.forEachIndexed { i, ch ->
-            if (ch == '1') drawRect(bg, androidx.compose.ui.geometry.Offset(x(x0 + i * module), y(13f)), androidx.compose.ui.geometry.Size(module * c + 0.01f, 30f * c))
+            if (ch == '1') drawRect(bg, androidx.compose.ui.geometry.Offset((x0 + i * module) * k, 9.5f * k), androidx.compose.ui.geometry.Size(module * k + 0.01f, 12f * k))
         }
         val layout = measurer.measure(
             "MarkGo",
-            androidx.compose.ui.text.TextStyle(color = ink, fontWeight = FontWeight.ExtraBold, fontSize = (50f * c).toSp()),
+            androidx.compose.ui.text.TextStyle(color = ink, fontWeight = FontWeight.ExtraBold, fontSize = (19f * k).toSp()),
         )
-        drawText(layout, topLeft = androidx.compose.ui.geometry.Offset((size.width - layout.size.width) / 2f, y(103f) - layout.size.height / 2f))
+        drawText(layout, topLeft = androidx.compose.ui.geometry.Offset((size.width - layout.size.width) / 2f, 56f * k - layout.size.height / 2f))
     }
 }
