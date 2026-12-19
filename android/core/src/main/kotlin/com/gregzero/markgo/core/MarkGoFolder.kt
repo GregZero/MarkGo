@@ -511,6 +511,10 @@ class MarkGoFolder(private val store: FolderStore) {
     /** Exporte tout le dossier en zip dans [out] (§ 12) ; renvoie le nombre de fichiers. */
     fun exportZip(out: java.io.OutputStream): Int = FolderExport.write(store, out)
 
+    /** Importe un zip MarkGo (§ 12.1, 0.6.12) : fusionner ou remplacer. */
+    fun importZip(input: java.io.InputStream, mode: FolderImport.Mode, now: Instant = Timestamps.now()): FolderImport.Result =
+        FolderImport.import(this, store, FolderImport.read(input), mode, now)
+
     // --- Conflits et fichiers abîmés (§ 6.3, § 6.4) ---
 
     /** Les deux versions d'un conflit et leurs différences, pour laisser l'utilisateur choisir. */
