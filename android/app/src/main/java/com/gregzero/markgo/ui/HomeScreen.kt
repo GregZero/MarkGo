@@ -146,12 +146,12 @@ fun HomeScreen(
                 title = {
                     // Logo (0.6.11) à la place du titre, sans agrandir la barre ; version en petit à droite.
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MarkGoLogo(34.dp)
+                        MarkGoLogo(32.dp)
                         Text(
                             appVersion(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 6.dp, top = 14.dp),
+                            modifier = Modifier.padding(start = 8.dp),
                         )
                     }
                 },

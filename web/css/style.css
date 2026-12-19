@@ -31,14 +31,12 @@
   color-scheme: dark;
   --bg: #121412; --surface: #1d211e; --text: #e6ebe7; --muted: #9aa69e; --line: #2f3631;
   --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9;
-  --logo-band: var(--primary); --logo-bars: var(--surface);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #121412; --surface: #1d211e; --text: #e6ebe7; --muted: #9aa69e; --line: #2f3631;
     --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9;
-    --logo-band: var(--primary); --logo-bars: var(--surface);
-  }
+    }
   :root[data-black]:not([data-theme="light"]) { --bg: #000000; --surface: #0e0e0e; --line: #262626; }
 }
 /* Noir pur en sombre (écrans OLED) */
@@ -71,14 +69,14 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
   padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.brand { display: flex; align-items: flex-end; gap: 8px; font-weight: 700; font-size: var(--text-lg); }
-/* Logo MarkGo (0.6.11) : carte de fidélité en contour, vrai Code 128 « MarkGo » dans la bande, couleur d'accent.
-   Même hauteur que l'ancienne icône, pour ne pas agrandir l'en-tête. */
-.logo { height: 32px; width: 96px; display: block; }
-.logo .logo-line { fill: none; stroke: var(--primary); stroke-width: 4; }
-.logo .logo-band { fill: var(--logo-band, transparent); }
-.logo .logo-bars { fill: var(--logo-bars, var(--primary)); }
-.logo .logo-text { fill: var(--primary); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: var(--text-lg); }
+/* Logo MarkGo (0.6.12) : le dessin de l'icône de l'appli, en petit carré, aux couleurs du thème (demande de Greg :
+   le logo large de 0.6.11 prenait trop de place). Même hauteur que la barre d'origine. */
+.logo { height: 32px; width: 32px; display: block; }
+.logo .logo-bg { fill: var(--primary); }
+.logo .logo-ink { fill: var(--primary-text); }
+.logo .logo-line { fill: none; stroke: var(--primary-text); stroke-width: 8; }
+.logo .logo-bars { fill: var(--primary); }
 .brand-version { font-size: var(--text-xs); font-weight: 400; color: var(--muted); }
 .folder-name { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: flex; gap: 8px; }

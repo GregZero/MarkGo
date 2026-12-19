@@ -220,39 +220,44 @@ const val LOGO_BARS = "110100100001011101100010010110000100100111101100001001011
  */
 @Composable
 fun MarkGoLogo(height: androidx.compose.ui.unit.Dp = 36.dp, modifier: Modifier = Modifier) {
+    // 0.6.12 (demande de Greg) : le dessin de l'icône de l'appli (ic_launcher), en petit carré, aux couleurs du thème.
     val colors = MaterialTheme.colorScheme
-    val dark = colors.background.luminance() < 0.5f
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val accent = colors.primary
-    androidx.compose.foundation.Canvas(modifier.size(height * 3f, height)) {
-        // Repère de 240 × 80, comme le SVG de la page web.
-        val k = size.height / 80f
-        val stroke = 4f * k
-        val frame = androidx.compose.ui.geometry.RoundRect(2f * k, 2f * k, 238f * k, 78f * k, androidx.compose.ui.geometry.CornerRadius(12f * k))
-        if (dark) {
-            val band = androidx.compose.ui.graphics.Path().apply {
-                addRoundRect(
-                    androidx.compose.ui.geometry.RoundRect(
-                        2f * k, 2f * k, 238f * k, 27f * k,
-                        topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(12f * k),
-                        topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(12f * k),
-                    ),
-                )
-            }
-            drawPath(band, accent)
+    val bg = colors.primary
+    val ink = colors.onPrimary
+    androidx.compose.foundation.Canvas(modifier.size(height, height)) {
+        // Repère de 240 × 240, comme web/img/icon.svg ; la carte est dans un repère 240 × 160 réduit à 0,9.
+        val k = size.height / 240f
+        drawRoundRect(bg, cornerRadius = androidx.compose.ui.geometry.CornerRadius(40f * k))
+        val c = 0.9f * k
+        fun x(v: Float) = (12f + 0.9f * v) * k
+        fun y(v: Float) = (52f + 0.9f * v) * k
+        val band = androidx.compose.ui.graphics.Path().apply {
+            addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    x(4f), y(4f), x(236f), y(50f),
+                    topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * c),
+                    topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * c),
+                ),
+            )
         }
-        drawPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(frame) }, accent, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-        drawLine(accent, androidx.compose.ui.geometry.Offset(2f * k, 27f * k), androidx.compose.ui.geometry.Offset(238f * k, 27f * k), stroke)
-        val bar = if (dark) colors.background else accent
-        val module = 1.6f * k
-        val x0 = (240f - LOGO_BARS.length * 1.6f) / 2f * k
-        LOGO_BARS.forEachIndexed { i, c ->
-            if (c == '1') drawRect(bar, androidx.compose.ui.geometry.Offset(x0 + i * module, 7f * k), androidx.compose.ui.geometry.Size(module + 0.01f, 16f * k))
+        drawPath(band, ink)
+        drawRoundRect(
+            ink,
+            topLeft = androidx.compose.ui.geometry.Offset(x(4f), y(4f)),
+            size = androidx.compose.ui.geometry.Size(232f * c, 152f * c),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f * c),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(8f * c),
+        )
+        val module = 1.8f
+        val x0 = (240f - LOGO_BARS.length * module) / 2f
+        LOGO_BARS.forEachIndexed { i, ch ->
+            if (ch == '1') drawRect(bg, androidx.compose.ui.geometry.Offset(x(x0 + i * module), y(13f)), androidx.compose.ui.geometry.Size(module * c + 0.01f, 30f * c))
         }
         val layout = measurer.measure(
             "MarkGo",
-            androidx.compose.ui.text.TextStyle(color = accent, fontWeight = FontWeight.ExtraBold, fontSize = (40f * k).toSp()),
+            androidx.compose.ui.text.TextStyle(color = ink, fontWeight = FontWeight.ExtraBold, fontSize = (50f * c).toSp()),
         )
-        drawText(layout, topLeft = androidx.compose.ui.geometry.Offset((size.width - layout.size.width) / 2f, 53f * k - layout.size.height / 2f))
+        drawText(layout, topLeft = androidx.compose.ui.geometry.Offset((size.width - layout.size.width) / 2f, y(103f) - layout.size.height / 2f))
     }
 }
