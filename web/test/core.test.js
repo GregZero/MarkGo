@@ -639,3 +639,18 @@ test("exemples : passages en caisse", async () => {
   const fromCheckouts = core.purchases(s, await core.loadHistory(folder)).filter((p) => p.checkoutId);
   assert.equal(fromCheckouts.length, expected.checkouts.purchases);
 });
+
+test("passage en caisse : un article tapé à la main va au catalogue, rayon « À compléter »", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-"));
+  const folder = nodeFolder(dir);
+  await core.initialize(folder);
+  const milk = await core.save(folder, "products", core.create({ name: "Lait" }));
+  const s = await core.load(folder);
+  const items = await core.linkFreeItems(folder, s, [{ name: " lait " }, { name: "Bougies" }, { name: "bougies", quantity: 2 }, { productId: milk.id }]);
+  const after = await core.load(folder);
+  const created = core.active(after.products).filter((p) => p.name === "Bougies");
+  assert.equal(created.length, 1);
+  assert.equal(created[0].category, core.AISLE_TO_COMPLETE);
+  assert.deepEqual(items.map((i) => i.productId), [milk.id, created[0].id, created[0].id, milk.id]);
+  assert.equal(items[2].quantity, 2);
+});

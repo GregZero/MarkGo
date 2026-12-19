@@ -2603,7 +2603,9 @@
       $("edit-dialog").close();
       write(async () => {
         const storeId = await storeFromForm(state.storeId, state.newStore);
-        await core.save(folder, "checkouts", { ...c, storeId, total: parseEuros(state.total), otherItems: state.otherItems, notes: state.notes.trim() || null, items: state.items.map((i) => core.clean(i)) });
+        // « Autre article » tapé à la main : relié au catalogue, créé au besoin dans le rayon « À compléter » (0.6.16).
+        const items = await core.linkFreeItems(folder, snapshot, state.items.map((i) => core.clean(i)));
+        await core.save(folder, "checkouts", { ...c, storeId, total: parseEuros(state.total), otherItems: state.otherItems, notes: state.notes.trim() || null, items });
         await applyPhotos("checkouts", id, state.photos);
       });
     });

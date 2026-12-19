@@ -248,6 +248,24 @@ class WriteTest {
     }
 
     @Test
+    fun freeCheckoutItemsGoToCatalogue() {
+        val dir = Files.createTempDirectory("markgo")
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        folder.initialize()
+        val t = Instant.parse("2026-12-19T10:00:00Z")
+        val milk = Product(id = newId(), name = "Lait", createdAt = t, updatedAt = t).also { folder.saveProduct(it) }
+        val (items, created) = linkFreeItems(
+            folder.load(),
+            listOf(CheckoutItem(name = " lait "), CheckoutItem(name = "Bougies"), CheckoutItem(name = "bougies", quantity = 2.0), CheckoutItem(productId = milk.id)),
+            t,
+        )
+        assertEquals(listOf(milk.id, created.single().id, created.single().id, milk.id), items.map { it.productId })
+        assertEquals("Bougies", created.single().name)
+        assertEquals(AISLE_TO_COMPLETE, created.single().category)
+        assertEquals(2.0, items[2].quantity)
+    }
+
+    @Test
     fun shoppingCheckUncheckCopyAndTrash() {
         val dir = Files.createTempDirectory("markgo")
         val folder = MarkGoFolder(LocalFolderStore(dir))

@@ -391,6 +391,34 @@
     return ev;
   }
 
+  /** Rayon des articles créés depuis un passage en caisse, à compléter ensuite (§ 4.7, 0.6.16, choix de Greg). */
+  const AISLE_TO_COMPLETE = "À compléter";
+
+  /**
+   * Articles tapés à la main dans un passage en caisse (sans `productId`) : reliés à l'article du catalogue de même nom,
+   * ou à un nouvel article rangé dans le rayon « À compléter » (§ 4.7, 0.6.16). Écrit les nouveaux articles et renvoie
+   * les articles du passage.
+   */
+  async function linkFreeItems(folder, snapshot, items) {
+    const known = active(snapshot.products);
+    const out = [];
+    for (const item of items) {
+      const name = (item.name || "").trim();
+      if (item.productId || !name) {
+        out.push(item);
+        continue;
+      }
+      const same = (p) => p.name.trim().toLocaleLowerCase("fr") === name.toLocaleLowerCase("fr");
+      let product = known.find(same);
+      if (!product) {
+        product = await save(folder, "products", create({ name, category: AISLE_TO_COMPLETE }));
+        known.push(product);
+      }
+      out.push({ ...item, productId: product.id, name: product.name });
+    }
+    return out;
+  }
+
   /**
    * Coche ou décoche un article (§ 4.5). Depuis 0.6.15, cocher met seulement l'article « dans le panier » : l'achat
    * est noté au passage en caisse (§ 4.7). Décocher annule encore un achat écrit par une version précédente.
@@ -1199,6 +1227,8 @@
     purchases,
     quantityInList,
     isPaid,
+    linkFreeItems,
+    AISLE_TO_COMPLETE,
     saveList,
     copyList,
     READ_ONLY,

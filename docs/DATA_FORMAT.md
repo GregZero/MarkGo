@@ -225,7 +225,7 @@ Exemple :
 
 ### 4.7 Passage en caisse (`checkouts/<id>.json`, depuis 0.6.15)
 
-Les listes sont indépendantes des magasins (« courses du lundi », « courses du mois ») et peuvent se faire en plusieurs fois. **Passer en caisse** depuis une liste crée un passage en caisse avec les articles **cochés** pas encore payés, puis leur pose `checkoutId` (§ 4.5) : depuis 0.6.16 ils restent dans la liste, cochés, notés « déjà payé » (en 0.6.15 ils en étaient retirés par `deletedAt`) ; les articles non cochés restent, et l'on peut repasser en caisse plus tard. Le passage reste modifiable ensuite (magasin, total, articles ajoutés une fois rentré…) ; le supprimer pose `deletedAt`.
+Les listes sont indépendantes des magasins (« courses du lundi », « courses du mois ») et peuvent se faire en plusieurs fois. **Passer en caisse** depuis une liste crée un passage en caisse avec les articles **cochés** pas encore payés, puis leur pose `checkoutId` (§ 4.5) : depuis 0.6.16 ils restent dans la liste, cochés, notés « déjà payé » (en 0.6.15 ils en étaient retirés par `deletedAt`) ; les articles non cochés restent, et l'on peut repasser en caisse plus tard. Le passage reste modifiable ensuite (magasin, total, articles ajoutés une fois rentré…) ; le supprimer pose `deletedAt`. Depuis 0.6.16, un article tapé à la main dans un passage (sans `productId`) est relié à l'enregistrement à l'article du catalogue de même nom (sans tenir compte de la casse), ou à un nouvel article créé dans le rayon `À compléter` (champ `category`), pour compter dans les suggestions.
 
 | Champ | Type | Obligatoire | Description |
 |---|---|---|---|

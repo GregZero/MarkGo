@@ -154,6 +154,26 @@ data class CheckoutItem(
     val notes: String? = null,
 )
 
+/** Rayon des articles créés depuis un passage en caisse, à compléter ensuite (§ 4.7, 0.6.16, choix de Greg). */
+const val AISLE_TO_COMPLETE = "À compléter"
+
+/**
+ * Articles tapés à la main dans un passage en caisse (sans `productId`) : reliés à l'article du catalogue de même nom,
+ * ou à un nouvel article rangé dans le rayon [AISLE_TO_COMPLETE] (§ 4.7, 0.6.16). Renvoie les articles du passage
+ * et les articles du catalogue à créer.
+ */
+fun linkFreeItems(snapshot: Snapshot, items: List<CheckoutItem>, now: java.time.Instant): Pair<List<CheckoutItem>, List<Product>> {
+    val created = mutableListOf<Product>()
+    val linked = items.map { item ->
+        val name = item.name?.trim()
+        if (item.productId != null || name.isNullOrEmpty()) return@map item
+        val product = (snapshot.activeProducts() + created).firstOrNull { it.name.trim().equals(name, ignoreCase = true) }
+            ?: Product(id = newId(), name = name, category = AISLE_TO_COMPLETE, createdAt = now, updatedAt = now).also { created += it }
+        item.copy(productId = product.id, name = product.name)
+    }
+    return linked to created
+}
+
 /** Passage en caisse (`checkouts/<id>.json`, depuis 0.6.15) : courses faites, modifiables ensuite. */
 @Serializable
 data class Checkout(

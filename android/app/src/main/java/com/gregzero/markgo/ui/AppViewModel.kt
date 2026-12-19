@@ -569,11 +569,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Modification d'un passage en caisse, depuis l'historique ; [ticket] : chemin actuel, clé provisoire ou null. */
     fun saveCheckout(checkout: Checkout, original: Stored<Checkout>, ticket: String?) {
-        val saved = checkout.copy(updatedAt = Timestamps.now())
+        val now = Timestamps.now()
+        val snapshot = (_state.value.folder as? FolderState.Ready)?.snapshot ?: return
+        // « Autre article » tapé à la main : relié au catalogue, créé au besoin dans le rayon « À compléter » (0.6.16).
+        val (items, created) = com.gregzero.markgo.core.linkFreeItems(snapshot, checkout.items, now)
+        val saved = checkout.copy(items = items, updatedAt = now)
         val ops = photoOps(MarkGoFolder.CHECKOUTS, checkout.id, mapOf(PhotoSlot.TICKET to ticket))
         optimistic(checkoutExit(), { s ->
-            s.copy(checkouts = s.checkouts + (checkout.id to original.copy(value = saved)), photos = ops.applyTo(s.photos))
+            s.copy(
+                checkouts = s.checkouts + (checkout.id to original.copy(value = saved)),
+                products = s.products + created.associate { it.id to Stored(it) },
+                photos = ops.applyTo(s.photos),
+            )
         }) {
+            created.forEach { folder!!.saveProduct(it) }
             folder!!.saveCheckout(saved, original.raw)
             ops.write()
         }
