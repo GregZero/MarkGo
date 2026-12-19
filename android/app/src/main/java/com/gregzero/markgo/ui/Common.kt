@@ -248,3 +248,31 @@ fun MarkGoLogo(height: androidx.compose.ui.unit.Dp = 48.dp, modifier: Modifier =
         drawText(layout, topLeft = androidx.compose.ui.geometry.Offset((size.width - layout.size.width) / 2f, 59f * k - layout.size.height / 2f))
     }
 }
+
+/**
+ * Avertissement en quittant une fiche modifiée sans l'enregistrer (0.6.16, demande de Greg) : flèche retour et geste
+ * retour d'Android demandent « Enregistrer / Quitter sans enregistrer / Annuler » si [dirty]. Renvoie l'action de la
+ * flèche retour.
+ */
+@Composable
+fun leaveGuard(dirty: Boolean, onSave: () -> Unit, onLeave: () -> Unit): () -> Unit {
+    var asking by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = dirty) { asking = true }
+    if (asking) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(androidx.compose.ui.res.stringResource(R.string.unsaved_title)) },
+            text = { Text(androidx.compose.ui.res.stringResource(R.string.unsaved_text)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { asking = false; onSave() }) { Text(androidx.compose.ui.res.stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                Row {
+                    androidx.compose.material3.TextButton(onClick = { asking = false; onLeave() }) { Text(androidx.compose.ui.res.stringResource(R.string.unsaved_leave)) }
+                    androidx.compose.material3.TextButton(onClick = { asking = false }) { Text(androidx.compose.ui.res.stringResource(R.string.cancel)) }
+                }
+            },
+        )
+    }
+    return { if (dirty) asking = true else onLeave() }
+}

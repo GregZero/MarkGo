@@ -138,6 +138,8 @@ fun CardEditScreen(
         )
     }
 
+    // Valeurs à l'ouverture, pour avertir en quittant sans enregistrer (0.6.16).
+    val initialFields = remember { listOf<Any?>(name, storeId, photoFront, photoBack, barcodeValue, barcodeFormat, cardNumber, url, notes, color, textColor, bgColor, iconText, iconPhoto, favorite, type) }
     if (scanning) {
         ScanScreen(
             onResult = { code ->
@@ -149,13 +151,14 @@ fun CardEditScreen(
         )
         return
     }
+    val back = leaveGuard(listOf<Any?>(name, storeId, photoFront, photoBack, barcodeValue, barcodeFormat, cardNumber, url, notes, color, textColor, bgColor, iconText, iconPhoto, favorite, type) != initialFields, ::save, onBack)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (card == null) R.string.edit_new_title else R.string.edit_title)) },
                 navigationIcon = {
-                    BackButton(onBack)
+                    BackButton(back)
                 },
                 actions = { TextButton(onClick = ::save) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) } },
             )

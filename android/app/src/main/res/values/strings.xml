@@ -458,6 +458,9 @@
     <!-- Passage en caisse et historique des courses (0.6.15) -->
     <string name="checkout_action">Passer en caisse</string>
     <string name="crop_resolution">Résolution :</string>
+    <string name="unsaved_title">Modifications non enregistrées</string>
+    <string name="unsaved_text">Enregistrer les modifications avant de quitter ?</string>
+    <string name="unsaved_leave">Quitter sans enregistrer</string>
     <string name="checkout_action_count">Passer en caisse (%1$d)</string>
     <string name="list_paid">Déjà payé (%1$d)</string>
     <string name="list_paid_on">Payé le %1$s</string>

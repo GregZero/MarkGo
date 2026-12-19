@@ -144,10 +144,57 @@
   function backButton(onBack) {
     return el(
       "button",
-      { type: "button", class: "back", title: "Retour", "aria-label": "Retour", onclick: (e) => (onBack ? onBack() : e.currentTarget.closest("dialog").close()) },
+      {
+        type: "button",
+        class: "back",
+        title: "Retour",
+        "aria-label": "Retour",
+        onclick: (e) => {
+          const dialog = e.currentTarget.closest("dialog");
+          leaveEditor(e.currentTarget.closest("form"), () => (onBack ? onBack() : dialog.close()));
+        },
+      },
       svgIcon("back", 22),
     );
   }
+  /**
+   * Avertissement en quittant une fiche modifiée sans l'enregistrer (0.6.16, demande de Greg). `guardEditor` note les
+   * valeurs du formulaire à l'ouverture (et `extra()` : photos, couleurs, articles…) ; `leaveEditor` demande alors
+   * « Enregistrer / Quitter sans enregistrer / Annuler » avant `leave` si quelque chose a changé.
+   */
+  function guardEditor(form, extra = () => "", initial = null) {
+    const sign = () => JSON.stringify([...new FormData(form)].map(([k, v]) => [k, typeof v === "string" ? v : v.name])) + extra();
+    const start = initial == null ? sign() : initial;
+    form.dirty = () => sign() !== start;
+    return start;
+  }
+  function leaveEditor(form, leave) {
+    if (!form || readOnly || !form.dirty || !form.dirty()) return leave();
+    let dialog = $("leave-dialog");
+    if (!dialog) {
+      dialog = el("dialog", { id: "leave-dialog" });
+      document.body.append(dialog);
+    }
+    const close = (then) => () => (dialog.close(), then && then());
+    fill(
+      dialog,
+      el(
+        "div",
+        { class: "editor" },
+        el("h2", {}, "Modifications non enregistrées"),
+        el("p", {}, "Enregistrer les modifications avant de quitter ?"),
+        el(
+          "div",
+          { class: "dialog-actions" },
+          el("button", { type: "button", onclick: close() }, "Annuler"),
+          el("button", { type: "button", onclick: close(leave) }, "Quitter sans enregistrer"),
+          el("button", { type: "button", class: "primary", onclick: close(() => form.requestSubmit()) }, "Enregistrer"),
+        ),
+      ),
+    );
+    dialog.showModal();
+  }
+
   /** Titre d'un écran avec le bouton retour à gauche ; `extra` : boutons à droite (crayon…). */
   function dialogTitle(text, onBack, ...extra) {
     return el("div", { class: "dialog-title" }, backButton(onBack), el("h2", {}, text), extra.length ? el("div", { class: "title-actions" }, extra) : null);
@@ -413,6 +460,21 @@
   }
 
   // --- Ouverture du dossier ---
+
+  // Échap sur une fiche modifiée : même avertissement que la flèche retour (0.6.16).
+  document.addEventListener(
+    "cancel",
+    (e) => {
+      const dialog = e.target;
+      if (!(dialog instanceof HTMLDialogElement) || dialog.id === "leave-dialog") return;
+      const form = dialog.querySelector("form");
+      if (form && form.dirty && form.dirty() && !readOnly) {
+        e.preventDefault();
+        leaveEditor(form, () => dialog.close());
+      }
+    },
+    true,
+  );
 
   async function start() {
     $("version").textContent = VERSION;
@@ -1387,6 +1449,7 @@
       if (back) back();
     });
     $("edit-dialog").replaceChildren(form);
+    guardEditor(form, () => JSON.stringify(draft));
     $("edit-dialog").showModal();
   }
 
@@ -1479,6 +1542,7 @@
       openStore(savedId);
     });
     $("edit-dialog").replaceChildren(form);
+    guardEditor(form, () => JSON.stringify(draft));
     $("edit-dialog").showModal();
   }
 
@@ -1992,6 +2056,7 @@
       if (back) back();
     });
     $("edit-dialog").replaceChildren(form);
+    guardEditor(form, () => JSON.stringify(draft));
     $("edit-dialog").showModal();
     // Code inconnu tout juste saisi : on interroge les bases Open Facts tout de suite.
     if (isNew && draft.barcode && draft.barcode.value) fromOff();
@@ -2610,6 +2675,8 @@
       });
     });
     $("edit-dialog").replaceChildren(form);
+    // Les valeurs d'ouverture restent celles du passage, même après un nouvel affichage (articles ajoutés…).
+    state.initialSign = guardEditor(form, () => JSON.stringify([state.items, state.photos, state.newStore || ""]), state.initialSign);
     if (!$("edit-dialog").open) $("edit-dialog").showModal();
   }
 
@@ -2648,6 +2715,7 @@
       );
     });
     $("edit-dialog").replaceChildren(form);
+    guardEditor(form);
     $("edit-dialog").showModal();
   }
 
@@ -2684,6 +2752,7 @@
       });
     });
     $("edit-dialog").replaceChildren(form);
+    guardEditor(form);
     $("edit-dialog").showModal();
   }
 
@@ -2697,7 +2766,6 @@
     });
   }
 
-  // --- Historique des achats (§ 8) ---
 
   // --- Menu ---
 

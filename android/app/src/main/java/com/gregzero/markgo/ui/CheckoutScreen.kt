@@ -225,11 +225,15 @@ fun CheckoutScreen(
         ticket,
     )
 
+    // Valeurs à l'ouverture, pour avertir en quittant sans enregistrer (0.6.16).
+    val initialFields = remember { listOf<Any?>(storeId, total, otherItems, notes, ticket, items) }
+    val back = leaveGuard(!readOnly && listOf<Any?>(storeId, total, otherItems, notes, ticket, items) != initialFields, { save() }, onBack)
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(day(c.at), maxLines = 1) },
-                navigationIcon = { BackButton(onBack) },
+                navigationIcon = { BackButton(back) },
                 actions = {
                     if (!readOnly) {
                         IconButton(onClick = { save() }) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) }
