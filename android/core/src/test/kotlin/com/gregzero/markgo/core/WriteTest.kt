@@ -14,6 +14,7 @@ import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -198,6 +199,43 @@ class WriteTest {
     }
 
     @Test
+    fun checkoutTakesCheckedItemsOnly() {
+        val dir = Files.createTempDirectory("markgo")
+        val folder = MarkGoFolder(LocalFolderStore(dir))
+        folder.initialize()
+        val t = Instant.parse("2026-12-19T10:00:00Z")
+        val store = Store(id = newId(), name = "Épicerie", createdAt = t, updatedAt = t).also { folder.saveStore(it) }
+        val milk = Product(id = newId(), name = "Lait", createdAt = t, updatedAt = t).also { folder.saveProduct(it) }
+        val list = ShoppingList(id = newId(), name = "Lundi", createdAt = t, updatedAt = t).also { folder.saveList(it) }
+        folder.saveItem(list.id, ListItem(id = newId(), productId = milk.id, quantity = 2.0, checked = true, createdAt = t, updatedAt = t))
+        folder.saveItem(list.id, ListItem(id = newId(), name = "Fleurs", createdAt = t.plusMillis(1), updatedAt = t))
+        var s = folder.load()
+        val c = folder.checkout(s, list.id, store.id, 12.5, otherItems = true, now = t)
+        s = folder.load()
+        assertEquals(listOf("Fleurs"), s.listItems(list.id).map { s.itemName(it) })
+        assertEquals(c.id, s.lists[list.id]!!.items.values.single { it.value.isDeleted }.value.checkoutId)
+        val saved = s.checkout(c.id)!!
+        assertEquals(listOf("Lait"), saved.items.map { it.name })
+        assertEquals(2.0, saved.items.single().quantity)
+        assertEquals(12.5, saved.total)
+        assertEquals("Lundi", saved.listName)
+        val bought = Histories.purchases(s, folder.loadHistory())
+        assertEquals(listOf(milk.id), bought.map { it.productId })
+        assertEquals(store.id, bought.single().storeId)
+        // Deuxième passage : il ne reste rien de coché.
+        assertTrue(folder.checkout(s, list.id, null, null, false, t).items.isEmpty())
+        // Supprimé : ses achats ne comptent plus, et vider la corbeille efface le fichier et sa photo.
+        folder.savePhoto(photoPath(MarkGoFolder.CHECKOUTS, c.id, PhotoSlot.TICKET), byteArrayOf(1, 2, 3))
+        s = folder.load()
+        folder.saveCheckout(saved.copy(deletedAt = t, updatedAt = t), s.checkouts[c.id]!!.raw)
+        s = folder.load()
+        assertTrue(Histories.purchases(s, folder.loadHistory()).isEmpty())
+        folder.emptyTrash(s)
+        assertFalse(dir.resolve("checkouts/${c.id}.json").toFile().exists())
+        assertFalse(dir.resolve("checkouts/${c.id}.ticket.jpg").toFile().exists())
+    }
+
+    @Test
     fun shoppingCheckUncheckCopyAndTrash() {
         val dir = Files.createTempDirectory("markgo")
         val folder = MarkGoFolder(LocalFolderStore(dir))
@@ -214,14 +252,16 @@ class WriteTest {
 
         var s = folder.load()
         assertEquals(milk.id, s.productByBarcode(" 3000000000017 ")?.id)
-        folder.setChecked(device, s, folder.loadHistory(), list.id, s.lists[list.id]!!.items[item.id]!!, true, t)
+        assertEquals(2.0, s.quantityInList(list.id, milk.id))
+        // Cocher met dans le panier sans rien écrire dans l'historique (0.6.15).
+        folder.setChecked(device, folder.loadHistory(), list.id, s.lists[list.id]!!.items[item.id]!!, true, t)
         s = folder.load()
-        var h = folder.loadHistory()
-        assertEquals(1, h.purchases.size)
-        assertEquals(store.id, h.purchases[0].storeId)
-        assertEquals(2.0, h.purchases[0].quantity)
+        assertEquals(0, folder.loadHistory().purchases.size)
         assertEquals(item.id, s.listItems(list.id).last().id)
-        folder.setChecked(device, s, h, list.id, s.lists[list.id]!!.items[item.id]!!, false, t)
+        // Achat écrit par une version précédente : décocher l'annule encore.
+        folder.appendHistory(device, mapOf("type" to "purchase", "productId" to milk.id, "itemId" to item.id), t)
+        var h = folder.loadHistory()
+        folder.setChecked(device, h, list.id, s.lists[list.id]!!.items[item.id]!!, false, t)
         h = folder.loadHistory()
         assertEquals(0, h.purchases.size)
         assertEquals(1, h.cancelled.size)

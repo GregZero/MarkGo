@@ -19,6 +19,8 @@ data class Purchase(
     val itemId: String?,
     /** Achat des données de démonstration, annulé quand on les retire. */
     val demo: Boolean = false,
+    /** Passage en caisse d'où vient l'achat (depuis 0.6.15), null pour un achat du journal. */
+    val checkoutId: String? = null,
 )
 
 /** Utilisation d'une carte (événements `open`, DATA_FORMAT.md § 8.3) : nombre d'ouvertures et la dernière. */
@@ -105,7 +107,7 @@ object Histories {
      */
     fun suggestions(snapshot: Snapshot, history: History, now: Instant, listId: String? = null): List<Suggestion> {
         val byProduct = LinkedHashMap<String, MutableMap<Long, Long>>()
-        for (p in history.purchases) {
+        for (p in purchases(snapshot, history)) {
             val productId = p.productId ?: continue
             if (snapshot.product(productId) == null) continue
             val t = p.at.toEpochMilli()
@@ -129,6 +131,20 @@ object Histories {
         }
         val collator = java.text.Collator.getInstance(java.util.Locale.FRENCH).apply { strength = java.text.Collator.PRIMARY }
         return out.sortedWith(compareByDescending<Suggestion> { it.ratio }.thenComparator { a, b -> collator.compare(a.product.name, b.product.name) })
+    }
+
+    /**
+     * Tous les achats (§ 9) : ceux des journaux (versions antérieures à 0.6.15) et les articles des passages en caisse
+     * actifs (§ 4.7), triés par date.
+     */
+    fun purchases(snapshot: Snapshot, history: History): List<Purchase> {
+        val fromCheckouts = snapshot.checkouts.values.active().flatMap { c ->
+            c.items.mapIndexed { i, item ->
+                Purchase("${c.id}:$i", c.at, item.productId, item.name, item.quantity, c.storeId, c.listId, null, c.demo, c.id)
+            }
+        }
+        if (fromCheckouts.isEmpty()) return history.purchases
+        return (history.purchases + fromCheckouts).sortedBy { it.at }
     }
 
     private fun median(values: List<Double>): Double {

@@ -31,7 +31,10 @@ class DemoDataTest {
         val apples = withDemo.activeProducts().single { it.name == "Pommes" }
         assertTrue(withDemo.photo(MarkGoFolder.PRODUCTS, apples.id, PhotoSlot.PHOTO) != null)
         val history = folder.loadHistory()
-        assertEquals(10, history.purchases.size)
+        // Passages en caisse (0.6.15) : neuf, dont un avec la photo du ticket.
+        assertEquals(9, withDemo.activeCheckouts().size)
+        assertEquals(1, withDemo.activeCheckouts().count { withDemo.photo(MarkGoFolder.CHECKOUTS, it.id, PhotoSlot.TICKET) != null })
+        assertEquals(11, Histories.purchases(withDemo, history).size)
         // Pain et café à racheter ; le lait aussi, sauf dans la liste qui le contient déjà.
         val all = Histories.suggestions(withDemo, history, java.time.Instant.now()).map { it.product.name }
         assertTrue("Pain de mie" in all && "Café moulu" in all && "Lait demi-écrémé" in all)
@@ -51,7 +54,7 @@ class DemoDataTest {
 
         DemoData.remove(folder, withDemo, device)
         val after = folder.load()
-        assertTrue(folder.loadHistory().purchases.isEmpty())
+        assertTrue(Histories.purchases(after, folder.loadHistory()).isEmpty())
         assertFalse(DemoData.hasActive(after))
         assertTrue(after.activeLists().isEmpty() && after.activeProducts().isEmpty())
         assertTrue(after.conflicts.isEmpty())

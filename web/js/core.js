@@ -16,7 +16,7 @@
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const CONFLICT_RE = /\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+/;
   const CONFLICT_NAME_RE = /\.sync-conflict-(\d{8})-(\d{6})-([A-Za-z0-9]+)/;
-  const JSON_PATH_RE = /^(cards|stores|products|categories|lists\/[0-9a-f-]{36})\/[^/]+\.json$/;
+  const JSON_PATH_RE = /^(cards|stores|products|categories|checkouts|lists\/[0-9a-f-]{36})\/[^/]+\.json$/;
   const READ_ONLY = "Dossier en lecture seule : il a été créé par une version plus récente de MarkGo.";
   const PHOTO_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z]+\.jpg$/;
   const HASH_RE = /^[0-9a-f]{64}$/;
@@ -144,6 +144,7 @@
     const stores = await loadDir(folder, "stores", true, conflicts, problems, null, photos);
     const products = await loadDir(folder, "products", true, conflicts, problems, null, photos);
     const categories = await loadDir(folder, "categories", true, conflicts, problems, null, null);
+    const checkouts = await loadDir(folder, "checkouts", false, conflicts, problems, null, photos);
 
     const lists = new Map();
     const ignoredListFolders = [];
@@ -171,7 +172,7 @@
       lists.set(entry.name, { list: meta, items });
     }
 
-    return { cards, stores, products, categories, lists, ignoredListFolders, photos, conflicts, problems };
+    return { cards, stores, products, categories, checkouts, lists, ignoredListFolders, photos, conflicts, problems };
   }
 
   const active = (map) => [...map.values()].filter((o) => !isDeleted(o));
@@ -217,6 +218,54 @@
     return active(folder.items).sort(
       (a, b) => (a.checked === true) - (b.checked === true) || time(a.createdAt) - time(b.createdAt),
     );
+  }
+
+  /** Quantité d'un article du catalogue dans une liste : somme de ses lignes actives, cochées ou non, 0 si absent. */
+  function quantityInList(snapshot, listId, productId) {
+    return listItems(snapshot, listId)
+      .filter((i) => i.productId === productId)
+      .reduce((sum, i) => sum + (i.quantity == null ? 1 : i.quantity), 0);
+  }
+
+  /** Passages en caisse actifs (§ 4.7), du plus récent au plus ancien. */
+  function activeCheckouts(snapshot) {
+    return active(snapshot.checkouts || new Map()).sort((a, b) => time(b.at) - time(a.at));
+  }
+
+  /**
+   * Tous les achats (§ 9) : ceux des journaux (versions antérieures à 0.6.15) et les articles des passages en caisse
+   * actifs (§ 4.7), triés par date.
+   */
+  function purchases(snapshot, history) {
+    const out = [...history.purchases];
+    for (const c of activeCheckouts(snapshot)) {
+      (c.items || []).forEach((item, i) =>
+        out.push({ id: `${c.id}:${i}`, at: c.at, productId: item.productId, name: item.name, quantity: item.quantity, storeId: c.storeId, listId: c.listId, checkoutId: c.id, demo: c.demo }),
+      );
+    }
+    return out.sort((a, b) => time(a.at) - time(b.at));
+  }
+
+  /**
+   * Passer en caisse (§ 4.7) : enregistre les articles cochés de la liste dans un nouveau passage en caisse, puis les
+   * retire de la liste (`deletedAt` et `checkoutId`). Les articles non cochés restent. Renvoie le passage écrit.
+   */
+  async function checkout(folder, snapshot, listId, { storeId, total, otherItems } = {}) {
+    const list = snapshot.lists.get(listId).list;
+    const taken = listItems(snapshot, listId).filter((i) => i.checked);
+    const at = now();
+    const written = await save(folder, "checkouts", {
+      ...create({}),
+      at,
+      storeId,
+      listId,
+      listName: list.name,
+      total,
+      otherItems,
+      items: taken.map((i) => clean({ productId: i.productId, name: i.name || itemName(snapshot, i), quantity: i.quantity, unit: i.unit, notes: i.notes })),
+    });
+    for (const item of taken) await save(folder, `lists/${listId}`, { ...item, checkoutId: written.id, deletedAt: at });
+    return written;
   }
 
   /** Premier article actif dont le code-barres vaut `value`, ou null. */
@@ -292,7 +341,7 @@
    */
   function suggestions(snapshot, history, nowMs, listId) {
     const byProduct = new Map();
-    for (const p of history.purchases) {
+    for (const p of purchases(snapshot, history)) {
       if (!p.productId || !ref(snapshot.products, p.productId)) continue;
       const t = time(p.at);
       const days = byProduct.get(p.productId) || new Map();
@@ -330,26 +379,12 @@
   }
 
   /**
-   * Coche ou décoche un article (§ 4.5, § 8). Cocher écrit un achat ; décocher annule le dernier achat
-   * non annulé de cet article, quel que soit l'appareil qui l'a écrit.
+   * Coche ou décoche un article (§ 4.5). Depuis 0.6.15, cocher met seulement l'article « dans le panier » : l'achat
+   * est noté au passage en caisse (§ 4.7). Décocher annule encore un achat écrit par une version précédente.
    */
   async function setChecked(folder, deviceId, snapshot, history, listId, item, checked) {
     if (!!item.checked === checked) return item;
-    const list = snapshot.lists.get(listId).list;
-    if (checked) {
-      const written = await save(folder, `lists/${listId}`, { ...item, checked: true, checkedAt: now() });
-      const product = ref(snapshot.products, item.productId);
-      await appendHistory(folder, deviceId, {
-        type: "purchase",
-        productId: item.productId,
-        name: itemName(snapshot, item),
-        quantity: item.quantity,
-        storeId: list.storeId || (product && product.storeId),
-        listId,
-        itemId: item.id,
-      });
-      return written;
-    }
+    if (checked) return save(folder, `lists/${listId}`, { ...item, checked: true, checkedAt: now() });
     const written = await save(folder, `lists/${listId}`, { ...item, checked: false, checkedAt: null });
     const purchase = [...history.purchases].reverse().find((p) => p.itemId === item.id);
     if (purchase) await appendHistory(folder, deviceId, { type: "cancel", ref: purchase.id });
@@ -470,7 +505,7 @@
    */
   async function emptyTrash(folder, snapshot) {
     const gone = [];
-    for (const dir of ["cards", "stores", "products", "categories"]) {
+    for (const dir of ["cards", "stores", "products", "categories", "checkouts"]) {
       for (const o of (snapshot[dir] || new Map()).values()) if (isDeleted(o)) gone.push([dir, o.id]);
     }
     for (const [dir, id] of gone) {
@@ -479,7 +514,7 @@
       for (const c of snapshot.conflicts) if (c.original === `${dir}/${id}.json`) await folder.delete(c.copy);
     }
     // Les catégories supprimées sont effacées aussi, sans compter : elles n'apparaissent pas dans la corbeille.
-    let count = gone.filter(([dir]) => dir !== "categories").length;
+    let count = gone.filter(([dir]) => dir !== "categories" && dir !== "checkouts").length;
     for (const [listId, { list, items }] of snapshot.lists) {
       const dir = `lists/${listId}`;
       if (isDeleted(list)) {
@@ -851,7 +886,7 @@
         await remove(folder, dir, obj);
         deleted++;
       };
-      for (const [dir, map] of [["cards", snapshot.cards], ["stores", snapshot.stores], ["products", snapshot.products], ["categories", snapshot.categories || new Map()]]) {
+      for (const [dir, map] of [["cards", snapshot.cards], ["stores", snapshot.stores], ["products", snapshot.products], ["categories", snapshot.categories || new Map()], ["checkouts", snapshot.checkouts || new Map()]]) {
         for (const obj of map.values()) await drop(dir, obj);
       }
       for (const [listId, entry] of snapshot.lists) {
@@ -1146,6 +1181,10 @@
     suggestions,
     appendHistory,
     setChecked,
+    checkout,
+    activeCheckouts,
+    purchases,
+    quantityInList,
     saveList,
     copyList,
     READ_ONLY,

@@ -22,7 +22,7 @@ object FolderImport {
     class ImportException(message: String) : Exception(message)
 
     private val conflictRe = Regex("""\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+""")
-    private val jsonPathRe = Regex("""^(cards|stores|products|categories|lists/[0-9a-f-]{36})/[^/]+\.json$""")
+    private val jsonPathRe = Regex("""^(cards|stores|products|categories|checkouts|lists/[0-9a-f-]{36})/[^/]+\.json$""")
     private val historyRe = Regex("""^history/[^/]+\.jsonl$""")
 
     /** Lit toutes les entrées du zip : chemin → octets. */
@@ -130,6 +130,8 @@ object FolderImport {
                 .forEach { folder.deleteProduct(it, now); deleted++ }
             snapshot.categories.values.filter { !it.value.isDeleted && absent("${MarkGoFolder.CATEGORIES}/${it.value.id}.json") }
                 .forEach { folder.saveCategory(it.value.copy(deletedAt = now, updatedAt = now), it.raw); deleted++ }
+            snapshot.checkouts.values.filter { !it.value.isDeleted && absent("${MarkGoFolder.CHECKOUTS}/${it.value.id}.json") }
+                .forEach { folder.saveCheckout(it.value.copy(deletedAt = now, updatedAt = now), it.raw); deleted++ }
             for ((listId, entry) in snapshot.lists) {
                 if (!entry.list.value.isDeleted && absent("${MarkGoFolder.LISTS}/$listId/_list.json")) {
                     folder.deleteList(entry.list, now)

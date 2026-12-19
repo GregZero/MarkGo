@@ -1,0 +1,15 @@
+{
+  "id": "48ca27ff-85e6-57a7-b7cb-20f8788aee40",
+  "at": "2026-11-01T09:00:00.000Z",
+  "storeId": "0a8dd64f-b1fe-538c-951f-86aeaa218bd2",
+  "total": 5,
+  "items": [
+    {
+      "productId": "9eda9cc7-c374-596e-a0f4-b388e7400657",
+      "name": "Éponges"
+    }
+  ],
+  "createdAt": "2026-11-01T09:00:00.000Z",
+  "updatedAt": "2026-11-02T09:00:00.000Z",
+  "deletedAt": "2026-11-02T09:00:00.000Z"
+}

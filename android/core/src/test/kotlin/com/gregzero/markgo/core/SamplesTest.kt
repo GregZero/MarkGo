@@ -106,6 +106,20 @@ class SamplesTest {
     }
 
     @Test
+    fun checkouts() {
+        assertEquals(ids("checkouts", "active"), snapshot.activeCheckouts().map { it.id }.sorted())
+        assertEquals(ids("checkouts", "deleted"), snapshot.checkouts.values.map { it.value }.filter { it.isDeleted }.map { it.id }.sorted())
+        val c = snapshot.activeCheckouts().single()
+        assertEquals(23.45, c.total)
+        assertTrue(c.otherItems)
+        assertEquals(listOf("Pommes", "Éponges", "Bougies"), c.items.map { it.name })
+        assertTrue(snapshot.photo(MarkGoFolder.CHECKOUTS, c.id, PhotoSlot.TICKET) != null)
+        val fromCheckouts = Histories.purchases(snapshot, folder.loadHistory()).filter { it.checkoutId != null }
+        assertEquals(expected["checkouts"]!!.jsonObject["purchases"]!!.jsonPrimitive.content.toInt(), fromCheckouts.size)
+        assertTrue(fromCheckouts.all { it.storeId == c.storeId && it.at == c.at })
+    }
+
+    @Test
     fun historyAndSuggestions() {
         val history = folder.loadHistory()
         val h = expected["history"]!!.jsonObject

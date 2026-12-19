@@ -79,6 +79,8 @@ data class Snapshot(
     val problems: List<Problem>,
     /** Types de magasin et rayons (`categories/`, depuis 0.6.11). */
     val categories: Map<String, Stored<Category>> = emptyMap(),
+    /** Passages en caisse (`checkouts/`, depuis 0.6.15). */
+    val checkouts: Map<String, Stored<Checkout>> = emptyMap(),
 ) {
     fun activeCards(): List<Card> = cards.values.active()
     fun activeStores(): List<Store> = stores.values.active()
@@ -89,6 +91,14 @@ data class Snapshot(
     fun product(id: String?): Product? = id?.let { products[it]?.value?.takeUnless(Entity::isDeleted) }
     fun category(id: String?): Category? = id?.let { categories[it]?.value?.takeUnless(Entity::isDeleted) }
     fun list(id: String?): ShoppingList? = id?.let { lists[it]?.list?.value?.takeUnless(Entity::isDeleted) }
+    fun checkout(id: String?): Checkout? = id?.let { checkouts[it]?.value?.takeUnless(Entity::isDeleted) }
+
+    /** Passages en caisse actifs, du plus récent au plus ancien (§ 4.7). */
+    fun activeCheckouts(): List<Checkout> = checkouts.values.active().sortedByDescending { it.at }
+
+    /** Quantité d'un article du catalogue dans une liste : somme de ses lignes actives, cochées ou non, 0 si absent. */
+    fun quantityInList(listId: String, productId: String): Double =
+        listItems(listId).filter { it.productId == productId }.sumOf { it.quantity ?: 1.0 }
 
     /** Articles actifs d'une liste : non cochés d'abord, puis par ordre de création (§ 4.5). */
     fun listItems(listId: String): List<ListItem> =
@@ -111,6 +121,8 @@ object PhotoSlot {
     const val BACK = "back"
     const val ICON = "icon"
     const val PHOTO = "photo"
+    /** Photo du ticket d'un passage en caisse (§ 4.7), en niveaux de gris, très légère. */
+    const val TICKET = "ticket"
 }
 
 /** `<dir>/<id>.<slot>.jpg` */
@@ -121,7 +133,7 @@ fun <T : Entity> Collection<Stored<T>>.active(): List<T> = map { it.value }.filt
 private val UUID_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 private val CONFLICT_RE = Regex("""\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+""")
 private val CONFLICT_NAME_RE = Regex("""\.sync-conflict-(\d{8})-(\d{6})-([A-Za-z0-9]+)""")
-private val JSON_PATH_RE = Regex("""^(cards|stores|products|categories|lists/[0-9a-f-]{36})/[^/]+\.json$""")
+private val JSON_PATH_RE = Regex("""^(cards|stores|products|categories|checkouts|lists/[0-9a-f-]{36})/[^/]+\.json$""")
 private val PHOTO_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.[a-z]+\\.jpg$")
 private val HASH_RE = Regex("^[0-9a-f]{64}$")
 
@@ -168,6 +180,7 @@ class MarkGoFolder(private val store: FolderStore) {
         val stores = loadDir(STORES, Store.serializer(), conflicts, problems, photos = photos)
         val products = loadDir(PRODUCTS, Product.serializer(), conflicts, problems, photos = photos)
         val categories = loadDir(CATEGORIES, Category.serializer(), conflicts, problems)
+        val checkouts = loadDir(CHECKOUTS, Checkout.serializer(), conflicts, problems, photos = photos)
 
         val lists = LinkedHashMap<String, ListFolder>()
         val ignored = mutableListOf<String>()
@@ -194,7 +207,7 @@ class MarkGoFolder(private val store: FolderStore) {
             lists[entry.name] = ListFolder(meta, items)
         }
 
-        return Snapshot(cards, stores, products, lists, ignored, photos, conflicts, problems, categories)
+        return Snapshot(cards, stores, products, lists, ignored, photos, conflicts, problems, categories, checkouts)
     }
 
     fun saveCard(card: Card, raw: JsonObject? = null) =
@@ -208,6 +221,9 @@ class MarkGoFolder(private val store: FolderStore) {
 
     fun saveCategory(value: Category, raw: JsonObject? = null) =
         save("$CATEGORIES/${value.id}.json", Category.serializer(), value, raw)
+
+    fun saveCheckout(value: Checkout, raw: JsonObject? = null) =
+        save("$CHECKOUTS/${value.id}.json", Checkout.serializer(), value, raw)
 
     fun saveList(value: ShoppingList, raw: JsonObject? = null) =
         save("$LISTS/${value.id}/$LIST_META", ShoppingList.serializer(), value, raw)
@@ -244,6 +260,35 @@ class MarkGoFolder(private val store: FolderStore) {
         return list
     }
 
+    /**
+     * Passer en caisse (§ 4.7) : enregistre les articles cochés de la liste dans un nouveau passage en caisse, puis les
+     * retire de la liste (`deletedAt` et `checkoutId`). Les articles non cochés restent : on peut repasser en caisse.
+     */
+    fun checkout(
+        snapshot: Snapshot,
+        listId: String,
+        storeId: String?,
+        total: Double?,
+        otherItems: Boolean,
+        now: Instant = Timestamps.now(),
+    ): Checkout {
+        check(!readOnly) { READ_ONLY }
+        val folder = snapshot.lists.getValue(listId)
+        val taken = snapshot.listItems(listId).filter { it.checked }
+        val checkout = Checkout(
+            id = newId(), at = now, storeId = storeId, listId = listId, listName = folder.list.value.name,
+            total = total, otherItems = otherItems,
+            items = taken.map { CheckoutItem(it.productId, it.name ?: snapshot.itemName(it), it.quantity, it.unit, it.notes) },
+            createdAt = now, updatedAt = now,
+        )
+        saveCheckout(checkout)
+        for (item in taken) {
+            val stored = folder.items.getValue(item.id)
+            saveItem(listId, item.copy(checkoutId = checkout.id, deletedAt = now, updatedAt = now), stored.raw)
+        }
+        return checkout
+    }
+
     // --- Historique (§ 8) ---
 
     fun loadHistory(): History {
@@ -278,24 +323,14 @@ class MarkGoFolder(private val store: FolderStore) {
     }
 
     /**
-     * Coche ou décoche un article (§ 4.5, § 8). Cocher écrit un achat ; décocher annule le dernier achat
-     * non annulé de cet article, quel que soit l'appareil qui l'a écrit.
+     * Coche ou décoche un article (§ 4.5). Depuis 0.6.15, cocher met seulement l'article « dans le panier » : l'achat
+     * est noté au passage en caisse (§ 4.7). Décocher annule encore un achat écrit par une version précédente.
      */
-    fun setChecked(deviceId: String, snapshot: Snapshot, history: History, listId: String, stored: Stored<ListItem>, checked: Boolean, now: Instant = Timestamps.now()) {
+    fun setChecked(deviceId: String, history: History, listId: String, stored: Stored<ListItem>, checked: Boolean, now: Instant = Timestamps.now()) {
         val item = stored.value
         if (item.checked == checked) return
         if (checked) {
             saveItem(listId, item.copy(checked = true, checkedAt = now, updatedAt = now), stored.raw)
-            val product = snapshot.product(item.productId)
-            appendHistory(deviceId, mapOf(
-                "type" to "purchase",
-                "productId" to item.productId,
-                "name" to snapshot.itemName(item),
-                "quantity" to item.quantity,
-                "storeId" to (snapshot.list(listId)?.storeId ?: product?.storeId),
-                "listId" to listId,
-                "itemId" to item.id,
-            ), now)
         } else {
             saveItem(listId, item.copy(checked = false, checkedAt = null, updatedAt = now), stored.raw)
             history.purchases.lastOrNull { it.itemId == item.id }?.let {
@@ -343,14 +378,15 @@ class MarkGoFolder(private val store: FolderStore) {
         val gone = snapshot.cards.values.filter { it.value.isDeleted }.map { CARDS to it.value.id } +
             snapshot.stores.values.filter { it.value.isDeleted }.map { STORES to it.value.id } +
             snapshot.products.values.filter { it.value.isDeleted }.map { PRODUCTS to it.value.id } +
-            snapshot.categories.values.filter { it.value.isDeleted }.map { CATEGORIES to it.value.id }
+            snapshot.categories.values.filter { it.value.isDeleted }.map { CATEGORIES to it.value.id } +
+            snapshot.checkouts.values.filter { it.value.isDeleted }.map { CHECKOUTS to it.value.id }
         for ((dir, id) in gone) {
             store.delete("$dir/$id.json")
             snapshot.photos.filter { it.startsWith("$dir/$id.") }.forEach { store.delete(it) }
             snapshot.conflicts.filter { it.originalPath == "$dir/$id.json" }.forEach { store.delete(it.copyPath) }
         }
-        // Les catégories supprimées sont effacées aussi, sans compter : elles n'apparaissent pas dans la corbeille.
-        var count = gone.count { it.first != CATEGORIES }
+        // Les catégories et passages en caisse supprimés sont effacés aussi, sans compter : ils n'apparaissent pas dans la corbeille.
+        var count = gone.count { it.first != CATEGORIES && it.first != CHECKOUTS }
         for ((listId, folder) in snapshot.lists) {
             val dir = "$LISTS/$listId"
             if (folder.list.value.isDeleted) {
@@ -573,6 +609,7 @@ class MarkGoFolder(private val store: FolderStore) {
         const val STORES = "stores"
         const val PRODUCTS = "products"
         const val CATEGORIES = "categories"
+        const val CHECKOUTS = "checkouts"
         const val LISTS = "lists"
         const val LIST_META = "_list.json"
         const val HISTORY = "history"

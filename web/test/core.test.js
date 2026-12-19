@@ -275,7 +275,10 @@ test("données de démonstration : ajout puis retrait", async () => {
   await tools.addDemoData(folder, device);
   let s = await core.load(folder);
   const h = await core.loadHistory(folder);
-  assert.equal(h.purchases.length, 10);
+  // Passages en caisse (0.6.15) : neuf, dont un avec la photo du ticket.
+  assert.equal(core.activeCheckouts(s).length, 9);
+  assert.equal(core.activeCheckouts(s).filter((c) => core.photo(s, "checkouts", c.id, "ticket")).length, 1);
+  assert.equal(core.purchases(s, h).length, 11);
   assert.equal(core.archivedLists(s).length, 1);
   const sug = core.suggestions(s, h, Date.now()).map((x) => x.product.name);
   assert.ok(sug.includes("Pain de mie") && sug.includes("Café moulu") && sug.includes("Lait demi-écrémé"));
@@ -292,7 +295,7 @@ test("données de démonstration : ajout puis retrait", async () => {
   assert.equal(core.listItems(s, core.activeLists(s)[0].id).length, 5);
   await tools.removeDemoData(folder, s, device);
   s = await core.load(folder);
-  assert.equal((await core.loadHistory(folder)).purchases.length, 0);
+  assert.equal(core.purchases(s, await core.loadHistory(folder)).length, 0);
   assert.ok(!tools.hasDemoData(s));
   assert.equal(core.activeLists(s).length, 0);
   assert.equal(s.conflicts.length, 0);
@@ -346,14 +349,16 @@ test("courses : cocher, décocher, scanner, refaire une liste, corbeille", async
   let s = await core.load(folder);
   assert.equal(core.productByBarcode(s, "3000000000017").id, milk.id);
   assert.equal(core.productByBarcode(s, "999"), null);
+  assert.equal(core.quantityInList(s, list.id, milk.id), 2);
   let h = await core.loadHistory(folder);
+  // Cocher met dans le panier sans rien écrire dans l'historique (0.6.15).
   await core.setChecked(folder, device, s, h, list.id, s.lists.get(list.id).items.get(item.id), true);
   s = await core.load(folder);
-  h = await core.loadHistory(folder);
-  assert.equal(h.purchases.length, 1);
-  assert.equal(h.purchases[0].storeId, store.id); // magasin habituel du produit, la liste n'en a pas
-  assert.equal(h.purchases[0].quantity, 2);
+  assert.equal((await core.loadHistory(folder)).purchases.length, 0);
   assert.equal(core.listItems(s, list.id).pop().id, item.id); // coché : en bas
+  // Achat écrit par une version précédente : décocher l'annule encore.
+  await core.appendHistory(folder, device, { type: "purchase", productId: milk.id, itemId: item.id });
+  h = await core.loadHistory(folder);
   await core.setChecked(folder, device, s, h, list.id, s.lists.get(list.id).items.get(item.id), false);
   h = await core.loadHistory(folder);
   assert.equal(h.purchases.length, 0);
@@ -580,4 +585,47 @@ test("import zip : fusionner (le plus récent gagne) ou remplacer (le reste à l
   assert.ok(res.deleted >= 1);
 
   await assert.rejects(core.importZip(empty, core.zip([{ name: "a.txt", bytes: new Uint8Array([1]) }]), "merge"), /markgo\.json absent/);
+});
+
+test("passer en caisse : seuls les articles cochés partent dans l'historique", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-"));
+  const folder = nodeFolder(dir);
+  await core.initialize(folder);
+  const store = await core.save(folder, "stores", core.create({ name: "Épicerie" }));
+  const milk = await core.save(folder, "products", core.create({ name: "Lait" }));
+  const list = await core.saveList(folder, core.create({ name: "Lundi" }));
+  await core.save(folder, `lists/${list.id}`, core.create({ productId: milk.id, quantity: 2, checked: true }));
+  await core.save(folder, `lists/${list.id}`, core.create({ name: "Fleurs" }));
+  let s = await core.load(folder);
+  const c = await core.checkout(folder, s, list.id, { storeId: store.id, total: 12.5, otherItems: true });
+  s = await core.load(folder);
+  assert.deepEqual(core.listItems(s, list.id).map((i) => core.itemName(s, i)), ["Fleurs"]);
+  assert.equal([...s.lists.get(list.id).items.values()].find((i) => i.deletedAt).checkoutId, c.id);
+  const saved = s.checkouts.get(c.id);
+  assert.deepEqual(saved.items, [{ productId: milk.id, name: "Lait", quantity: 2 }]);
+  assert.equal(saved.total, 12.5);
+  assert.equal(saved.listName, "Lundi");
+  const bought = core.purchases(s, await core.loadHistory(folder));
+  assert.deepEqual(bought.map((p) => [p.productId, p.storeId]), [[milk.id, store.id]]);
+  assert.equal((await core.checkout(folder, s, list.id, {})).items.length, 0);
+  await core.savePhoto(folder, core.photoPath("checkouts", c.id, "ticket"), new Uint8Array([1, 2, 3]));
+  await core.remove(folder, "checkouts", saved);
+  s = await core.load(folder);
+  assert.equal(core.purchases(s, await core.loadHistory(folder)).length, 0);
+  await core.emptyTrash(folder, s);
+  const left = await fs.readdir(path.join(dir, "checkouts"));
+  assert.ok(!left.some((n) => n.startsWith(c.id)));
+});
+
+test("exemples : passages en caisse", async () => {
+  const expected = JSON.parse(await fs.readFile(path.join(samples, "expected.json"), "utf8"));
+  const folder = nodeFolder(samples);
+  const s = await core.load(folder);
+  assert.deepEqual(core.activeCheckouts(s).map((c) => c.id).sort(), sorted(expected.checkouts.active));
+  assert.deepEqual([...s.checkouts.values()].filter((c) => c.deletedAt).map((c) => c.id).sort(), sorted(expected.checkouts.deleted));
+  const c = core.activeCheckouts(s)[0];
+  assert.equal(c.total, 23.45);
+  assert.deepEqual(c.items.map((i) => i.name), ["Pommes", "Éponges", "Bougies"]);
+  const fromCheckouts = core.purchases(s, await core.loadHistory(folder)).filter((p) => p.checkoutId);
+  assert.equal(fromCheckouts.length, expected.checkouts.purchases);
 });

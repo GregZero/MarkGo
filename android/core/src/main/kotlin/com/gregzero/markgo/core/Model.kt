@@ -136,6 +136,40 @@ data class ListItem(
     val checked: Boolean = false,
     val checkedAt: Instant? = null,
     val notes: String? = null,
+    /** Passage en caisse qui a emporté cet article (depuis 0.6.15, DATA_FORMAT.md § 4.7) ; posé avec `deletedAt`. */
+    val checkoutId: String? = null,
+    override val createdAt: Instant,
+    override val updatedAt: Instant,
+    override val deletedAt: Instant? = null,
+    override val demo: Boolean = false,
+) : Entity
+
+/** Article acheté lors d'un passage en caisse (DATA_FORMAT.md § 4.7). */
+@Serializable
+data class CheckoutItem(
+    val productId: String? = null,
+    val name: String? = null,
+    val quantity: Double? = null,
+    val unit: String? = null,
+    val notes: String? = null,
+)
+
+/** Passage en caisse (`checkouts/<id>.json`, depuis 0.6.15) : courses faites, modifiables ensuite. */
+@Serializable
+data class Checkout(
+    override val id: String,
+    /** Moment du passage en caisse. */
+    val at: Instant,
+    val storeId: String? = null,
+    val listId: String? = null,
+    /** Nom de la liste au moment du passage, gardé si elle est supprimée. */
+    val listName: String? = null,
+    /** Montant payé en euros, saisi à la main. */
+    val total: Double? = null,
+    /** Le ticket contient aussi des articles hors liste. */
+    val otherItems: Boolean = false,
+    val items: List<CheckoutItem> = emptyList(),
+    val notes: String? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,

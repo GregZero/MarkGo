@@ -81,9 +81,21 @@
     }
   ],
   "categories": {
-    "storeType": ["Alimentation", "Bricolage"],
-    "aisle": ["Fruits et légumes", "Crèmerie", "Boulangerie", "Entretien", "Épicerie"],
-    "linkedToAlimentation": ["Fruits et légumes", "Crèmerie"]
+    "storeType": [
+      "Alimentation",
+      "Bricolage"
+    ],
+    "aisle": [
+      "Fruits et légumes",
+      "Crèmerie",
+      "Boulangerie",
+      "Entretien",
+      "Épicerie"
+    ],
+    "linkedToAlimentation": [
+      "Fruits et légumes",
+      "Crèmerie"
+    ]
   },
   "problems": [
     "stores/9d3c1a52-6f1e-5b7a-9c2d-4e8f0a1b2c3d.json"
@@ -119,6 +131,16 @@
   "photos": [
     "cards/d923744d-ed0a-5777-9cd6-a5b4c12afb85.back.jpg",
     "cards/d923744d-ed0a-5777-9cd6-a5b4c12afb85.front.jpg",
+    "checkouts/6d4a80bc-54e6-5d72-bcd0-fa6fde638b4d.ticket.jpg",
     "products/265d3006-0ff8-5589-be64-b5acd23729c5.photo.jpg"
-  ]
+  ],
+  "checkouts": {
+    "active": [
+      "6d4a80bc-54e6-5d72-bcd0-fa6fde638b4d"
+    ],
+    "deleted": [
+      "48ca27ff-85e6-57a7-b7cb-20f8788aee40"
+    ],
+    "purchases": 3
+  }
 }

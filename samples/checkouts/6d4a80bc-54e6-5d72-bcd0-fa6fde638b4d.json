@@ -1,0 +1,28 @@
+{
+  "id": "6d4a80bc-54e6-5d72-bcd0-fa6fde638b4d",
+  "at": "2026-11-29T10:00:00.000Z",
+  "storeId": "0a8dd64f-b1fe-538c-951f-86aeaa218bd2",
+  "listId": "be91b6ea-8fed-5261-91f7-c443ca8505d3",
+  "listName": "Courses de la semaine",
+  "total": 23.45,
+  "otherItems": true,
+  "items": [
+    {
+      "productId": "6e3b4fcf-7684-5ded-a8a6-a7287aeb2556",
+      "name": "Pommes",
+      "quantity": 1,
+      "unit": "kg"
+    },
+    {
+      "productId": "9eda9cc7-c374-596e-a0f4-b388e7400657",
+      "name": "Éponges",
+      "quantity": 2
+    },
+    {
+      "name": "Bougies"
+    }
+  ],
+  "notes": "Payé en carte",
+  "createdAt": "2026-11-29T10:00:00.000Z",
+  "updatedAt": "2026-11-29T18:00:00.000Z"
+}
