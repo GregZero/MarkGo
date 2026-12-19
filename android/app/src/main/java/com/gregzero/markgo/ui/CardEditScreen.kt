@@ -186,8 +186,9 @@ fun CardEditScreen(
                     ?: stringResource(R.string.edit_no_store),
                 options = listOf<Pair<String?, String>>(null to stringResource(R.string.edit_no_store)) +
                     stores.map { it.id to it.name } +
-                    (NEW_STORE to stringResource(R.string.edit_new_store)),
+                    (NEW_STORE to stringResource(R.string.edit_new_store_option)),
                 onSelect = { if (it == NEW_STORE) newStoreDialog = true else storeId = it },
+                highlightLast = true,
             )
             val store = stores.firstOrNull { it.id == storeId }
             if (storeId == null) {
@@ -407,7 +408,7 @@ internal fun String.clean(): String? = trim().takeIf { it.isNotEmpty() }
 
 /** Champ en lecture seule qui ouvre un menu de choix. */
 @Composable
-internal fun <T> Picker(label: String, selected: String, options: List<Pair<T, String>>, onSelect: (T) -> Unit) {
+internal fun <T> Picker(label: String, selected: String, options: List<Pair<T, String>>, onSelect: (T) -> Unit, highlightLast: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -420,9 +421,20 @@ internal fun <T> Picker(label: String, selected: String, options: List<Pair<T, S
         )
         // Couche transparente qui capte le toucher, le champ en lecture seule le consommant sinon.
         Box(Modifier.matchParentSize().clickable { open = true })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (value, text) ->
-                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onSelect(value) })
+        FramedMenu(expanded = open, onDismiss = { open = false }) {
+            options.forEachIndexed { i, (value, text) ->
+                // « + Nouveau magasin… » en gras et en couleur d'accent (0.6.12).
+                val extra = highlightLast && i == options.lastIndex
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text,
+                            color = if (extra) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified,
+                            fontWeight = if (extra) androidx.compose.ui.text.font.FontWeight.Bold else null,
+                        )
+                    },
+                    onClick = { open = false; onSelect(value) },
+                )
             }
         }
     }

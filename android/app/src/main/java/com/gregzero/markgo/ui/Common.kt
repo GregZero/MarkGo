@@ -152,7 +152,7 @@ fun <T> Dropdown(
             // Le champ en lecture seule garde les touches : une couche transparente ouvre la liste.
             Box(Modifier.matchParentSize().clickable { expanded = true })
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        FramedMenu(expanded = expanded, onDismiss = { expanded = false }) {
             options.forEach { (value, name) ->
                 DropdownMenuItem(
                     text = { Text(name, fontWeight = if (value == selected) FontWeight.SemiBold else null) },
@@ -161,12 +161,28 @@ fun <T> Dropdown(
             }
             if (extra != null) {
                 DropdownMenuItem(
-                    text = { Text(extra, color = MaterialTheme.colorScheme.primary) },
+                    text = { Text(extra, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
                     onClick = { expanded = false; onExtra() },
                 )
             }
         }
     }
+}
+
+/**
+ * Menu déroulant encadré, sur un fond légèrement différent, pour qu'il ne se fonde pas dans l'écran (0.6.12, demande
+ * de Greg).
+ */
+@Composable
+fun FramedMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceContainerHighest,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outline),
+        content = content,
+    )
 }
 
 /**

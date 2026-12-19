@@ -138,6 +138,7 @@
     <string name="edit_barcode_hint">Touchez « Scanner » ou recopiez le numéro sous le code-barres.</string>
     <string name="edit_no_store">Aucun magasin</string>
     <string name="edit_new_store">Nouveau magasin…</string>
+    <string name="edit_new_store_option">+ Nouveau magasin…</string>
     <string name="store_name">Nom du magasin</string>
     <string name="create">Créer</string>
     <string name="edit_color">Couleur</string>
