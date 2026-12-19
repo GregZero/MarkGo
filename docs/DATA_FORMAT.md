@@ -372,3 +372,12 @@ Chaque étape peut être rejouée sans dommage : si deux appareils migrent en m�
 Depuis MarkGo 0.6.0, le menu ⋮ propose « Exporter en zip… », sur Android comme sur le web. Le zip contient **tout le dossier** (fiches, photos, journaux, copies de conflit, `markgo.json`) sous un dossier racine `MarkGo/`, sans les fichiers temporaires `*.tmp`. Décompressé, c'est un dossier MarkGo complet, que l'application peut ouvrir tel quel. Nom proposé : `MarkGo-AAAA-MM-JJ.zip`.
 
 L'export ne modifie rien dans le dossier. Android compresse les fichiers (Deflate) ; le web les range sans compression (les photos JPEG ne se compressent presque pas). Tout logiciel de décompression lit les deux.
+
+### 12.1 Import d'un zip (depuis 0.6.12)
+
+Menu ⋮ → Données → Importer un zip MarkGo. Le zip doit contenir un `markgo.json` (le dossier racine `MarkGo/` de l'export est reconnu, comme tout autre dossier qui le contient) ; un schéma plus récent que celui de l'application est refusé. L'utilisateur choisit :
+
+- **Fusionner** : chaque fiche JSON du zip est écrite si elle manque dans le dossier ou si son `updatedAt` est plus récent ; sinon la fiche du dossier est gardée. Rien n'est supprimé.
+- **Remplacer** : chaque fiche du zip est écrite avec un `updatedAt` neuf (pour l'emporter sur les autres appareils) ; chaque fiche active du dossier absente du zip reçoit `deletedAt` et part à la corbeille.
+
+Dans les deux cas : une photo (`<dossier>/<id>.<emplacement>.jpg`) est écrite si elle manque ou si sa fiche vient d'être écrite depuis le zip ; les journaux `history/*.jsonl` sont réunis (les événements dont l'`id` manque sont ajoutés à la fin) ; un autre fichier n'est écrit que s'il manque ; `markgo.json` du dossier est gardé ; les fichiers `*.tmp` et les copies de conflit Syncthing du zip sont ignorés. Le zip peut être stocké ou compressé (deflate).

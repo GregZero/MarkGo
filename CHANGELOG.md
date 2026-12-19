@@ -4,6 +4,18 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.12] - 2026-12-19
+
+### Ajouté
+- **Importer un zip MarkGo** (menu ⋮ → Données) : l'inverse de l'export. Au choix : **Fusionner** (ajoute ce qui manque ; quand une fiche existe des deux côtés, la plus récemment modifiée est gardée ; rien n'est supprimé) ou **Remplacer** (le dossier prend le contenu du zip ; ce qui n'y est pas part à la corbeille, récupérable ; demande une confirmation). L'historique des achats est toujours réuni, sans doublon.
+
+### Modifié
+- **Logo de l'en-tête** : le dessin de l'icône de l'appli, en petit carré, aux couleurs du thème (le logo large de 0.6.11 prenait trop de place).
+- **Champs de saisie et listes déroulantes** plus arrondis. Les listes déroulantes (choix du magasin, du rayon…) sont encadrées sur un fond légèrement différent ; « + Nouveau magasin… », « + Nouveau rayon… », « + Nouveau type… » sont en gras et en couleur d'accent.
+- **Enregistrer** : une icône de disquette à la place du mot.
+- **Menu ⋮ réorganisé** : Réglages, Catégories, Corbeille, Historique des achats, puis deux sous-menus : **Données** (exporter et importer un zip MarkGo, importer depuis Loyalty Card, données de démo) et **Outils** (problèmes du dossier, performances sur Android, changer de dossier).
+- **Réglages en plein écran** avec le bouton retour, en deux parties : **Affichage** (thème, couleur, cartes, taille de l'interface) et **Application** (dossier synchronisé : actualiser, changer de dossier ; taille des photos).
+
 ## [0.6.11] - 2026-12-19
 
 ### Ajouté
