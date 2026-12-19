@@ -198,7 +198,7 @@ private fun LazyListScope.section(
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.action_more)) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    FramedMenu(expanded = menu, onDismiss = { menu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.category_rename)) }, onClick = { menu = false; onDialog(CategoryDialog.Rename(e)) })
                         if (entries.size > 1) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.category_merge)) }, onClick = { menu = false; onDialog(CategoryDialog.Merge(e)) })

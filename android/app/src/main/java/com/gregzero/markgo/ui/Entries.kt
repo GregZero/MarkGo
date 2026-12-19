@@ -92,7 +92,9 @@ internal fun LazyListScope.entries(
     headers: Boolean = false,
     expandAll: Boolean = false,
 ) {
-    groups.forEach { (rawTitle, group) ->
+    groups.forEachIndexed { gi, (rawTitle, group) ->
+        // Pas de trait fin sous la dernière ligne avant la séparation favorites / autres (0.6.13, demande de Greg).
+        val beforeSeparator = groups.getOrNull(gi + 1)?.first == SEPARATOR
         if (rawTitle == SEPARATOR) {
             item(key = "$scope:separator") {
                 Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(6.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh))
@@ -105,7 +107,7 @@ internal fun LazyListScope.entries(
                 SectionHeader(title, count(group.size), expanded) { style.onToggle(title) }
             }
             if (expanded) items(group, key = { "$scope:${it.key}" }) { EntryRow(it, 32.dp) }
-            return@forEach
+            return@forEachIndexed
         }
         if (headers && title.isNotEmpty()) item(key = "$scope:h:$title") { GroupHeader(title) }
         if (style.layout == BrowseLayout.GRID) {
@@ -120,13 +122,16 @@ internal fun LazyListScope.entries(
                 }
             }
         } else {
-            items(group, key = { "$scope:${it.key}" }) { if (style.compact) CompactRow(it) else EntryRow(it, 40.dp) }
+            val last = group.lastOrNull()
+            items(group, key = { "$scope:${it.key}" }) {
+                if (style.compact) CompactRow(it) else EntryRow(it, 40.dp, divider = !(beforeSeparator && it === last))
+            }
         }
     }
 }
 
 @Composable
-internal fun EntryRow(e: Entry, iconHeight: Dp) {
+internal fun EntryRow(e: Entry, iconHeight: Dp, divider: Boolean = true) {
     ListItem(
         modifier = Modifier.entryClick(e),
         leadingContent = { e.icon(iconHeight) },
@@ -139,7 +144,7 @@ internal fun EntryRow(e: Entry, iconHeight: Dp) {
         } else null,
         headlineContent = { Text(e.title) },
     )
-    HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
+    if (divider) HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
 }
 
 /** Ligne serrée (réglage « Affichage compact » des cartes, 0.6.11) : petite icône, nom, détail sur la même ligne. */

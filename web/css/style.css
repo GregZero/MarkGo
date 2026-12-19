@@ -450,3 +450,5 @@ dialog.fullpage p.buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .menu-items .submenu button { display: block; width: 100%; padding-left: 28px; }
 .input select, .editor select { background: var(--surface); border-color: var(--muted); }
 .menu-items .submenu summary { border: none; background: none; }
+/* Menu ⋮ encadré sur un fond distinct (0.6.13, demande de Greg) */
+.menu-items { border-color: var(--muted); background: var(--bg); }

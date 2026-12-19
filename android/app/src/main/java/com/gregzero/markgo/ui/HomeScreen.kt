@@ -167,12 +167,11 @@ fun HomeScreen(
                     LayoutToggle(actions.layouts[screen] ?: BrowseLayout.ROWS, if (tab == Tab.Cards) R.string.layout_sorted else R.string.layout_sections) {
                         actions.onSetLayout(screen, it)
                     }
-                    IconButton(onClick = actions.onRefresh) { IconRes(R.drawable.ic_refresh, stringResource(R.string.action_refresh)) }
                     Box {
                         IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.action_more)) }
                         // Menu ⋮ réorganisé (0.6.12, demande de Greg) : l'usage courant en haut, puis deux sous-menus.
                         val close = { menu = false; submenu = null }
-                        DropdownMenu(expanded = menu, onDismissRequest = close) {
+                        FramedMenu(expanded = menu, onDismiss = close) {
                             when (submenu) {
                                 null -> {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.settings_menu)) }, onClick = { close(); settingsDialog = true })
@@ -204,10 +203,6 @@ fun HomeScreen(
                                     if (!readOnly) {
                                         DropdownMenuItem(text = { Text(stringResource(R.string.import_zip)) }, onClick = { close(); actions.onImportZip() })
                                         DropdownMenuItem(text = { Text(stringResource(R.string.import_loyalty)) }, onClick = { close(); actions.onImportLoyalty() })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.demo_add)) }, onClick = { close(); actions.onAddDemo() })
-                                        if (DemoData.hasActive(snapshot)) {
-                                            DropdownMenuItem(text = { Text(stringResource(R.string.demo_remove)) }, onClick = { close(); actions.onRemoveDemo() })
-                                        }
                                     }
                                 }
                                 else -> {
@@ -217,7 +212,15 @@ fun HomeScreen(
                                         text = { Text(if (issues > 0) stringResource(R.string.problems_menu_count, issues) else stringResource(R.string.problems_menu)) },
                                         onClick = { close(); actions.onOpenProblems() },
                                     )
+                                    // Actualiser (0.6.13) : plus dans la barre du haut, ici.
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.action_refresh)) }, onClick = { close(); actions.onRefresh() })
                                     DropdownMenuItem(text = { Text(stringResource(R.string.perf_menu)) }, onClick = { close(); actions.onOpenPerformance() })
+                                    if (!readOnly) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.demo_add)) }, onClick = { close(); actions.onAddDemo() })
+                                        if (DemoData.hasActive(snapshot)) {
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.demo_remove)) }, onClick = { close(); actions.onRemoveDemo() })
+                                        }
+                                    }
                                     DropdownMenuItem(text = { Text(stringResource(R.string.folder_change)) }, onClick = { close(); actions.onChangeFolder() })
                                 }
                             }

@@ -220,7 +220,7 @@ fun ListScreen(
                     if (!readOnly) {
                         Box {
                             IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.list_options)) }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            FramedMenu(expanded = menu, onDismiss = { menu = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.list_edit)) }, onClick = { menu = false; editList = true })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.list_copy)) }, onClick = {
                                     menu = false
