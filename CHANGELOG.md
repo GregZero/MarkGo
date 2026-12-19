@@ -4,6 +4,19 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.13] - 2026-12-19
+
+### Ajouté
+- **Couleurs d'icône des articles**, comme pour les cartes et les magasins : Contour, Lettre et Fond, ou « Couleurs depuis une photo ». Format : champs `color`, `textColor`, `bgColor` des articles (DATA_FORMAT § 4.3). Démo : « Pain de mie » en orange.
+- **« Ajouter à une liste » → « + Nouvelle liste… »** : un petit champ pour le nom suffit, la liste est créée et l'article y est ajouté, sans ouvrir l'écran de création de liste.
+
+### Modifié
+- **Logo de l'en-tête** : rectangle en forme de carte, de la taille des icônes de cartes de la liste, texte lisible, version à côté ; la barre du haut ne grandit pas.
+- **Icônes homogènes** : celles des articles et des listes ont la même largeur que celles des cartes et des magasins.
+- **Actualiser** quitte les barres du haut pour le menu ⋮ › Outils. Les **données de démo** (ajouter/retirer) passent aussi de Données à Outils.
+- **Menu ⋮** encadré sur un fond distinct, comme les listes déroulantes.
+- **Cartes** : sous la dernière favorite, plus de trait fin collé au séparateur ; il ne reste que la séparation favorites/autres.
+
 ## [0.6.12] - 2026-12-19
 
 ### Ajouté
