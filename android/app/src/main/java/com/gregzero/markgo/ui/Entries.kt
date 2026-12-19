@@ -223,9 +223,3 @@ private fun EntryTile(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier) {
         }
     }
 }
-
-/** Initiale de regroupement des magasins, sans accent ; « # » hors alphabet. */
-internal fun initialOf(name: String): String {
-    val c = java.text.Normalizer.normalize(name.trim().take(1), java.text.Normalizer.Form.NFD).take(1).uppercase()
-    return if (c.isNotEmpty() && c[0] in 'A'..'Z') c else "#"
-}

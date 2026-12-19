@@ -129,8 +129,19 @@ fun CheckoutDialog(
     )
 }
 
-/** Sous-onglet Historique de l'onglet Listes : passages en caisse par mois, avec le total du mois. */
-internal fun LazyListScope.checkoutHistory(snapshot: Snapshot, query: String, loadPhoto: PhotoLoader, onOpen: (String) -> Unit) {
+/**
+ * Sous-onglet Historique de l'onglet Listes, selon l'affichage choisi (0.6.16, l'icône ne faisait rien) : Lignes et
+ * Grille par mois avec le total du mois, Groupes par magasin (« Sans magasin » à la fin), avec le total de chacun.
+ */
+internal fun LazyListScope.checkoutHistory(
+    snapshot: Snapshot,
+    query: String,
+    style: EntriesStyle,
+    itemsLabel: (Int) -> String,
+    ticketLabel: String,
+    noStore: String,
+    onOpen: (String) -> Unit,
+) {
     val q = query.trim().lowercase()
     val all = snapshot.activeCheckouts().filter { c ->
         q.isEmpty() || listOfNotNull(snapshot.store(c.storeId)?.name, c.listName, c.notes).any { it.lowercase().contains(q) } ||
@@ -147,11 +158,47 @@ internal fun LazyListScope.checkoutHistory(snapshot: Snapshot, query: String, lo
         }
         return
     }
-    all.groupBy { MONTH_FORMAT.format(it.at.atZone(ZoneId.systemDefault())).replaceFirstChar { c -> c.uppercase() } }.forEach { (month, group) ->
-        val sum = group.mapNotNull { it.total }.sum()
-        item(key = "m:$month") { GroupHeader(if (sum > 0) "$month · ${euros(sum)}" else month) }
-        items(group, key = { it.id }) { c -> CheckoutRow(snapshot, c, loadPhoto) { onOpen(c.id) } }
+    val byStore = style.layout == BrowseLayout.SECTIONS
+    fun entry(c: Checkout): Entry {
+        val store = snapshot.store(c.storeId)
+        val ticket = snapshot.photo(MarkGoFolder.CHECKOUTS, c.id, Slot.TICKET)
+        return Entry(
+            key = c.id,
+            title = if (byStore) day(c.at) else listOfNotNull(day(c.at), store?.name).joinToString(" · "),
+            subtitle = listOfNotNull(
+                itemsLabel(c.items.size) + if (c.otherItems) " +" else "",
+                c.total?.let(::euros),
+                ticketLabel.takeIf { ticket != null },
+                c.listName,
+            ).joinToString(" · "),
+            icon = { h ->
+                if (store != null) {
+                    EntityIcon(
+                        IconShape.Store, store.name, store.color, store.textColor, store.iconText,
+                        snapshot.photo(MarkGoFolder.STORES, store.id, Slot.ICON), style.loadPhoto, height = h, bgColor = store.bgColor,
+                    )
+                } else {
+                    OutlineIcon(IconShape.List, c.listName ?: "?", null, height = h)
+                }
+            },
+            // En grille, la photo du ticket s'il y en a une.
+            photo = ticket ?: store?.let { snapshot.photo(MarkGoFolder.STORES, it.id, Slot.ICON) },
+            onClick = { onOpen(c.id) },
+        )
     }
+    fun title(name: String, group: List<Checkout>): String {
+        val sum = group.mapNotNull { it.total }.sum()
+        return if (sum > 0) "$name · ${euros(sum)}" else name
+    }
+    val groups = if (byStore) {
+        all.groupBy { snapshot.store(it.storeId)?.name.orEmpty() }.toList()
+            .sortedWith(compareBy<Pair<String, List<Checkout>>> { it.first.isEmpty() }.thenBy { it.first.lowercase() })
+            .map { (name, g) -> title(name.ifEmpty { noStore }, g) to g.map(::entry) }
+    } else {
+        all.groupBy { MONTH_FORMAT.format(it.at.atZone(ZoneId.systemDefault())).replaceFirstChar { c -> c.uppercase() } }.toList()
+            .map { (month, g) -> title(month, g) to g.map(::entry) }
+    }
+    entries("checkouts", groups, style, { pluralStringResource(R.plurals.count_checkouts, it, it) }, headers = true, expandAll = q.isNotEmpty())
 }
 
 /** Une ligne d'historique : date, magasin ; articles, total, ticket. */

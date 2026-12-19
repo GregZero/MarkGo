@@ -741,9 +741,6 @@
     }
   }
 
-  /** Initiale de regroupement (magasins), sans accent. */
-  const initial = (name) => (name.trim().charAt(0).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase() || "#").replace(/[^A-Z]/, "#");
-
   // --- Recherche derrière la loupe, dans chaque onglet (0.6.11, demande de Greg) ---
 
   /** État de la recherche par onglet : ouverte, texte, filtre (type ou rayon ; null = tous, "" = sans). */
@@ -1475,7 +1472,8 @@
     const groups = new Map();
     for (const s of stores) {
       const n = cardsByStore.get(s.id) || 0;
-      const k = layoutName("stores") === "sections" ? initial(s.name) : "";
+      // Groupes par type de magasin (0.6.16, demande de Greg), dans l'ordre des catégories, « Sans type » à la fin.
+      const k = layoutName("stores") === "sections" ? s.type || "" : "";
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push({
         kind: "store",
@@ -1487,7 +1485,10 @@
         onclick: () => openStore(s.id),
       });
     }
-    renderEntries(box, "stores", [...groups], { unit: ["magasin", "magasins"] });
+    const order = core.categoryNames(snapshot, core.STORE_TYPE);
+    const rank = (t) => (t === "" ? Infinity : order.indexOf(t) < 0 ? order.length : order.indexOf(t));
+    const sorted = [...groups].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, "fr")).map(([t, g]) => [t || (layoutName("stores") === "sections" ? "Sans type" : ""), g]);
+    renderEntries(box, "stores", sorted, { unit: ["magasin", "magasins"] });
   }
 
   function editStore(store, back) {
@@ -2542,7 +2543,10 @@
     return linkRow(store ? "store" : "list", store || { name: c.listName || "?" }, [checkoutDay(c), store && store.name].filter(Boolean).join(" · "), sub, onclick);
   }
 
-  /** Sous-onglet Historique : passages en caisse par mois, avec le total du mois. */
+  /**
+   * Sous-onglet Historique, selon l'affichage choisi (0.6.16, l'icône ne faisait rien) : Lignes et Grille par mois avec
+   * le total du mois, Groupes par magasin (« Sans magasin » à la fin) avec le total de chacun.
+   */
   function renderCheckouts(box) {
     const q = searches.lists.q.trim().toLocaleLowerCase("fr");
     const all = core.activeCheckouts(snapshot).filter((c) => {
@@ -2554,17 +2558,38 @@
       box.append(el("p", { class: "empty" }, q ? "Aucune course ne correspond." : "Aucune course enregistrée. Cochez les articles d'une liste, puis « Passer en caisse »."));
       return;
     }
-    const months = new Map();
+    const byStore = layoutName("lists") === "sections";
+    const entry = (c) => {
+      const store = core.ref(snapshot.stores, c.storeId);
+      const ticket = core.photo(snapshot, "checkouts", c.id, "ticket");
+      return {
+        kind: store ? "store" : "list",
+        obj: store || { name: c.listName || "?" },
+        title: byStore ? checkoutDay(c) : [checkoutDay(c), store && store.name].filter(Boolean).join(" · "),
+        sub: [plural((c.items || []).length, "article", "articles") + (c.otherItems ? " +" : ""), c.total != null && euros(c.total), ticket && "ticket", c.listName].filter(Boolean).join(" · "),
+        // En grille, la photo du ticket s'il y en a une.
+        photo: ticket || (store && core.photo(snapshot, "stores", store.id, "icon")),
+        onclick: () => openCheckout(c.id),
+      };
+    };
+    const groups = new Map();
     for (const c of all) {
-      const m = new Date(c.at).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-      if (!months.has(m)) months.set(m, []);
-      months.get(m).push(c);
+      const store = core.ref(snapshot.stores, c.storeId);
+      const k = byStore ? (store ? store.name : "") : new Date(c.at).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(c);
     }
-    for (const [m, group] of months) {
+    let keys = [...groups.keys()];
+    if (byStore) keys = keys.sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "fr"));
+    const titled = keys.map((k) => {
+      const group = groups.get(k);
       const sum = group.reduce((t, c) => t + (c.total || 0), 0);
-      box.append(el("h3", { class: "group" }, m.charAt(0).toUpperCase() + m.slice(1) + (sum > 0 ? ` · ${euros(sum)}` : "")));
-      box.append(el("div", { class: "rows" }, group.map((c) => checkoutRow(c, () => openCheckout(c.id)))));
-    }
+      const name = k ? k.charAt(0).toUpperCase() + k.slice(1) : "Sans magasin";
+      return [name + (sum > 0 ? ` · ${euros(sum)}` : ""), group.map(entry)];
+    });
+    const list = el("div");
+    box.append(list);
+    renderEntries(list, "lists-checkouts", titled, { headers: true, expandAll: !!q, unit: ["passage", "passages"] });
   }
 
   /**

@@ -265,6 +265,7 @@ fun HomeScreen(
         },
     ) { padding ->
         val resources = LocalContext.current.resources
+        val checkoutLabel: (Int) -> String = { resources.getQuantityString(R.plurals.checkout_items, it, it) }
         val labels = HomeLabels(
             demo = stringResource(R.string.demo_label),
             favorites = stringResource(R.string.group_favorites),
@@ -299,7 +300,8 @@ fun HomeScreen(
                     Tab.Lists -> {
                         // Sous-onglets Listes / Historique (0.6.15, demande de Greg) : les 4 onglets du bas restent.
                         item(key = "subtabs") {
-                            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // Centrés sur la largeur de l'écran (0.6.16, demande de Greg).
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                                 FilterChip(
                                     selected = !actions.listsHistory, onClick = { actions.onSetListsHistory(false) },
                                     label = { Text(stringResource(R.string.lists_sub_lists)) },
@@ -310,7 +312,12 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        if (actions.listsHistory) checkoutHistory(snapshot, query, loadPhoto, actions.onOpenCheckout)
+                        if (actions.listsHistory) {
+                            checkoutHistory(
+                                snapshot, query, style("lists"), checkoutLabel, stringResource(R.string.checkout_ticket_short), labels.noStore,
+                                actions.onOpenCheckout,
+                            )
+                        }
                         else lists(snapshot, query, style("lists"), labels, actions.onOpenList)
                     }
                 }
@@ -524,7 +531,11 @@ private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String
         )
     }
     val groups = if (style.layout == BrowseLayout.SECTIONS) {
-        stores.groupBy { initialOf(it.name) }.toList().sortedBy { if (it.first == "#") "~" else it.first }.map { (t, g) -> t to g.map(::entry) }
+        // Par type de magasin, dans l'ordre des catégories, « Sans type » à la fin (0.6.16, demande de Greg).
+        val order = com.gregzero.markgo.core.Categories.names(snapshot, com.gregzero.markgo.core.CategoryKind.STORE_TYPE)
+        stores.groupBy { it.type.orEmpty() }.toList()
+            .sortedWith(compareBy<Pair<String, List<com.gregzero.markgo.core.Store>>> { it.first.isEmpty() }.thenBy { order.indexOf(it.first).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.first.lowercase() })
+            .map { (t, g) -> t.ifEmpty { labels.noType } to g.map(::entry) }
     } else {
         listOf("" to stores.map(::entry))
     }

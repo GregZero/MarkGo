@@ -458,6 +458,10 @@
     <!-- Passage en caisse et historique des courses (0.6.15) -->
     <string name="checkout_action">Passer en caisse</string>
     <string name="crop_resolution">Résolution :</string>
+    <plurals name="count_checkouts">
+        <item quantity="one">%d passage</item>
+        <item quantity="other">%d passages</item>
+    </plurals>
     <string name="unsaved_title">Modifications non enregistrées</string>
     <string name="unsaved_text">Enregistrer les modifications avant de quitter ?</string>
     <string name="unsaved_leave">Quitter sans enregistrer</string>
