@@ -433,3 +433,4 @@ ul.categories .name { font-weight: 600; }
 ul.categories .sub { color: var(--muted); font-size: var(--text-xs); }
 ul.categories .grow { flex: 1; min-width: 0; }
 ul.categories .menu summary, .list-view .menu summary { padding: 6px 8px; line-height: 0; }
+button.save { padding: 6px 18px; line-height: 0; }

@@ -144,7 +144,7 @@ fun CategoriesScreen(snapshot: Snapshot, readOnly: Boolean, onBack: () -> Unit, 
                         dialog = null
                         val ordered = types.map { it.name }.filter { it in chosen }
                         onEdit { f, s -> Categories.setStoreTypes(f, s, d.entry.name, ordered) }
-                    }) { Text(stringResource(R.string.save)) }
+                    }) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) }
                 },
                 dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.cancel)) } },
             )

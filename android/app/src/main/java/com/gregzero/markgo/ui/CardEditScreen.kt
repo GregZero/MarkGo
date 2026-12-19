@@ -157,7 +157,7 @@ fun CardEditScreen(
                 navigationIcon = {
                     BackButton(onBack)
                 },
-                actions = { TextButton(onClick = ::save) { Text(stringResource(R.string.save)) } },
+                actions = { TextButton(onClick = ::save) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) } },
             )
         },
     ) { padding ->

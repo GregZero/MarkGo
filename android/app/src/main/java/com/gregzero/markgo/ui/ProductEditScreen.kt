@@ -195,7 +195,7 @@ fun ProductEditScreen(
                             IconRes(R.drawable.ic_delete, stringResource(R.string.action_delete))
                         }
                     }
-                    TextButton(onClick = ::save) { Text(stringResource(R.string.save)) }
+                    TextButton(onClick = ::save) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) }
                 },
             )
         },

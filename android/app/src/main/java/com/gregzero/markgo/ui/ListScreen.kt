@@ -456,7 +456,7 @@ private fun ItemDialog(snapshot: Snapshot, stored: Stored<MarkGoItem>, actions: 
                     ),
                     stored,
                 )
-            }) { Text(stringResource(R.string.save)) }
+            }) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
@@ -489,7 +489,7 @@ fun ListEditDialog(list: ShoppingList?, stores: List<Store>, onDismiss: () -> Un
         },
         confirmButton = {
             TextButton(onClick = { onSave(name, storeId) }, enabled = name.isNotBlank()) {
-                Text(stringResource(if (list == null) R.string.create else R.string.save))
+                if (list == null) Text(stringResource(R.string.create)) else IconRes(R.drawable.ic_save, stringResource(R.string.save))
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

@@ -123,6 +123,7 @@
     edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
     more: "M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
     plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+    save: "M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm3-10H5V5h10v4z",
   };
   function svgIcon(name, size = 20) {
     const svg = document.createElementNS(SVG, "svg");
@@ -147,6 +148,10 @@
   /** Titre d'un écran avec le bouton retour à gauche ; `extra` : boutons à droite (crayon…). */
   function dialogTitle(text, onBack, ...extra) {
     return el("div", { class: "dialog-title" }, backButton(onBack), el("h2", {}, text), extra.length ? el("div", { class: "title-actions" }, extra) : null);
+  }
+  /** Bouton « Enregistrer » : une disquette (0.6.12, demande de Greg). */
+  function saveButton(attrs) {
+    return el("button", { type: "submit", class: "primary save", title: "Enregistrer", "aria-label": "Enregistrer", ...attrs }, svgIcon("save", 22));
   }
   /** Bouton crayon « Modifier ». */
   function editButton(onclick) {
@@ -1302,7 +1307,7 @@
         "div",
         { class: "dialog-actions" },
         el("button", { type: "button", onclick: () => ($("edit-dialog").close(), back && back()) }, "Annuler"),
-        el("button", { type: "submit", class: "primary" }, "Enregistrer"),
+        saveButton(),
       ),
     );
     form.addEventListener("submit", async (e) => {
@@ -1415,7 +1420,7 @@
         { class: "dialog-actions" },
         deleteBtn,
         el("button", { type: "button", onclick: () => ($("edit-dialog").close(), back && back()) }, "Annuler"),
-        el("button", { type: "submit", class: "primary" }, "Enregistrer"),
+        saveButton(),
       ),
     );
     form.addEventListener("submit", async (e) => {
@@ -1903,7 +1908,7 @@
         { class: "dialog-actions" },
         !isNew && deleteButton(() => write(() => core.remove(folder, "products", product))),
         el("button", { type: "button", onclick: () => ($("edit-dialog").close(), back && back()) }, "Annuler"),
-        el("button", { type: "submit", class: "primary" }, "Enregistrer"),
+        saveButton(),
       ),
     );
     form.addEventListener("submit", async (e) => {
@@ -2281,7 +2286,7 @@
         product && el("button", { type: "button", onclick: () => ($("edit-dialog").close(), openProduct(product.id)) }, "Fiche de l'article"),
         !product && el("button", { type: "button", onclick: () => ($("edit-dialog").close(), editProduct(null, { name: item.name }, (p) => core.save(folder, `lists/${listId}`, { ...item, productId: p.id, name: null }))) }, "Ajouter au catalogue"),
         el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
-        el("button", { type: "submit", class: "primary" }, "Enregistrer"),
+        saveButton(),
       ),
     );
     form.addEventListener("submit", async (e) => {
@@ -2320,7 +2325,7 @@
             await write(() => core.saveList(folder, { ...list, deletedAt: core.now() }));
           }),
         el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
-        el("button", { type: "submit", class: "primary" }, isNew ? "Créer" : "Enregistrer"),
+        isNew ? el("button", { type: "submit", class: "primary" }, "Créer") : saveButton(),
       ),
     );
     form.addEventListener("submit", async (e) => {
@@ -2670,7 +2675,7 @@
             el("label", { class: "check" }, el("input", { type: "checkbox", checked: chosen.has(t), onchange: (e) => (e.target.checked ? chosen.add(t) : chosen.delete(t)) }), ` ${t}`),
           ),
         ),
-        el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: again }, "Annuler"), el("button", { type: "button", class: "primary", onclick: () => act(() => core.setAisleStoreTypes(folder, snapshot, view.name, [...chosen])) }, "Enregistrer")),
+        el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: again }, "Annuler"), saveButton({ type: "button", onclick: () => act(() => core.setAisleStoreTypes(folder, snapshot, view.name, [...chosen])) })),
       ];
     } else if (view && view.action === "delete") {
       body = [
