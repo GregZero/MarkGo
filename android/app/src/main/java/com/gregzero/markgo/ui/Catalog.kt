@@ -81,47 +81,55 @@ internal fun filterProducts(all: List<Product>, query: String, category: String?
     }
 }
 
-/** Articles groupés par rayon. */
-internal fun groupByCategory(products: List<Product>): List<Pair<String, List<Product>>> =
+/** Articles groupés par rayon, dans l'ordre des rayons ([rank], Réglages › Catégories, 0.6.11), « Sans rayon » à la fin. */
+internal fun groupByCategory(products: List<Product>, rank: (String?) -> Int): List<Pair<String, List<Product>>> =
     products.groupBy { it.category ?: "" }.toList()
-        .sortedWith(compareBy<Pair<String, List<Product>>> { it.first.isEmpty() }.thenBy { it.first.lowercase() })
+        .sortedWith(compareBy<Pair<String, List<Product>>> { it.first.isEmpty() }.thenBy { rank(it.first) }.thenBy { it.first.lowercase() })
 
 /**
  * Filtre par rayon en liste déroulante (0.6.10, demande de Greg, au lieu des puces) : « Tous », chaque rayon avec son
  * nombre d'articles, « Sans rayon ».
  */
 @Composable
-internal fun CategoryFilter(all: List<Product>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
+internal fun CategoryFilter(all: List<Product>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, order: List<String> = emptyList()) {
     val counts = all.groupingBy { it.category ?: "" }.eachCount()
     val options = buildList<Pair<String?, String>> {
         add(null to stringResource(R.string.category_all, all.size))
-        counts.keys.filter { it.isNotEmpty() }.sortedBy { it.lowercase() }.forEach { add(it to "$it (${counts[it]})") }
+        val rank = order.withIndex().associate { (i, n) -> n to i }
+        counts.keys.filter { it.isNotEmpty() }.sortedWith(compareBy<String> { rank[it] ?: Int.MAX_VALUE }.thenBy { it.lowercase() })
+            .forEach { add(it to "$it (${counts[it]})") }
         counts[""]?.let { add("" to stringResource(R.string.category_none_count, it)) }
     }
     Dropdown(null, selected, options, onSelect, modifier, compact = true)
 }
 
 /**
- * Choix du rayon d'un article en liste déroulante (0.6.10), avec « + Nouveau rayon… » qui demande un nom.
- * [category] : "" = aucun rayon.
+ * Choix d'une catégorie en liste déroulante (0.6.10), avec « + Nouveau… » qui demande un nom ; même sélecteur pour
+ * les rayons des articles et les types de magasin (0.6.11). [category] : "" = aucune ; [categories] dans l'ordre voulu.
  */
 @Composable
-internal fun CategoryPicker(category: String, categories: List<String>, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (String) -> Unit) {
+internal fun CategoryPicker(
+    category: String,
+    categories: List<String>,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    storeType: Boolean = false,
+    onChange: (String) -> Unit,
+) {
     var creating by rememberSaveable { mutableStateOf(false) }
     val current = category.trim()
     val options = buildList<Pair<String, String>> {
-        add("" to stringResource(R.string.category_unset))
-        (categories + listOfNotNull(current.ifEmpty { null })).distinct().sortedBy { it.lowercase() }.forEach { add(it to it) }
+        add("" to stringResource(if (storeType) R.string.type_unset else R.string.category_unset))
+        (categories + listOfNotNull(current.ifEmpty { null })).distinct().forEach { add(it to it) }
     }
     Dropdown(
-        stringResource(R.string.category_choose), current, options, onChange, modifier,
-        extra = stringResource(R.string.category_new), onExtra = { creating = true },
+        stringResource(if (storeType) R.string.type_choose else R.string.category_choose), current, options, onChange, modifier,
+        extra = stringResource(if (storeType) R.string.type_new else R.string.category_new), onExtra = { creating = true },
     )
     if (creating) {
         var name by rememberSaveable { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { creating = false },
-            title = { Text(stringResource(R.string.category_new_title)) },
+            title = { Text(stringResource(if (storeType) R.string.type_new_title else R.string.category_new_title)) },
             text = {
                 OutlinedTextField(
                     value = name,
@@ -145,14 +153,15 @@ enum class BrowseLayout { ROWS, GRID, SECTIONS }
 
 /** Bouton de la barre du haut : montre l'affichage en cours, chaque appui passe au suivant (Lignes → Grille → Groupes). */
 @Composable
-fun LayoutToggle(layout: BrowseLayout, onChange: (BrowseLayout) -> Unit) {
+fun LayoutToggle(layout: BrowseLayout, sectionsLabel: Int = R.string.layout_sections, onChange: (BrowseLayout) -> Unit) {
     val next = BrowseLayout.entries[(layout.ordinal + 1) % BrowseLayout.entries.size]
     val icon = when (layout) {
         BrowseLayout.ROWS -> R.drawable.ic_layout_rows
         BrowseLayout.GRID -> R.drawable.ic_layout_grid
         BrowseLayout.SECTIONS -> R.drawable.ic_layout_sections
     }
-    val description = stringResource(R.string.layout_toggle, stringResource(layoutLabel(layout)), stringResource(layoutLabel(next)))
+    fun label(l: BrowseLayout) = if (l == BrowseLayout.SECTIONS) sectionsLabel else layoutLabel(l)
+    val description = stringResource(R.string.layout_toggle, stringResource(label(layout)), stringResource(label(next)))
     IconButton(onClick = { onChange(next) }) { IconRes(icon, description) }
 }
 
@@ -195,6 +204,8 @@ internal fun BrowseDialog(
     onDismiss: () -> Unit,
     /** Texte cherché sans article du même nom : créer l'article (ou, pour un code-barres inconnu, le scanner). */
     onCreate: ((String) -> Unit)? = null,
+    /** Type du magasin de la liste : ses rayons d'abord, les autres en dessous (0.6.11). */
+    storeType: String? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
@@ -206,8 +217,13 @@ internal fun BrowseDialog(
     // Les rayons repliables montrent tous les rayons : le filtre par puce n'y sert pas.
     val chosen = if (layout == BrowseLayout.SECTIONS) null else category
     val products = filterProducts(all, query, chosen) { "${it.name} ${it.brand.orEmpty()} ${it.notes.orEmpty()} ${it.barcode?.value.orEmpty()}" }
-    val groups = if (chosen == null) groupByCategory(products) else listOf(chosen to products)
+    val (linked, otherAisles) = remember(snapshot, storeType) { com.gregzero.markgo.core.Categories.aisles(snapshot, storeType) }
+    val rank = remember(linked, otherAisles) { (linked + otherAisles).withIndex().associate { (i, n) -> n to i } }
+    val groups = if (chosen == null) groupByCategory(products) { rank[it] ?: Int.MAX_VALUE } else listOf(chosen to products)
+    // Premier groupe des « autres rayons », quand la liste a un magasin dont le type a des rayons liés.
+    val firstOther = if (linked.isEmpty() || chosen != null) null else groups.firstOrNull { it.first !in linked }?.first
     val noCategory = stringResource(R.string.category_none)
+    val otherLabel = stringResource(R.string.aisles_other)
     fun photo(p: Product) = snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO)
     fun add(p: Product) { onAdd(p); added++ }
     fun remove(p: Product) { inList[p.id]?.let(onRemoveItem); if (added > 0) added-- }
@@ -223,7 +239,7 @@ internal fun BrowseDialog(
                 TopAppBar(
                     title = { Text(stringResource(R.string.browse_title_list, listName), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
-                        IconButton(onClick = onDismiss) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
+                        BackButton(onDismiss)
                     },
                     actions = { LayoutToggle(layout, onLayout) },
                 )
@@ -240,7 +256,7 @@ internal fun BrowseDialog(
             Column(Modifier.fillMaxSize().padding(padding)) {
                 SearchField(query, { query = it }, stringResource(R.string.browse_filter), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
                 if (layout != BrowseLayout.SECTIONS) {
-                    CategoryFilter(all, category, { category = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+                    CategoryFilter(all, category, { category = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), linked + otherAisles)
                 }
                 val typed = query.trim()
                 if (onCreate != null && typed.isNotEmpty() && all.none { it.name.equals(typed, ignoreCase = true) || it.barcode?.value == typed }) {
@@ -264,6 +280,7 @@ internal fun BrowseDialog(
                 when (layout) {
                     BrowseLayout.ROWS -> LazyColumn(Modifier.weight(1f)) {
                         groups.forEach { (c, group) ->
+                            if (c == firstOther) item(key = "other") { OtherAislesHeader(otherLabel) }
                             if (chosen == null) item(key = "h:$c") { GroupHeader(c.ifEmpty { noCategory }) }
                             items(group, key = { it.id }) { p ->
                                 val stored = inList[p.id]
@@ -304,6 +321,7 @@ internal fun BrowseDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         groups.forEach { (c, group) ->
+                            if (c == firstOther) item(key = "other", span = { GridItemSpan(maxLineSpan) }) { OtherAislesHeader(otherLabel) }
                             if (chosen == null) {
                                 item(key = "h:$c", span = { GridItemSpan(maxLineSpan) }) { GroupHeader(c.ifEmpty { noCategory }) }
                             }
@@ -322,6 +340,7 @@ internal fun BrowseDialog(
                     }
                     BrowseLayout.SECTIONS -> LazyColumn(Modifier.weight(1f)) {
                         groups.forEach { (c, group) ->
+                            if (c == firstOther) item(key = "other") { OtherAislesHeader(otherLabel) }
                             // Une recherche ouvre tous les rayons qui ont un résultat.
                             val expanded = query.isNotBlank() || c in open
                             item(key = "h:$c") {
@@ -405,6 +424,20 @@ private fun GridTile(p: Product, photo: String?, stored: Stored<MarkGoItem>?, lo
             val qty = stored?.let { quantityText(it.value.quantity, it.value.unit) } ?: p.brand
             Text(qty.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
+    }
+}
+
+/** Séparation avant les rayons qui ne sont pas liés au type du magasin de la liste (0.6.11). */
+@Composable
+private fun OtherAislesHeader(text: String) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        HorizontalDivider(thickness = 2.dp)
+        Text(
+            text,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+        )
     }
 }
 

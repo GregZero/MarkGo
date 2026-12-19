@@ -68,7 +68,7 @@ fun CardDetailScreen(
             TopAppBar(
                 title = { Text(card.name, maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
+                    BackButton(onBack)
                 },
                 actions = {
                     if (!readOnly) {

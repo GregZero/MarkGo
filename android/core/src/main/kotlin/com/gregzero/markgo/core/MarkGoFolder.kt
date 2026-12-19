@@ -77,6 +77,8 @@ data class Snapshot(
     val photos: Set<String>,
     val conflicts: List<SyncConflict>,
     val problems: List<Problem>,
+    /** Types de magasin et rayons (`categories/`, depuis 0.6.11). */
+    val categories: Map<String, Stored<Category>> = emptyMap(),
 ) {
     fun activeCards(): List<Card> = cards.values.active()
     fun activeStores(): List<Store> = stores.values.active()
@@ -85,6 +87,7 @@ data class Snapshot(
     fun archivedLists(): List<ShoppingList> = lists.values.map { it.list }.active().filter { it.archived }
     fun store(id: String?): Store? = id?.let { stores[it]?.value?.takeUnless(Entity::isDeleted) }
     fun product(id: String?): Product? = id?.let { products[it]?.value?.takeUnless(Entity::isDeleted) }
+    fun category(id: String?): Category? = id?.let { categories[it]?.value?.takeUnless(Entity::isDeleted) }
     fun list(id: String?): ShoppingList? = id?.let { lists[it]?.list?.value?.takeUnless(Entity::isDeleted) }
 
     /** Articles actifs d'une liste : non cochés d'abord, puis par ordre de création (§ 4.5). */
@@ -118,7 +121,7 @@ fun <T : Entity> Collection<Stored<T>>.active(): List<T> = map { it.value }.filt
 private val UUID_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 private val CONFLICT_RE = Regex("""\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+""")
 private val CONFLICT_NAME_RE = Regex("""\.sync-conflict-(\d{8})-(\d{6})-([A-Za-z0-9]+)""")
-private val JSON_PATH_RE = Regex("""^(cards|stores|products|lists/[0-9a-f-]{36})/[^/]+\.json$""")
+private val JSON_PATH_RE = Regex("""^(cards|stores|products|categories|lists/[0-9a-f-]{36})/[^/]+\.json$""")
 private val PHOTO_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.[a-z]+\\.jpg$")
 private val HASH_RE = Regex("^[0-9a-f]{64}$")
 
@@ -164,6 +167,7 @@ class MarkGoFolder(private val store: FolderStore) {
         val cards = loadDir(CARDS, Card.serializer(), conflicts, problems, photos = photos)
         val stores = loadDir(STORES, Store.serializer(), conflicts, problems, photos = photos)
         val products = loadDir(PRODUCTS, Product.serializer(), conflicts, problems, photos = photos)
+        val categories = loadDir(CATEGORIES, Category.serializer(), conflicts, problems)
 
         val lists = LinkedHashMap<String, ListFolder>()
         val ignored = mutableListOf<String>()
@@ -190,7 +194,7 @@ class MarkGoFolder(private val store: FolderStore) {
             lists[entry.name] = ListFolder(meta, items)
         }
 
-        return Snapshot(cards, stores, products, lists, ignored, photos, conflicts, problems)
+        return Snapshot(cards, stores, products, lists, ignored, photos, conflicts, problems, categories)
     }
 
     fun saveCard(card: Card, raw: JsonObject? = null) =
@@ -201,6 +205,9 @@ class MarkGoFolder(private val store: FolderStore) {
 
     fun saveProduct(value: Product, raw: JsonObject? = null) =
         save("$PRODUCTS/${value.id}.json", Product.serializer(), value, raw)
+
+    fun saveCategory(value: Category, raw: JsonObject? = null) =
+        save("$CATEGORIES/${value.id}.json", Category.serializer(), value, raw)
 
     fun saveList(value: ShoppingList, raw: JsonObject? = null) =
         save("$LISTS/${value.id}/$LIST_META", ShoppingList.serializer(), value, raw)
@@ -335,13 +342,15 @@ class MarkGoFolder(private val store: FolderStore) {
         check(!readOnly) { READ_ONLY }
         val gone = snapshot.cards.values.filter { it.value.isDeleted }.map { CARDS to it.value.id } +
             snapshot.stores.values.filter { it.value.isDeleted }.map { STORES to it.value.id } +
-            snapshot.products.values.filter { it.value.isDeleted }.map { PRODUCTS to it.value.id }
+            snapshot.products.values.filter { it.value.isDeleted }.map { PRODUCTS to it.value.id } +
+            snapshot.categories.values.filter { it.value.isDeleted }.map { CATEGORIES to it.value.id }
         for ((dir, id) in gone) {
             store.delete("$dir/$id.json")
             snapshot.photos.filter { it.startsWith("$dir/$id.") }.forEach { store.delete(it) }
             snapshot.conflicts.filter { it.originalPath == "$dir/$id.json" }.forEach { store.delete(it.copyPath) }
         }
-        var count = gone.size
+        // Les catégories supprimées sont effacées aussi, sans compter : elles n'apparaissent pas dans la corbeille.
+        var count = gone.count { it.first != CATEGORIES }
         for ((listId, folder) in snapshot.lists) {
             val dir = "$LISTS/$listId"
             if (folder.list.value.isDeleted) {
@@ -559,6 +568,7 @@ class MarkGoFolder(private val store: FolderStore) {
         const val CARDS = "cards"
         const val STORES = "stores"
         const val PRODUCTS = "products"
+        const val CATEGORIES = "categories"
         const val LISTS = "lists"
         const val LIST_META = "_list.json"
         const val HISTORY = "history"

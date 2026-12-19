@@ -12,18 +12,29 @@ object DemoData {
 
     /** [deviceId] : journal où écrire les achats de démonstration (aucun s'il est nul). */
     fun add(folder: MarkGoFolder, deviceId: String? = null, now: Instant = Timestamps.now()) {
-        fun store(name: String, color: String?, address: String? = null) =
-            Store(id = newId(), name = name, address = address, color = color, createdAt = now, updatedAt = now, demo = true)
+        // Types de magasin et rayons (0.6.11) : ordre du parcours en magasin, rayons liés aux types où on les trouve.
+        fun category(kind: String, name: String, order: Int, vararg storeTypes: String) = folder.saveCategory(
+            Category(newId(), kind, name, order.toDouble(), storeTypes.toList().takeIf { it.isNotEmpty() }, now, now, demo = true),
+        )
+        listOf("Alimentation", "Bricolage", "Boulangerie", "Santé", "Culture").forEachIndexed { i, n -> category(CategoryKind.STORE_TYPE, n, i) }
+        category(CategoryKind.AISLE, "Fruits et légumes", 0, "Alimentation")
+        category(CategoryKind.AISLE, "Boulangerie", 1, "Alimentation", "Boulangerie")
+        category(CategoryKind.AISLE, "Crèmerie", 2, "Alimentation")
+        category(CategoryKind.AISLE, "Épicerie", 3, "Alimentation")
+        category(CategoryKind.AISLE, "Bricolage", 4, "Bricolage")
+
+        fun store(name: String, color: String?, address: String? = null, type: String? = null) =
+            Store(id = newId(), name = name, address = address, color = color, type = type, createdAt = now, updatedAt = now, demo = true)
                 .also { folder.saveStore(it) }
 
-        val supermarket = store("Supermarché du Centre", "#D32F2F", "12 rue de la Gare")
-        val diy = store("Brico Plus", "#9E9E9E") // gris (0.6.10)
-        val bakery = store("Boulangerie Martin", "#F57C00")
+        val supermarket = store("Supermarché du Centre", "#D32F2F", "12 rue de la Gare", "Alimentation")
+        val diy = store("Brico Plus", "#9E9E9E", type = "Bricolage") // gris (0.6.10)
+        val bakery = store("Boulangerie Martin", "#F57C00", type = "Boulangerie")
 
         fun card(name: String, build: Card.() -> Card) =
             Card(id = newId(), name = name, createdAt = now, updatedAt = now, demo = true).build().also { folder.saveCard(it) }
 
-        card("Carte Supermarché du Centre") {
+        val superCard = card("Carte Supermarché du Centre") {
             copy(
                 storeId = supermarket.id,
                 barcode = Barcode(ean("200123456789"), "EAN_13"),
@@ -38,17 +49,18 @@ object DemoData {
             copy(storeId = diy.id, barcode = Barcode("BP-0042-7781", "CODE_128"), color = "#1976D2")
         }
         val library = card("Médiathèque") {
-            copy(barcode = Barcode("https://example.org/carte/88213", "QR_CODE"), color = "#7B1FA2", notes = "Prêt de 10 documents")
+            // Carte sans magasin : son propre type (0.6.11).
+            copy(barcode = Barcode("https://example.org/carte/88213", "QR_CODE"), color = "#7B1FA2", notes = "Prêt de 10 documents", type = "Culture")
         }
         // Conflit Syncthing simulé (0.6.0) : la même carte modifiée sur un « autre appareil », pour essayer l'écran
         // « Problèmes du dossier ». Copie plus ancienne d'une heure : la version d'origine reste affichée.
         val earlier = now.minus(Duration.ofHours(1))
         folder.saveDemoConflictCopy(library.copy(notes = "Prêt de 15 documents", color = "#00838F", updatedAt = earlier), earlier)
-        card("Pharmacie des Halles") {
+        val pharmacy = card("Pharmacie des Halles") {
             // Contour blanc sur fond vert (0.6.10).
-            copy(barcode = Barcode(ean("9638507"), "EAN_8"), color = "#FFFFFF", bgColor = "#388E3C")
+            copy(barcode = Barcode(ean("9638507"), "EAN_8"), color = "#FFFFFF", bgColor = "#388E3C", type = "Santé")
         }
-        card("Boulangerie Martin") {
+        val bakeryCard = card("Boulangerie Martin") {
             copy(storeId = bakery.id, cardNumber = "0815", color = "#F57C00", notes = "10 tampons = 1 baguette")
         }
 
@@ -104,6 +116,14 @@ object DemoData {
             bought(bread, bakery, 9, 6, 3)
             bought(coffee, supermarket, 60, 30)
             bought(apples, null, 7)
+            // Ouvertures des cartes (0.6.11), pour les tris « Plus utilisées » et « Récentes ».
+            fun opened(card: Card, vararg hoursAgo: Long) = hoursAgo.forEach { h ->
+                folder.appendHistory(deviceId, mapOf("type" to "open", "cardId" to card.id, "demo" to true), now.minus(Duration.ofHours(h)))
+            }
+            opened(superCard, 340, 270, 200, 170, 120, 100, 50)
+            opened(bakeryCard, 150, 125, 30)
+            opened(pharmacy, 2)
+            opened(library, 480)
         }
     }
 
@@ -113,6 +133,8 @@ object DemoData {
         snapshot.stores.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteStore(it, now) }
         snapshot.products.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteProduct(it, now) }
         snapshot.lists.values.map { it.list }.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteList(it, now) }
+        snapshot.categories.values.filter { it.value.demo && !it.value.isDeleted }
+            .forEach { folder.saveCategory(it.value.copy(deletedAt = now, updatedAt = now), it.raw) }
         snapshot.conflicts.filter { it.device == DEMO_DEVICE }.forEach { folder.deleteConflictCopy(it) }
         if (deviceId != null) {
             folder.loadHistory().purchases.filter { it.demo }.forEach {
@@ -124,7 +146,8 @@ object DemoData {
     fun hasActive(snapshot: Snapshot): Boolean =
         snapshot.activeCards().any { it.demo } || snapshot.activeStores().any { it.demo } ||
             snapshot.activeProducts().any { it.demo } || snapshot.lists.values.any { it.list.value.demo && !it.list.value.isDeleted } ||
-            snapshot.conflicts.any { it.device == DEMO_DEVICE }
+            snapshot.conflicts.any { it.device == DEMO_DEVICE } ||
+            snapshot.categories.values.any { it.value.demo && !it.value.isDeleted }
 
     /** Appareil Syncthing fictif des copies de conflit de démonstration. */
     const val DEMO_DEVICE = "DEMO000"

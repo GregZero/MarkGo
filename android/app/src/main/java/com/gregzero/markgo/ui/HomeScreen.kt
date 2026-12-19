@@ -51,6 +51,14 @@ import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Snapshot
+import com.gregzero.markgo.core.Categories
+import com.gregzero.markgo.core.CategoryKind
+import com.gregzero.markgo.core.Display
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.focus.focusRequester
 
 /** Onglets de l'écran principal, dans l'ordre de la barre du bas. */
 enum class Tab(val label: Int, val icon: Int) {
@@ -100,6 +108,10 @@ class HomeActions(
     /** Affichage des listes (0.6.7), même réglage que « Parcourir ». */
     val layouts: Map<LayoutScreen, BrowseLayout>,
     val onSetLayout: (LayoutScreen, BrowseLayout) -> Unit,
+    /** Cartes : infos sous le nom, compact, tri (0.6.11). */
+    val cardDisplay: CardDisplay = CardDisplay(),
+    val onSetCardDisplay: (CardDisplay) -> Unit = {},
+    val onOpenCategories: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,22 +126,44 @@ fun HomeScreen(
     /** Listes en cours, la dernière utilisée en premier. */
     lists: List<ShoppingList> = emptyList(),
     lastListId: String? = null,
+    /** Historique, pour les ouvertures des cartes (0.6.11). */
+    history: com.gregzero.markgo.core.History = com.gregzero.markgo.core.History.EMPTY,
 ) {
     var addToList by remember { mutableStateOf<Product?>(null) }
     var menu by remember { mutableStateOf(false) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var settingsDialog by rememberSaveable { mutableStateOf(false) }
-    var productQuery by rememberSaveable { mutableStateOf("") }
-    var productCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    // Recherche (0.6.11) : une loupe dans la barre du haut ouvre le champ et le filtre, dans chaque onglet.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.LaunchedEffect(tab) { searching = false; query = ""; filter = null }
 
     Scaffold(
         topBar = {
+          Column {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
+                title = {
+                    // Logo (0.6.11) à la place du titre, sans agrandir la barre ; version en petit à droite.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MarkGoLogo(34.dp)
+                        Text(
+                            appVersion(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 6.dp, top = 14.dp),
+                        )
+                    }
+                },
                 actions = {
+                    IconButton(onClick = { searching = !searching; if (!searching) { query = ""; filter = null } }) {
+                        IconRes(R.drawable.ic_search, stringResource(R.string.search_open), if (searching) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified)
+                    }
                     // Affichage de l'onglet : chaque appui passe au suivant (0.6.9, demande de Greg).
                     val screen = tab.layoutScreen
-                    LayoutToggle(actions.layouts[screen] ?: BrowseLayout.ROWS) { actions.onSetLayout(screen, it) }
+                    LayoutToggle(actions.layouts[screen] ?: BrowseLayout.ROWS, if (tab == Tab.Cards) R.string.layout_sorted else R.string.layout_sections) {
+                        actions.onSetLayout(screen, it)
+                    }
                     IconButton(onClick = actions.onRefresh) { IconRes(R.drawable.ic_refresh, stringResource(R.string.action_refresh)) }
                     Box {
                         IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.action_more)) }
@@ -176,6 +210,10 @@ fun HomeScreen(
                                 onClick = { menu = false; settingsDialog = true },
                             )
                             DropdownMenuItem(
+                                text = { Text(stringResource(R.string.categories_menu)) },
+                                onClick = { menu = false; actions.onOpenCategories() },
+                            )
+                            DropdownMenuItem(
                                 text = { Text(stringResource(R.string.perf_menu)) },
                                 onClick = { menu = false; actions.onOpenPerformance() },
                             )
@@ -196,6 +234,8 @@ fun HomeScreen(
                     }
                 },
             )
+            if (searching) SearchPanel(tab, snapshot, query, { query = it }, filter, { filter = it })
+          }
         },
         bottomBar = {
             NavigationBar {
@@ -235,6 +275,9 @@ fun HomeScreen(
             noStore = stringResource(R.string.group_no_store),
             noCategory = stringResource(R.string.category_none),
             cards = { resources.getQuantityString(R.plurals.store_cards, it, it) },
+            opened = { resources.getQuantityString(R.plurals.opened_times, it, it) },
+            neverOpened = stringResource(R.string.never_opened),
+            noType = stringResource(R.string.type_none),
             progress = { done, total -> resources.getString(R.string.list_progress, done, total) },
         )
         // Groupes ouverts par onglet (affichage Groupes).
@@ -246,6 +289,7 @@ fun HomeScreen(
                 loadPhoto = loadPhoto,
                 open = open[scope].orEmpty(),
                 onToggle = { g -> val cur = open[scope].orEmpty(); open = open + (scope to (if (g in cur) cur - g else cur + g)) },
+                compact = scope == "cards" && actions.cardDisplay.compact,
             )
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -253,22 +297,10 @@ fun HomeScreen(
             ) {
                 item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { banners() } }
                 when (tab) {
-                    Tab.Cards -> cards(snapshot, style("cards"), labels, actions.onOpenCard)
-                    Tab.Stores -> stores(snapshot, readOnly, style("stores"), labels, actions.onOpenStore)
-                    Tab.Products -> {
-                        item {
-                            SearchField(
-                                productQuery,
-                                { productQuery = it },
-                                stringResource(R.string.products_search),
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
-                        }
-                        products(snapshot, productQuery, productCategory, { productCategory = it }, readOnly, style("products"), labels, actions.onOpenProduct) {
-                            addToList = it
-                        }
-                    }
-                    Tab.Lists -> lists(snapshot, style("lists"), labels, actions.onOpenList)
+                    Tab.Cards -> cards(snapshot, history, query, filter, actions.cardDisplay, actions.onSetCardDisplay, style("cards"), labels, actions.onOpenCard)
+                    Tab.Stores -> stores(snapshot, query, filter, style("stores"), labels, actions.onOpenStore)
+                    Tab.Products -> products(snapshot, query, filter, style("products"), labels, actions.onOpenProduct) { addToList = it }
+                    Tab.Lists -> lists(snapshot, query, style("lists"), labels, actions.onOpenList)
                 }
             }
         }
@@ -282,6 +314,9 @@ fun HomeScreen(
     }
     if (settingsDialog) {
         SettingsDialog(
+            cardDisplay = actions.cardDisplay,
+            onSetCardDisplay = actions.onSetCardDisplay,
+            onOpenCategories = { settingsDialog = false; actions.onOpenCategories() },
             theme = actions.theme,
             onSetTheme = actions.onSetTheme,
             uiScale = actions.uiScale,
@@ -313,45 +348,131 @@ private fun LazyListScope.empty(text: Int) = item {
 @Composable
 private fun cardsCount(n: Int) = pluralStringResource(R.plurals.count_cards, n, n)
 
-private fun LazyListScope.cards(snapshot: Snapshot, style: EntriesStyle, labels: HomeLabels, onOpen: (String) -> Unit) {
+/** Texte cherché : contenu dans l'un des [texts], sans tenir compte de la casse. */
+private fun matches(query: String, vararg texts: String?): Boolean {
+    val q = query.trim().lowercase()
+    return q.isEmpty() || texts.any { it != null && it.lowercase().contains(q) }
+}
+
+private fun LazyListScope.cards(
+    snapshot: Snapshot,
+    history: com.gregzero.markgo.core.History,
+    query: String,
+    /** Type de magasin choisi dans la recherche : null = tous, "" = sans type. */
+    type: String?,
+    display: CardDisplay,
+    onDisplay: (CardDisplay) -> Unit,
+    style: EntriesStyle,
+    labels: HomeLabels,
+    onOpen: (String) -> Unit,
+) {
+    val all = snapshot.activeCards()
     // Favorites d'abord, puis par nom.
-    val cards = snapshot.activeCards().sortedWith(compareBy<MarkGoCard>({ !it.favorite }, { it.name.lowercase() }))
-    if (cards.isEmpty()) empty(R.string.cards_empty)
-    fun entry(card: MarkGoCard) = Entry(
-        key = card.id,
-        title = card.name,
-        subtitle = listOfNotNull(
-            labels.demo.takeIf { card.demo },
-            snapshot.store(card.storeId)?.name,
-            card.cardNumber ?: card.barcode?.value,
-        ).joinToString(" · "),
-        icon = { h ->
-            EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON), style.loadPhoto, height = h, bgColor = card.bgColor)
-        },
-        photo = snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.FRONT) ?: snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON),
-        wide = true,
-        star = card.favorite,
-        onClick = { onOpen(card.id) },
-    )
-    val groups = if (style.layout == BrowseLayout.SECTIONS) {
-        // Favorites, puis par magasin, « Sans magasin » à la fin.
-        val favorites = cards.filter { it.favorite }
-        val byStore = cards.filter { !it.favorite }.groupBy { snapshot.store(it.storeId)?.name.orEmpty() }.toList()
-            .sortedWith(compareBy<Pair<String, List<MarkGoCard>>> { it.first.isEmpty() }.thenBy { it.first.lowercase() })
-        buildList {
-            if (favorites.isNotEmpty()) add(labels.favorites to favorites)
-            byStore.forEach { (store, group) -> add(store.ifEmpty { labels.noStore } to group) }
-        }.map { (t, g) -> t to g.map(::entry) }
-    } else {
-        // Favorites puis les autres, avec une légère séparation entre les deux (0.6.10, demande de Greg).
-        val (favorites, others) = cards.partition { it.favorite }
-        listOfNotNull(
-            ("" to favorites.map(::entry)).takeIf { favorites.isNotEmpty() },
-            (SEPARATOR to others.map(::entry)).takeIf { others.isNotEmpty() && favorites.isNotEmpty() },
-            ("" to others.map(::entry)).takeIf { others.isNotEmpty() && favorites.isEmpty() },
+    val cards = all.filter { c ->
+        matches(query, c.name, snapshot.store(c.storeId)?.name, c.cardNumber, c.barcode?.value, c.notes) &&
+            (type == null || (Categories.cardType(snapshot, c) ?: "") == type)
+    }.sortedWith(compareBy<MarkGoCard>({ !it.favorite }, { it.name.lowercase() }))
+    if (all.isEmpty()) empty(R.string.cards_empty) else if (cards.isEmpty()) empty(R.string.products_no_match)
+    val sorting = style.layout == BrowseLayout.SECTIONS
+    val now = java.time.Instant.now()
+    fun entry(card: MarkGoCard): Entry {
+        val use = history.opens[card.id]
+        // Par défaut, seul le nom (0.6.11) ; en tri, l'usage en petit.
+        val info = when {
+            sorting && display.sort == CardSort.USED -> use?.let { labels.opened(it.count) } ?: labels.neverOpened
+            sorting && display.sort == CardSort.RECENT -> use?.let { Display.ago(it.last, now) } ?: labels.neverOpened
+            else -> {
+                val store = snapshot.store(card.storeId)?.name.takeIf { display.info == CardInfo.STORE || display.info == CardInfo.BOTH }
+                val number = Display.shortNumber(card.cardNumber ?: card.barcode?.value).takeIf { display.info == CardInfo.NUMBER || display.info == CardInfo.BOTH }
+                listOfNotNull(store, number).joinToString(" · ")
+            }
+        }
+        return Entry(
+            key = card.id,
+            title = card.name,
+            subtitle = listOfNotNull(labels.demo.takeIf { card.demo }, info.ifEmpty { null }).joinToString(" · "),
+            icon = { h ->
+                EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON), style.loadPhoto, height = h, bgColor = card.bgColor)
+            },
+            photo = snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.FRONT) ?: snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON),
+            wide = true,
+            star = card.favorite,
+            onClick = { onOpen(card.id) },
         )
     }
+    if (sorting) {
+        // Tris au choix (0.6.11, à la place des groupes par magasin) : plus utilisées, récentes, par type de magasin.
+        item(key = "cards:sort") {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CardSort.entries.forEach { s ->
+                    FilterChip(selected = display.sort == s, onClick = { onDisplay(display.copy(sort = s)) }, label = { Text(stringResource(s.label)) })
+                }
+            }
+        }
+        val rows = EntriesStyle(BrowseLayout.ROWS, style.columns, style.loadPhoto, style.open, style.onToggle, style.compact)
+        val groups = when (display.sort) {
+            CardSort.USED -> listOf("" to cards.sortedWith(compareByDescending<MarkGoCard> { history.opens[it.id]?.count ?: 0 }.thenBy { it.name.lowercase() }))
+            CardSort.RECENT -> listOf("" to cards.sortedWith(compareByDescending<MarkGoCard> { history.opens[it.id]?.last ?: java.time.Instant.EPOCH }.thenBy { it.name.lowercase() }))
+            // Seuls les types qui ont des cartes, dans l'ordre des catégories ; « Sans type » à la fin.
+            CardSort.TYPE -> {
+                val byType = cards.groupBy { Categories.cardType(snapshot, it) ?: "" }
+                val order = Categories.names(snapshot, CategoryKind.STORE_TYPE)
+                (order.filter { it in byType } + listOfNotNull("".takeIf { it in byType })).map { t -> t.ifEmpty { labels.noType } to byType.getValue(t) }
+            }
+        }
+        entries("cards", groups.map { (t, g) -> t to g.map(::entry) }, rows, { cardsCount(it) }, headers = true)
+        return
+    }
+    // Favorites puis les autres, avec une légère séparation entre les deux (0.6.10, demande de Greg).
+    val (favorites, others) = cards.partition { it.favorite }
+    val groups = listOfNotNull(
+        ("" to favorites.map(::entry)).takeIf { favorites.isNotEmpty() },
+        (SEPARATOR to others.map(::entry)).takeIf { others.isNotEmpty() && favorites.isNotEmpty() },
+        ("" to others.map(::entry)).takeIf { others.isNotEmpty() && favorites.isEmpty() },
+    )
     entries("cards", groups, style, { cardsCount(it) })
+}
+
+/**
+ * Recherche d'un onglet (0.6.11) : texte, et filtre par type de magasin (cartes, magasins) ou par rayon (articles).
+ */
+@Composable
+private fun SearchPanel(tab: Tab, snapshot: Snapshot, query: String, onQuery: (String) -> Unit, filter: String?, onFilter: (String?) -> Unit) {
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val hint = when (tab) {
+            Tab.Cards -> R.string.search_cards
+            Tab.Stores -> R.string.search_stores
+            Tab.Products -> R.string.products_search
+            Tab.Lists -> R.string.search_lists
+        }
+        SearchField(query, onQuery, stringResource(hint), Modifier.fillMaxWidth().focusRequester(focus))
+        when (tab) {
+            Tab.Cards -> TypeFilter(snapshot.activeCards().map { Categories.cardType(snapshot, it) }, Categories.names(snapshot, CategoryKind.STORE_TYPE), filter, onFilter)
+            Tab.Stores -> TypeFilter(snapshot.activeStores().map { it.type }, Categories.names(snapshot, CategoryKind.STORE_TYPE), filter, onFilter)
+            Tab.Products -> if (snapshot.activeProducts().isNotEmpty()) {
+                CategoryFilter(snapshot.activeProducts(), filter, onFilter, Modifier.fillMaxWidth(), Categories.names(snapshot, CategoryKind.AISLE))
+            }
+            Tab.Lists -> {}
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+}
+
+/** Filtre par type de magasin : « Tous les types », chaque type utilisé avec son nombre, « Sans type ». */
+@Composable
+private fun TypeFilter(types: List<String?>, order: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    val counts = types.groupingBy { it?.takeIf { t -> t.isNotBlank() } ?: "" }.eachCount()
+    if (counts.keys.all { it.isEmpty() }) return
+    val options = buildList<Pair<String?, String>> {
+        add(null to stringResource(R.string.type_all, types.size))
+        order.filter { it in counts }.forEach { add(it to "$it (${counts[it]})") }
+        counts[""]?.let { add("" to stringResource(R.string.type_none_count, it)) }
+    }
+    Dropdown(null, selected, options, onSelect, Modifier.fillMaxWidth(), compact = true)
 }
 
 /** Textes utilisés hors composition par les onglets. */
@@ -362,24 +483,30 @@ private class HomeLabels(
     val noCategory: String,
     val cards: (Int) -> String,
     val progress: (Int, Int) -> String,
+    val opened: (Int) -> String,
+    val neverOpened: String,
+    val noType: String,
 )
 
-private fun LazyListScope.stores(snapshot: Snapshot, readOnly: Boolean, style: EntriesStyle, labels: HomeLabels, onOpen: (String) -> Unit) {
-    val stores = snapshot.activeStores().sortedBy { it.name.lowercase() }
+private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String?, style: EntriesStyle, labels: HomeLabels, onOpen: (String) -> Unit) {
+    val all = snapshot.activeStores()
+    val stores = all.filter { matches(query, it.name, it.address, it.notes, it.type) && (type == null || (it.type ?: "") == type) }
+        .sortedBy { it.name.lowercase() }
     val cardsByStore = snapshot.activeCards().groupingBy { it.storeId }.eachCount()
-    if (stores.isEmpty()) empty(R.string.stores_empty)
+    if (all.isEmpty()) empty(R.string.stores_empty) else if (stores.isEmpty()) empty(R.string.products_no_match)
     fun entry(store: com.gregzero.markgo.core.Store): Entry {
         val count = cardsByStore[store.id] ?: 0
         return Entry(
             key = store.id,
             title = store.name,
-            subtitle = listOfNotNull(labels.demo.takeIf { store.demo }, store.address, count.takeIf { it > 0 }?.let(labels.cards), store.notes)
+            subtitle = listOfNotNull(labels.demo.takeIf { store.demo }, store.type, store.address, count.takeIf { it > 0 }?.let(labels.cards))
                 .joinToString(" · "),
             icon = { h ->
                 EntityIcon(IconShape.Store, store.name, store.color, store.textColor, store.iconText, snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON), style.loadPhoto, height = h, bgColor = store.bgColor)
             },
             photo = snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON),
-            onClick = if (readOnly) null else { { onOpen(store.id) } },
+            // Un appui ouvre la fiche du magasin (0.6.11), même en lecture seule.
+            onClick = { onOpen(store.id) },
         )
     }
     val groups = if (style.layout == BrowseLayout.SECTIONS) {
@@ -395,8 +522,6 @@ private fun LazyListScope.products(
     query: String,
     /** Rayon choisi (0.5.3) : null = tous, "" = sans rayon. */
     category: String?,
-    onCategory: (String?) -> Unit,
-    readOnly: Boolean,
     style: EntriesStyle,
     labels: HomeLabels,
     onOpen: (String) -> Unit,
@@ -406,23 +531,18 @@ private fun LazyListScope.products(
     val selected = category?.takeIf { c -> all.any { (it.category ?: "") == c } }
     fun subtitle(p: Product) = listOfNotNull(p.category, snapshot.store(p.storeId)?.name, p.barcode?.value).joinToString(" · ")
     val products = filterProducts(all, query, selected) { "${it.name} ${it.brand.orEmpty()} ${subtitle(it)} ${it.notes.orEmpty()}" }
-    if (all.isNotEmpty() && style.layout != BrowseLayout.SECTIONS) {
-        item(key = "categories") {
-            CategoryFilter(all, selected, onCategory, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
-        }
-    }
     if (products.isEmpty()) empty(if (all.isEmpty()) R.string.products_empty else R.string.products_no_match)
-    val chosen = if (style.layout == BrowseLayout.SECTIONS) null else selected
-    val groups = if (chosen == null) groupByCategory(products) else listOf(chosen to products)
+    val chosen = selected
+    val groups = if (chosen == null) groupByCategory(products, Categories.aisleRank(snapshot, null)) else listOf(chosen to products)
     fun entry(p: Product) = Entry(
         key = p.id,
         title = p.name,
         subtitle = listOfNotNull(labels.demo.takeIf { p.demo }, p.brand, subtitle(p).ifEmpty { null }).joinToString(" · "),
         icon = { h -> EntityIcon(IconShape.Product, p.name, null, null, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), style.loadPhoto, height = h) },
         photo = snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO),
-        onClick = if (readOnly) null else { { onOpen(p.id) } },
-        // Appui long : ajouter à une liste (0.5.1).
-        onLongClick = if (readOnly) null else { { onLongPress(p) } },
+        // Un appui ouvre la fiche de l'article (0.6.11) ; appui long : ajouter à une liste (0.5.1).
+        onClick = { onOpen(p.id) },
+        onLongClick = { onLongPress(p) },
     )
     entries(
         "products",
@@ -430,13 +550,13 @@ private fun LazyListScope.products(
         style,
         { pluralStringResource(R.plurals.browse_count, it, it) },
         headers = chosen == null,
-        expandAll = query.isNotBlank(),
+        expandAll = query.isNotBlank() || chosen != null,
     )
 }
 
 /** Listes de courses en cours, puis les listes archivées (repliées). */
-private fun LazyListScope.lists(snapshot: Snapshot, style: EntriesStyle, labels: HomeLabels, onOpen: (String) -> Unit) {
-    val active = snapshot.activeLists().sortedBy { it.name.lowercase() }
+private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: EntriesStyle, labels: HomeLabels, onOpen: (String) -> Unit) {
+    val active = snapshot.activeLists().filter { matches(query, it.name, snapshot.store(it.storeId)?.name) }.sortedBy { it.name.lowercase() }
     val archived = snapshot.archivedLists().sortedByDescending { it.updatedAt }
     if (active.isEmpty()) empty(R.string.lists_empty)
     fun entry(list: ShoppingList): Entry {

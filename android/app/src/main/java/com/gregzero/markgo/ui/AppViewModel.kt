@@ -57,6 +57,12 @@ sealed interface Screen {
     data class CardEdit(val id: String?) : Screen
     /** [id] nul : nouveau magasin. */
     data class StoreEdit(val id: String?) : Screen
+    /** Fiche d'un magasin, avant modification (0.6.11). */
+    data class StoreDetail(val id: String) : Screen
+    /** Fiche d'un article (0.6.11) ; [listId] : ouverte depuis cette liste, où revenir. */
+    data class ProductDetail(val id: String, val listId: String? = null) : Screen
+    /** Réglages › Catégories : types de magasin et rayons (0.6.11). */
+    data object Categories : Screen
     data object Trash : Screen
     /**
      * Article du catalogue ; [id] nul : nouvel article, prérempli avec [barcode]. Après création, ajouté à la liste
@@ -103,6 +109,8 @@ data class UiState(
     val layouts: Map<LayoutScreen, BrowseLayout> = emptyMap(),
     /** Thème de cet appareil (0.6.10). */
     val theme: com.gregzero.markgo.ui.theme.ThemeSettings = com.gregzero.markgo.ui.theme.ThemeSettings(),
+    /** Affichage des cartes sur cet appareil (0.6.11) : infos sous le nom, compact, tri. */
+    val cardDisplay: CardDisplay = CardDisplay(),
 )
 
 /**
@@ -141,6 +149,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     dynamic = prefs.getBoolean(KEY_THEME_DYNAMIC, true),
                     accent = runCatching { com.gregzero.markgo.ui.theme.Accent.valueOf(prefs.getString(KEY_THEME_ACCENT, null)!!) }
                         .getOrDefault(com.gregzero.markgo.ui.theme.Accent.GREEN),
+                ),
+                cardDisplay = CardDisplay(
+                    info = runCatching { CardInfo.valueOf(prefs.getString(KEY_CARD_INFO, null)!!) }.getOrDefault(CardInfo.NONE),
+                    compact = prefs.getBoolean(KEY_CARD_COMPACT, false),
+                    sort = runCatching { CardSort.valueOf(prefs.getString(KEY_CARD_SORT, null)!!) }.getOrDefault(CardSort.USED),
                 ),
                 layouts = LayoutScreen.entries.associateWith { screen ->
                     val saved = prefs.getString(screen.key, null) ?: prefs.getString(LayoutScreen.BROWSE.key, null)
@@ -195,9 +208,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Screen.Cards -> return false
             is Screen.Home -> Screen.Cards
             is Screen.CardDetail -> Screen.Cards
-            is Screen.StoreEdit -> Screen.Home(Tab.Stores)
+            is Screen.StoreEdit -> s.id?.let { Screen.StoreDetail(it) } ?: Screen.Home(Tab.Stores)
+            is Screen.StoreDetail -> Screen.Home(Tab.Stores)
+            is Screen.ProductDetail -> s.listId?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Products)
+            Screen.Categories -> Screen.Cards
             Screen.Trash, Screen.History, Screen.Problems, Screen.Performance -> Screen.Cards
-            is Screen.ProductEdit -> s.addToList?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Products)
+            is Screen.ProductEdit -> when {
+                s.id != null -> Screen.ProductDetail(s.id, s.addToList)
+                s.addToList != null -> Screen.ListView(s.addToList)
+                else -> Screen.Home(Tab.Products)
+            }
             is Screen.ListView -> Screen.Home(Tab.Lists)
             is Screen.CardEdit -> s.id?.let { Screen.CardDetail(it) } ?: Screen.Cards
         }
@@ -223,6 +243,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Ouvre une carte et compte l'ouverture (tris « Plus utilisées » et « Récentes », 0.6.11). */
+    fun openCard(id: String) {
+        navigate(Screen.CardDetail(id))
+        recordOpen(id)
+    }
+
+    /** Écrit une ouverture de carte dans le journal de cet appareil (DATA_FORMAT.md § 8.3), sans relire le dossier. */
+    fun recordOpen(cardId: String) {
+        val ready = _state.value.folder as? FolderState.Ready ?: return
+        if (ready.readOnly) return
+        val now = Timestamps.now()
+        _state.update { s -> (s.folder as? FolderState.Ready)?.let { s.copy(folder = it.copy(history = it.history.withOpen(cardId, now))) } ?: s }
+        io { folder!!.appendHistory(deviceId, mapOf("type" to "open", "cardId" to cardId), now) }
+    }
+
+    fun setCardDisplay(display: CardDisplay) {
+        prefs.edit {
+            putString(KEY_CARD_INFO, display.info.name)
+            putBoolean(KEY_CARD_COMPACT, display.compact)
+            putString(KEY_CARD_SORT, display.sort.name)
+        }
+        _state.update { it.copy(cardDisplay = display) }
+    }
+
+    // --- Catégories (0.6.11) ---
+
+    /** Modifie les catégories (renommer, fusionner, ordonner…) avec les données relues, puis relit le dossier. */
+    fun editCategories(change: (MarkGoFolder, Snapshot) -> Unit) = io {
+        val f = folder!!
+        change(f, f.load())
+        loadNow()
+    }
+
+    /** Couleurs d'icône tirées d'une photo (0.6.11) : rapprochées de la palette, renvoyées sur le fil principal. */
+    fun extractColors(source: PhotoSource, onResult: (com.gregzero.markgo.core.PhotoColors.Result?) -> Unit) = io {
+        val bitmap = when (source) {
+            is PhotoSource.Picked -> PhotoProcessor.load(getApplication<Application>().contentResolver, source.uri)
+            is PhotoSource.Existing -> PhotoProcessor.load(photoBytes(source.key) ?: throw IOException("photo introuvable"))
+        }
+        val small = android.graphics.Bitmap.createScaledBitmap(bitmap, 48, (48f * bitmap.height / bitmap.width).toInt().coerceAtLeast(1), true)
+        val pixels = IntArray(small.width * small.height)
+        small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+        val result = com.gregzero.markgo.core.PhotoColors.extract(pixels, CARD_COLORS)
+        withContext(Dispatchers.Main) { onResult(result) }
+    }
+
     fun deleteCard(stored: Stored<Card>) = io {
         folder!!.deleteCard(stored)
         loadNow(Screen.Cards)
@@ -242,7 +308,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveStore(store: Store, original: Stored<Store>?, photos: Map<String, String?>) {
         val saved = store.copy(updatedAt = Timestamps.now())
         val ops = photoOps(MarkGoFolder.STORES, store.id, photos)
-        optimistic(Screen.Home(Tab.Stores), { s ->
+        optimistic(Screen.StoreDetail(store.id), { s ->
             s.copy(stores = s.stores + (store.id to stored(saved, original, "${MarkGoFolder.STORES}/${store.id}.json")), photos = ops.applyTo(s.photos))
         }) {
             folder!!.saveStore(saved, original?.raw)
@@ -300,7 +366,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val item = if (original == null && addToList != null) {
             ListItem(id = newId(), productId = product.id, unit = product.defaultUnit, createdAt = now, updatedAt = now)
         } else null
-        val screen = addToList?.let { id -> Screen.ListView(id) } ?: Screen.Home(Tab.Products)
+        val screen = when {
+            original != null -> Screen.ProductDetail(product.id, addToList)
+            addToList != null -> Screen.ListView(addToList)
+            else -> Screen.Home(Tab.Products)
+        }
         optimistic(screen, { s ->
             val withProduct = s.copy(
                 products = s.products + (product.id to stored(saved, original, "${MarkGoFolder.PRODUCTS}/${product.id}.json")),
@@ -858,6 +928,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_THEME_BLACK = "themeBlack"
         const val KEY_THEME_DYNAMIC = "themeDynamic"
         const val KEY_THEME_ACCENT = "themeAccent"
+        const val KEY_CARD_INFO = "cardInfo"
+        const val KEY_CARD_COMPACT = "cardCompact"
+        const val KEY_CARD_SORT = "cardSort"
         const val CARD_RATIO = 1.586f
         const val PENDING = "pending:"
         const val PERF_SAVE = "Enregistrement (arrière-plan)"

@@ -190,12 +190,22 @@
   /** Données de démonstration, identiques à celles de l'application Android (DemoData.kt). */
   /** `deviceId` : journal où écrire les achats de démonstration (aucun s'il est absent). */
   async function addDemoData(folder, deviceId) {
-    const store = (name, color, address) => core.save(folder, "stores", core.create({ name, address, color, demo: true }));
-    const supermarket = await store("Supermarché du Centre", "#D32F2F", "12 rue de la Gare");
-    const diy = await store("Brico Plus", "#9E9E9E"); // gris (0.6.10)
-    const bakery = await store("Boulangerie Martin", "#F57C00");
+    // Types de magasin et rayons (0.6.11) : ordre du parcours en magasin, rayons liés aux types où on les trouve.
+    const category = (kind, name, order, ...storeTypes) =>
+      core.saveCategory(folder, core.create({ kind, name, order, storeTypes: storeTypes.length ? storeTypes : null, demo: true }));
+    for (const [i, n] of ["Alimentation", "Bricolage", "Boulangerie", "Santé", "Culture"].entries()) await category(core.STORE_TYPE, n, i);
+    await category(core.AISLE, "Fruits et légumes", 0, "Alimentation");
+    await category(core.AISLE, "Boulangerie", 1, "Alimentation", "Boulangerie");
+    await category(core.AISLE, "Crèmerie", 2, "Alimentation");
+    await category(core.AISLE, "Épicerie", 3, "Alimentation");
+    await category(core.AISLE, "Bricolage", 4, "Bricolage");
+
+    const store = (name, color, address, type) => core.save(folder, "stores", core.create({ name, address, color, type, demo: true }));
+    const supermarket = await store("Supermarché du Centre", "#D32F2F", "12 rue de la Gare", "Alimentation");
+    const diy = await store("Brico Plus", "#9E9E9E", null, "Bricolage"); // gris (0.6.10)
+    const bakery = await store("Boulangerie Martin", "#F57C00", null, "Boulangerie");
     const card = (fields) => core.save(folder, "cards", core.create({ ...fields, demo: true }));
-    await card({
+    const superCard = await card({
       name: "Carte Supermarché du Centre",
       storeId: supermarket.id,
       barcode: { value: ean("200123456789"), format: "EAN_13" },
@@ -211,6 +221,7 @@
       barcode: { value: "https://example.org/carte/88213", format: "QR_CODE" },
       color: "#7B1FA2",
       notes: "Prêt de 10 documents",
+      type: "Culture", // carte sans magasin : son propre type (0.6.11)
     });
     // Conflit Syncthing simulé (0.6.0) : la même carte modifiée sur un « autre appareil », pour essayer l'écran
     // « Problèmes du dossier ». Copie plus ancienne d'une heure : la version d'origine reste affichée.
@@ -221,8 +232,8 @@
       core.encode({ ...library, notes: "Prêt de 15 documents", color: "#00838F", updatedAt: earlier.toISOString() }),
     );
     // Contour blanc sur fond vert (0.6.10).
-    await card({ name: "Pharmacie des Halles", barcode: { value: ean("9638507"), format: "EAN_8" }, color: "#FFFFFF", bgColor: "#388E3C" });
-    await card({ name: "Boulangerie Martin", storeId: bakery.id, cardNumber: "0815", color: "#F57C00", notes: "10 tampons = 1 baguette" });
+    const pharmacy = await card({ name: "Pharmacie des Halles", barcode: { value: ean("9638507"), format: "EAN_8" }, color: "#FFFFFF", bgColor: "#388E3C", type: "Santé" });
+    const bakeryCard = await card({ name: "Boulangerie Martin", storeId: bakery.id, cardNumber: "0815", color: "#F57C00", notes: "10 tampons = 1 baguette" });
 
     // Articles, listes et historique (0.5.0, complétés en 0.5.1) : tous les modules ont des exemples.
     const product = (name, fields) => core.save(folder, "products", core.create({ name, ...fields, demo: true }));
@@ -271,20 +282,28 @@
       await bought(bread, bakery, 9, 6, 3);
       await bought(coffee, supermarket, 60, 30);
       await bought(apples, null, 7);
+      // Ouvertures des cartes (0.6.11), pour les tris « Plus utilisées » et « Récentes ».
+      const opened = async (c, ...hoursAgo) => {
+        for (const h of hoursAgo) await core.appendHistory(folder, deviceId, { type: "open", cardId: c.id, demo: true, at: iso(nowMs - h * 3600000) });
+      };
+      await opened(superCard, 340, 270, 200, 170, 120, 100, 50);
+      await opened(bakeryCard, 150, 125, 30);
+      await opened(pharmacy, 2);
+      await opened(library, 480);
     }
   }
 
   function hasDemoData(snapshot) {
     return (
-      ["cards", "stores", "products"].some((dir) => core.active(snapshot[dir]).some((o) => o.demo)) ||
+      ["cards", "stores", "products", "categories"].some((dir) => core.active(snapshot[dir] || new Map()).some((o) => o.demo)) ||
       core.activeLists(snapshot).concat(core.archivedLists(snapshot)).some((l) => l.demo) ||
       snapshot.conflicts.some((c) => core.conflictOrigin(c).device === DEMO_DEVICE)
     );
   }
 
   async function removeDemoData(folder, snapshot, deviceId) {
-    for (const dir of ["cards", "stores", "products"]) {
-      for (const o of core.active(snapshot[dir]).filter((o) => o.demo)) await core.remove(folder, dir, o);
+    for (const dir of ["cards", "stores", "products", "categories"]) {
+      for (const o of core.active(snapshot[dir] || new Map()).filter((o) => o.demo)) await core.remove(folder, dir, o);
     }
     for (const l of core.activeLists(snapshot).concat(core.archivedLists(snapshot)).filter((l) => l.demo)) {
       await core.saveList(folder, { ...l, deletedAt: core.now() });

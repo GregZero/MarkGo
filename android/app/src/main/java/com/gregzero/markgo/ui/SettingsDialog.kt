@@ -45,6 +45,9 @@ import com.gregzero.markgo.media.PhotoSize
  */
 @Composable
 fun SettingsDialog(
+    cardDisplay: CardDisplay,
+    onSetCardDisplay: (CardDisplay) -> Unit,
+    onOpenCategories: () -> Unit,
     theme: ThemeSettings,
     onSetTheme: (ThemeSettings) -> Unit,
     uiScale: UiScale,
@@ -72,6 +75,21 @@ fun SettingsDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 ThemeSection(theme, onSetTheme)
+                // Cartes (0.6.11) : par défaut seul le nom ; infos au choix, lignes compactes.
+                Text(stringResource(R.string.cards_section), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
+                Dropdown(
+                    stringResource(R.string.card_info_title),
+                    cardDisplay.info,
+                    CardInfo.entries.map { it to stringResource(it.label) },
+                    { onSetCardDisplay(cardDisplay.copy(info = it)) },
+                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                )
+                SwitchRow(stringResource(R.string.card_compact), stringResource(R.string.card_compact_hint), cardDisplay.compact) {
+                    onSetCardDisplay(cardDisplay.copy(compact = it))
+                }
+                OutlinedButton(onClick = onOpenCategories, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Text(stringResource(R.string.categories_menu))
+                }
                 Text(
                     stringResource(R.string.ui_scale_title),
                     style = MaterialTheme.typography.titleSmall,

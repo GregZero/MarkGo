@@ -49,7 +49,7 @@ fun PerfScreen(snapshot: Snapshot, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.perf_title)) },
-                navigationIcon = { IconButton(onClick = onBack) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) } },
+                navigationIcon = { BackButton(onBack) },
                 actions = { TextButton(onClick = { Perf.reset(); stats = Perf.all() }) { Text(stringResource(R.string.perf_reset)) } },
             )
         },

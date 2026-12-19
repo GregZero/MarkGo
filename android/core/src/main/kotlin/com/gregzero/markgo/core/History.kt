@@ -21,13 +21,24 @@ data class Purchase(
     val demo: Boolean = false,
 )
 
+/** Utilisation d'une carte (événements `open`, DATA_FORMAT.md § 8.3) : nombre d'ouvertures et la dernière. */
+data class CardUse(val count: Int, val last: Instant)
+
 /** Historique réuni de tous les appareils, achats annulés retirés, trié par date. */
 data class History(
     val purchases: List<Purchase>,
     val cancelled: Set<String>,
     val parsedLines: Int,
     val ignoredLines: Int,
+    /** Ouvertures des cartes, par id de carte (depuis 0.6.11). */
+    val opens: Map<String, CardUse> = emptyMap(),
 ) {
+    /** Ajoute une ouverture de [cardId] (affichage immédiat, avant relecture). */
+    fun withOpen(cardId: String, at: Instant): History {
+        val use = opens[cardId]
+        return copy(opens = opens + (cardId to CardUse((use?.count ?: 0) + 1, if (use == null || at.isAfter(use.last)) at else use.last)))
+    }
+
     companion object {
         val EMPTY = History(emptyList(), emptySet(), 0, 0)
     }
@@ -77,7 +88,15 @@ object Histories {
                 )
             }
             .sortedBy { it.at }
-        return History(purchases, cancelled, parsed, ignored)
+        val opens = HashMap<String, CardUse>()
+        for (e in events) {
+            if (e.string("type") != "open") continue
+            val cardId = e.string("cardId") ?: continue
+            val at = Timestamps.parse(e.string("at")!!)
+            val use = opens[cardId]
+            opens[cardId] = CardUse((use?.count ?: 0) + 1, if (use == null || at.isAfter(use.last)) at else use.last)
+        }
+        return History(purchases, cancelled, parsed, ignored, opens)
     }
 
     /**

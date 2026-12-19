@@ -1,0 +1,214 @@
+package com.gregzero.markgo.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.gregzero.markgo.R
+import com.gregzero.markgo.core.Display
+import com.gregzero.markgo.core.History
+import com.gregzero.markgo.core.MarkGoFolder
+import com.gregzero.markgo.core.PhotoSlot
+import com.gregzero.markgo.core.Product
+import com.gregzero.markgo.core.ShoppingList
+import com.gregzero.markgo.core.Snapshot
+import com.gregzero.markgo.core.Store
+
+/*
+ * Fiches d'affichage (0.6.11, demande de Greg) : un appui sur un magasin ou un article montre d'abord ses informations ;
+ * la modification passe par le crayon de la barre du haut, comme pour les cartes.
+ */
+
+/** Libellé et valeur, masqué si la valeur est vide. */
+@Composable
+internal fun InfoField(label: String, value: String?, onClick: (() -> Unit)? = null) {
+    if (value.isNullOrBlank()) return
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onClick != null) {
+            Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onClick))
+        } else {
+            SelectionContainer { Text(value, style = MaterialTheme.typography.bodyLarge) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StoreDetailScreen(
+    store: Store,
+    snapshot: Snapshot,
+    readOnly: Boolean,
+    loadPhoto: PhotoLoader,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    onOpenCard: (String) -> Unit,
+    onOpenList: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val cards = snapshot.activeCards().filter { it.storeId == store.id }.sortedWith(compareBy({ !it.favorite }, { it.name.lowercase() }))
+    val lists = snapshot.activeLists().filter { it.storeId == store.id }.sortedBy { it.name.lowercase() }
+    val usual = snapshot.activeProducts().count { it.storeId == store.id }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(store.name, maxLines = 1) },
+                navigationIcon = { BackButton(onBack) },
+                actions = {
+                    if (!readOnly) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                EntityIcon(
+                    IconShape.Store, store.name, store.color, store.textColor, store.iconText,
+                    snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON), loadPhoto, height = 64.dp, bgColor = store.bgColor,
+                )
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(store.name, style = MaterialTheme.typography.headlineSmall)
+                    store.type?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+            // Adresse : un appui l'ouvre dans l'application de cartes.
+            InfoField(stringResource(R.string.store_address), store.address) {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(store.address)))) }
+            }
+            InfoField(stringResource(R.string.store_notes), store.notes)
+            if (usual > 0) Text(pluralStringResource(R.plurals.store_products, usual, usual), style = MaterialTheme.typography.bodyMedium)
+            if (cards.isNotEmpty()) {
+                Column {
+                    GroupHeader(stringResource(R.string.store_detail_cards), start = 0.dp)
+                    cards.forEach { c ->
+                        ListItem(
+                            modifier = Modifier.clickable { onOpenCard(c.id) },
+                            leadingContent = {
+                                EntityIcon(IconShape.Card, c.name, c.color, c.textColor, c.iconText, snapshot.photo(MarkGoFolder.CARDS, c.id, PhotoSlot.ICON), loadPhoto, height = 36.dp, bgColor = c.bgColor)
+                            },
+                            headlineContent = { Text(c.name) },
+                        )
+                        HorizontalDivider()
+                    }
+                }
+            }
+            if (lists.isNotEmpty()) {
+                Column {
+                    GroupHeader(stringResource(R.string.store_detail_lists), start = 0.dp)
+                    lists.forEach { l ->
+                        ListItem(
+                            modifier = Modifier.clickable { onOpenList(l.id) },
+                            leadingContent = { OutlineIcon(IconShape.List, l.name, null, height = 32.dp) },
+                            headlineContent = { Text(l.name) },
+                        )
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProductDetailScreen(
+    product: Product,
+    snapshot: Snapshot,
+    history: History,
+    readOnly: Boolean,
+    loadPhoto: PhotoLoader,
+    lists: List<ShoppingList>,
+    lastListId: String?,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    onAddToList: (String, Product) -> Unit,
+) {
+    var viewing by remember { mutableStateOf(false) }
+    var addToList by remember { mutableStateOf(false) }
+    val photo = snapshot.photo(MarkGoFolder.PRODUCTS, product.id, PhotoSlot.PHOTO)
+    val purchases = history.purchases.filter { it.productId == product.id }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(product.name, maxLines = 1) },
+                navigationIcon = { BackButton(onBack) },
+                actions = {
+                    if (!readOnly) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                // Un appui sur la photo l'affiche en grand.
+                Box(if (photo != null) Modifier.clickable { viewing = true } else Modifier) {
+                    if (photo != null) PhotoThumb(photo, loadPhoto, Modifier.width(120.dp), 1f, true) { viewing = true }
+                    else EntityIcon(IconShape.Product, product.name, null, null, null, null, loadPhoto, height = 72.dp)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(product.name, style = MaterialTheme.typography.headlineSmall)
+                    product.brand?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+            InfoField(stringResource(R.string.product_category), product.category)
+            InfoField(stringResource(R.string.product_barcode), product.barcode?.let { "${it.value} (${it.format})" })
+            InfoField(stringResource(R.string.product_unit), product.defaultUnit)
+            InfoField(stringResource(R.string.product_store), snapshot.store(product.storeId)?.name)
+            InfoField(stringResource(R.string.product_notes), product.notes)
+            if (purchases.isNotEmpty()) {
+                val times = pluralStringResource(R.plurals.times, purchases.size, purchases.size)
+                Text(
+                    stringResource(R.string.product_bought, times, Display.ago(purchases.last().at)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!readOnly) {
+                Button(onClick = { addToList = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_to_list_action)) }
+            }
+        }
+    }
+    if (viewing && photo != null) PhotoViewer(photo, loadPhoto, product.name, onDismiss = { viewing = false })
+    if (addToList) {
+        AddToListDialog(product, lists, lastListId, onDismiss = { addToList = false }) { listId ->
+            addToList = false
+            onAddToList(listId, product)
+        }
+    }
+}

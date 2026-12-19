@@ -16,7 +16,7 @@
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   const CONFLICT_RE = /\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+/;
   const CONFLICT_NAME_RE = /\.sync-conflict-(\d{8})-(\d{6})-([A-Za-z0-9]+)/;
-  const JSON_PATH_RE = /^(cards|stores|products|lists\/[0-9a-f-]{36})\/[^/]+\.json$/;
+  const JSON_PATH_RE = /^(cards|stores|products|categories|lists\/[0-9a-f-]{36})\/[^/]+\.json$/;
   const READ_ONLY = "Dossier en lecture seule : il a été créé par une version plus récente de MarkGo.";
   const PHOTO_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z]+\.jpg$/;
   const HASH_RE = /^[0-9a-f]{64}$/;
@@ -143,6 +143,7 @@
     const cards = await loadDir(folder, "cards", true, conflicts, problems, null, photos);
     const stores = await loadDir(folder, "stores", true, conflicts, problems, null, photos);
     const products = await loadDir(folder, "products", true, conflicts, problems, null, photos);
+    const categories = await loadDir(folder, "categories", true, conflicts, problems, null, null);
 
     const lists = new Map();
     const ignoredListFolders = [];
@@ -170,7 +171,7 @@
       lists.set(entry.name, { list: meta, items });
     }
 
-    return { cards, stores, products, lists, ignoredListFolders, photos, conflicts, problems };
+    return { cards, stores, products, categories, lists, ignoredListFolders, photos, conflicts, problems };
   }
 
   const active = (map) => [...map.values()].filter((o) => !isDeleted(o));
@@ -262,7 +263,19 @@
     const purchases = events
       .filter((e) => e.type === "purchase" && !cancelled.has(e.id))
       .sort((a, b) => time(a.at) - time(b.at));
-    return { purchases, cancelled, parsedLines, ignoredLines };
+    // Ouvertures des cartes (§ 8.3, depuis 0.6.11) : nombre et dernière, par carte.
+    const opens = new Map();
+    for (const e of events) {
+      if (e.type !== "open" || typeof e.cardId !== "string") continue;
+      addOpen(opens, e.cardId, time(e.at));
+    }
+    return { purchases, cancelled, parsedLines, ignoredLines, opens };
+  }
+
+  /** Compte une ouverture de carte dans `opens` (Map cardId → { count, last } en millisecondes). */
+  function addOpen(opens, cardId, at) {
+    const use = opens.get(cardId);
+    opens.set(cardId, { count: (use ? use.count : 0) + 1, last: use && use.last > at ? use.last : at });
   }
 
   const DAY = 86400000;
@@ -457,15 +470,16 @@
    */
   async function emptyTrash(folder, snapshot) {
     const gone = [];
-    for (const dir of ["cards", "stores", "products"]) {
-      for (const o of snapshot[dir].values()) if (isDeleted(o)) gone.push([dir, o.id]);
+    for (const dir of ["cards", "stores", "products", "categories"]) {
+      for (const o of (snapshot[dir] || new Map()).values()) if (isDeleted(o)) gone.push([dir, o.id]);
     }
     for (const [dir, id] of gone) {
       await folder.delete(`${dir}/${id}.json`);
       for (const p of snapshot.photos) if (p.startsWith(`${dir}/${id}.`)) await folder.delete(p);
       for (const c of snapshot.conflicts) if (c.original === `${dir}/${id}.json`) await folder.delete(c.copy);
     }
-    let count = gone.length;
+    // Les catégories supprimées sont effacées aussi, sans compter : elles n'apparaissent pas dans la corbeille.
+    let count = gone.filter(([dir]) => dir !== "categories").length;
     for (const [listId, { list, items }] of snapshot.lists) {
       const dir = `lists/${listId}`;
       if (isDeleted(list)) {
@@ -698,6 +712,178 @@
     return `MarkGo-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.zip`;
   }
 
+  // --- Types de magasin et rayons (§ 4.6, depuis 0.6.11) ---
+
+  const STORE_TYPE = "storeType";
+  const AISLE = "aisle";
+  const byName = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base" });
+
+  /** Type de magasin d'une carte : celui de son magasin, sinon le sien. */
+  function cardType(snapshot, card) {
+    const store = ref(snapshot.stores, card.storeId);
+    return (store && store.type) || card.type || null;
+  }
+
+  /** Noms utilisés par les objets actifs : Map nom → nombre d'objets. */
+  function categoriesUsed(snapshot, kind) {
+    const names = kind === STORE_TYPE
+      ? [
+        ...active(snapshot.stores).map((s) => s.type),
+        ...active(snapshot.cards).filter((c) => !ref(snapshot.stores, c.storeId)).map((c) => c.type),
+      ]
+      : active(snapshot.products).map((p) => p.category);
+    const out = new Map();
+    for (const n of names) {
+      const t = typeof n === "string" ? n.trim() : "";
+      if (t) out.set(t, (out.get(t) || 0) + 1);
+    }
+    return out;
+  }
+
+  /** Fiche active d'une catégorie par nom (la plus récente si deux appareils ont créé le même nom). */
+  function categoryFile(snapshot, kind, name) {
+    let best = null;
+    for (const c of (snapshot.categories || new Map()).values()) {
+      if (isDeleted(c) || c.kind !== kind || c.name !== name) continue;
+      if (!best || time(c.updatedAt) > time(best.updatedAt)) best = c;
+    }
+    return best;
+  }
+
+  /** Catégories d'une famille [{ kind, name, file, storeTypes }] : par position, puis par nom ; sans position à la fin. */
+  function categoryList(snapshot, kind) {
+    const names = new Set(categoriesUsed(snapshot, kind).keys());
+    for (const c of (snapshot.categories || new Map()).values()) {
+      if (!isDeleted(c) && c.kind === kind && typeof c.name === "string" && c.name.trim()) names.add(c.name);
+    }
+    const entries = [...names].map((name) => {
+      const file = categoryFile(snapshot, kind, name);
+      return { kind, name, file, storeTypes: (file && Array.isArray(file.storeTypes) && file.storeTypes) || [] };
+    });
+    const order = (e) => (e.file && typeof e.file.order === "number" ? e.file.order : null);
+    return entries.sort((a, b) => {
+      const oa = order(a);
+      const ob = order(b);
+      if (oa !== null && ob !== null && oa !== ob) return oa - ob;
+      if (oa !== null && ob === null) return -1;
+      if (oa === null && ob !== null) return 1;
+      return byName(a.name, b.name);
+    });
+  }
+
+  function categoryNames(snapshot, kind) {
+    return categoryList(snapshot, kind).map((e) => e.name);
+  }
+
+  /** Rayons dans l'ordre : { linked, others }, ceux liés au type de magasin d'abord. */
+  function aisles(snapshot, storeType) {
+    const all = categoryList(snapshot, AISLE);
+    if (!storeType) return { linked: [], others: all.map((e) => e.name) };
+    return {
+      linked: all.filter((e) => e.storeTypes.includes(storeType)).map((e) => e.name),
+      others: all.filter((e) => !e.storeTypes.includes(storeType)).map((e) => e.name),
+    };
+  }
+
+  /** Fonction de rang d'un rayon (liés d'abord), sans rayon à la fin. */
+  function aisleRank(snapshot, storeType) {
+    const { linked, others } = aisles(snapshot, storeType);
+    const rank = new Map([...linked, ...others].map((n, i) => [n, i]));
+    return (name) => (name && rank.has(name) ? rank.get(name) : Number.MAX_SAFE_INTEGER);
+  }
+
+  /** Type de magasin d'une liste : celui de son magasin. */
+  function listStoreType(snapshot, list) {
+    const store = list ? ref(snapshot.stores, list.storeId) : null;
+    return (store && store.type) || null;
+  }
+
+  async function saveCategory(folder, category) {
+    return save(folder, "categories", category);
+  }
+
+  /** Remplace le nom `oldName` par `newName` (null : retire) dans tous les objets qui le citent. */
+  async function replaceCategory(folder, snapshot, kind, oldName, newName) {
+    if (kind === STORE_TYPE) {
+      for (const s of active(snapshot.stores)) if (s.type === oldName) await save(folder, "stores", { ...s, type: newName });
+      for (const c of active(snapshot.cards)) if (c.type === oldName) await save(folder, "cards", { ...c, type: newName });
+      for (const c of active(snapshot.categories || new Map())) {
+        if (c.kind !== AISLE || !Array.isArray(c.storeTypes) || !c.storeTypes.includes(oldName)) continue;
+        const links = [...new Set(c.storeTypes.map((t) => (t === oldName ? newName : t)).filter(Boolean))];
+        await saveCategory(folder, { ...c, storeTypes: links.length ? links : null });
+      }
+    } else {
+      for (const p of active(snapshot.products)) if (p.category === oldName) await save(folder, "products", { ...p, category: newName });
+    }
+  }
+
+  /** Fusionne `from` dans `into`. */
+  async function mergeCategory(folder, snapshot, kind, from, into) {
+    if (from === into) return;
+    await replaceCategory(folder, snapshot, kind, from, into);
+    const source = categoryFile(snapshot, kind, from);
+    if (kind === AISLE && source && Array.isArray(source.storeTypes) && source.storeTypes.length) {
+      const dest = categoryFile(snapshot, kind, into);
+      const links = [...new Set([...((dest && dest.storeTypes) || []), ...source.storeTypes])];
+      await saveCategory(folder, dest ? { ...dest, storeTypes: links } : create({ kind, name: into, storeTypes: links }));
+    }
+    if (source) await remove(folder, "categories", source);
+  }
+
+  /** Renomme ; un nom déjà pris revient à fusionner. */
+  async function renameCategory(folder, snapshot, kind, oldName, newName) {
+    const target = (newName || "").trim();
+    if (!target || target === oldName) return;
+    if (categoryNames(snapshot, kind).includes(target)) return mergeCategory(folder, snapshot, kind, oldName, target);
+    await replaceCategory(folder, snapshot, kind, oldName, target);
+    const file = categoryFile(snapshot, kind, oldName);
+    if (file) await saveCategory(folder, { ...file, name: target });
+  }
+
+  /** Supprime une catégorie : les objets qui la portaient n'en ont plus. */
+  async function deleteCategory(folder, snapshot, kind, name) {
+    await replaceCategory(folder, snapshot, kind, name, null);
+    for (const c of active(snapshot.categories || new Map())) {
+      if (c.kind === kind && c.name === name) await remove(folder, "categories", c);
+    }
+  }
+
+  /** Écrit la position de chaque catégorie de `entries` (créant les fiches manquantes) quand elle change. */
+  async function writeCategoryOrder(folder, entries) {
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      if (!e.file) await saveCategory(folder, create({ kind: e.kind, name: e.name, order: i }));
+      else if (e.file.order !== i) await saveCategory(folder, { ...e.file, order: i });
+    }
+  }
+
+  /** Déplace une catégorie de `delta` places. */
+  async function moveCategory(folder, snapshot, kind, name, delta) {
+    const entries = categoryList(snapshot, kind);
+    const i = entries.findIndex((e) => e.name === name);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= entries.length) return;
+    entries.splice(j, 0, entries.splice(i, 1)[0]);
+    await writeCategoryOrder(folder, entries);
+  }
+
+  /** Crée une catégorie à la fin si elle n'existe pas. */
+  async function createCategory(folder, snapshot, kind, name, storeTypes) {
+    const n = (name || "").trim();
+    if (!n || categoryFile(snapshot, kind, n)) return;
+    const orders = categoryList(snapshot, kind).map((e) => e.file && e.file.order).filter((o) => typeof o === "number");
+    await saveCategory(folder, create({ kind, name: n, order: orders.length ? Math.max(...orders) + 1 : 0, storeTypes: storeTypes && storeTypes.length ? storeTypes : null }));
+  }
+
+  /** Types de magasin où l'on trouve un rayon. */
+  async function setAisleStoreTypes(folder, snapshot, aisle, types) {
+    const file = categoryFile(snapshot, AISLE, aisle);
+    const links = [...new Set(types)];
+    if (file) return saveCategory(folder, { ...file, storeTypes: links.length ? links : null });
+    const orders = categoryList(snapshot, AISLE).map((e) => e.file && e.file.order).filter((o) => typeof o === "number");
+    return saveCategory(folder, create({ kind: AISLE, name: aisle, order: orders.length ? Math.max(...orders) + 1 : null, storeTypes: links.length ? links : null }));
+  }
+
   /** Crée markgo.json dans un dossier vide. */
   async function initialize(folder) {
     await folder.writeText("markgo.json", JSON.stringify({ schemaVersion: SCHEMA_VERSION }, null, 2) + "\n");
@@ -751,6 +937,25 @@
     crc32,
     exportZip,
     exportFileName,
+    addOpen,
+    STORE_TYPE,
+    AISLE,
+    cardType,
+    categoriesUsed,
+    categoryFile,
+    categoryList,
+    categoryNames,
+    aisles,
+    aisleRank,
+    listStoreType,
+    saveCategory,
+    renameCategory,
+    mergeCategory,
+    deleteCategory,
+    moveCategory,
+    writeCategoryOrder,
+    createCategory,
+    setAisleStoreTypes,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

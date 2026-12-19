@@ -24,6 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.drawText
+import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -163,5 +166,77 @@ fun <T> Dropdown(
                 )
             }
         }
+    }
+}
+
+/**
+ * Bouton retour de chaque écran (0.6.11, demande de Greg) : rond plein à la couleur d'accent du thème, flèche de la
+ * couleur du fond, dans la place habituelle d'une icône de la barre du haut.
+ */
+@Composable
+fun BackButton(onBack: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.material3.IconButton(onClick = onBack) {
+        Box(
+            Modifier.size(34.dp).background(colors.primary, androidx.compose.foundation.shape.CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_back),
+                androidx.compose.ui.res.stringResource(R.string.action_back),
+                tint = colors.background,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Modules du code-barres Code 128 (jeu B) qui encode « MarkGo » : 1 = barre, 0 = espace, 101 modules, zone de silence
+ * à ajouter de chaque côté. Même motif sur la page web (LOGO_BARS) et dans l'icône de l'appli (0.6.11).
+ */
+const val LOGO_BARS = "11010010000101110110001001011000010010011110110000100101101000100010001111010110111000101100011101011"
+
+/**
+ * Logo MarkGo (0.6.11) : le mot en gras dans une carte de fidélité en contour, avec dans la bande du haut un vrai
+ * code-barres lisible. Couleurs du thème : contour et texte à l'accent ; en sombre, la bande est pleine et les barres
+ * sont de la couleur du fond, pour rester foncées sur clair (lisibles par un scanner).
+ */
+@Composable
+fun MarkGoLogo(height: androidx.compose.ui.unit.Dp = 36.dp, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val dark = colors.background.luminance() < 0.5f
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val accent = colors.primary
+    androidx.compose.foundation.Canvas(modifier.size(height * 3f, height)) {
+        // Repère de 240 × 80, comme le SVG de la page web.
+        val k = size.height / 80f
+        val stroke = 4f * k
+        val frame = androidx.compose.ui.geometry.RoundRect(2f * k, 2f * k, 238f * k, 78f * k, androidx.compose.ui.geometry.CornerRadius(12f * k))
+        if (dark) {
+            val band = androidx.compose.ui.graphics.Path().apply {
+                addRoundRect(
+                    androidx.compose.ui.geometry.RoundRect(
+                        2f * k, 2f * k, 238f * k, 27f * k,
+                        topLeftCornerRadius = androidx.compose.ui.geometry.CornerRadius(12f * k),
+                        topRightCornerRadius = androidx.compose.ui.geometry.CornerRadius(12f * k),
+                    ),
+                )
+            }
+            drawPath(band, accent)
+        }
+        drawPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(frame) }, accent, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+        drawLine(accent, androidx.compose.ui.geometry.Offset(2f * k, 27f * k), androidx.compose.ui.geometry.Offset(238f * k, 27f * k), stroke)
+        val bar = if (dark) colors.background else accent
+        val module = 1.6f * k
+        val x0 = (240f - LOGO_BARS.length * 1.6f) / 2f * k
+        LOGO_BARS.forEachIndexed { i, c ->
+            if (c == '1') drawRect(bar, androidx.compose.ui.geometry.Offset(x0 + i * module, 7f * k), androidx.compose.ui.geometry.Size(module + 0.01f, 16f * k))
+        }
+        val layout = measurer.measure(
+            "MarkGo",
+            androidx.compose.ui.text.TextStyle(color = accent, fontWeight = FontWeight.ExtraBold, fontSize = (40f * k).toSp()),
+        )
+        drawText(layout, topLeft = androidx.compose.ui.geometry.Offset((size.width - layout.size.width) / 2f, 53f * k - layout.size.height / 2f))
     }
 }

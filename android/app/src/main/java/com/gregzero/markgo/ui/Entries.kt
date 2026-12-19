@@ -69,6 +69,8 @@ internal class EntriesStyle(
     /** Groupes ouverts (affichage Groupes) et bascule. */
     val open: Set<String>,
     val onToggle: (String) -> Unit,
+    /** Lignes serrées, petites icônes (réglage des cartes, 0.6.11). */
+    val compact: Boolean = false,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -118,7 +120,7 @@ internal fun LazyListScope.entries(
                 }
             }
         } else {
-            items(group, key = { "$scope:${it.key}" }) { EntryRow(it, 40.dp) }
+            items(group, key = { "$scope:${it.key}" }) { if (style.compact) CompactRow(it) else EntryRow(it, 40.dp) }
         }
     }
 }
@@ -138,6 +140,23 @@ internal fun EntryRow(e: Entry, iconHeight: Dp) {
         headlineContent = { Text(e.title) },
     )
     HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
+}
+
+/** Ligne serrée (réglage « Affichage compact » des cartes, 0.6.11) : petite icône, nom, détail sur la même ligne. */
+@Composable
+internal fun CompactRow(e: Entry) {
+    Row(
+        Modifier.fillMaxWidth().entryClick(e).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        e.icon(26.dp)
+        Text(e.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        e.subtitle?.takeIf { it.isNotEmpty() }?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        } ?: Spacer(Modifier.weight(1f))
+        if (e.star) IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary)
+    }
 }
 
 /** Bandeau d'un groupe repliable, comme les rayons de « Parcourir ». */

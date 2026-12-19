@@ -187,7 +187,7 @@ fun ProductEditScreen(
             TopAppBar(
                 title = { Text(stringResource(if (product == null) R.string.product_new_title else R.string.product_edit_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
+                    BackButton(onBack)
                 },
                 actions = {
                     if (original != null) {

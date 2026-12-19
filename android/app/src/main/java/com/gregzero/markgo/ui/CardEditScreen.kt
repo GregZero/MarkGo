@@ -65,6 +65,8 @@ import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Stored
 import com.gregzero.markgo.core.iconLabel
+import com.gregzero.markgo.core.PhotoColors
+import androidx.compose.material3.OutlinedButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +81,9 @@ fun CardEditScreen(
     onAddPhoto: PhotoInput,
     onAddIconPhoto: PhotoInput,
     loadPhoto: PhotoLoader,
+    /** Types de magasin, dans l'ordre (0.6.11). */
+    storeTypes: List<String> = emptyList(),
+    onExtractColors: ((PhotoSource, (PhotoColors.Result?) -> Unit) -> Unit)? = null,
 ) {
     val card = original?.value
     var name by rememberSaveable { mutableStateOf(card?.name ?: "") }
@@ -97,6 +102,7 @@ fun CardEditScreen(
     var iconText by rememberSaveable { mutableStateOf(card?.iconText ?: "") }
     var iconPhoto by rememberSaveable { mutableStateOf(photos[PhotoSlot.ICON]) }
     var favorite by rememberSaveable { mutableStateOf(card?.favorite ?: false) }
+    var type by rememberSaveable { mutableStateOf(card?.type ?: "") }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var newStoreDialog by rememberSaveable { mutableStateOf(false) }
     // Nom du magasin tout juste créé, affiché avant que la relecture du dossier ne le fasse apparaître.
@@ -124,6 +130,8 @@ fun CardEditScreen(
                 iconText = iconText.clean(),
                 notes = notes.clean(),
                 favorite = favorite,
+                // Type propre à une carte sans magasin (0.6.11) ; avec un magasin, c'est celui du magasin.
+                type = if (storeId == null) type.clean() else card?.type,
             ),
             original,
             mapOf(PhotoSlot.FRONT to photoFront, PhotoSlot.BACK to photoBack, PhotoSlot.ICON to iconPhoto),
@@ -147,7 +155,7 @@ fun CardEditScreen(
             TopAppBar(
                 title = { Text(stringResource(if (card == null) R.string.edit_new_title else R.string.edit_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
+                    BackButton(onBack)
                 },
                 actions = { TextButton(onClick = ::save) { Text(stringResource(R.string.save)) } },
             )
@@ -181,6 +189,16 @@ fun CardEditScreen(
                     (NEW_STORE to stringResource(R.string.edit_new_store)),
                 onSelect = { if (it == NEW_STORE) newStoreDialog = true else storeId = it },
             )
+            val store = stores.firstOrNull { it.id == storeId }
+            if (storeId == null) {
+                CategoryPicker(type, storeTypes, storeType = true) { type = it }
+            } else {
+                Text(
+                    store?.type?.let { stringResource(R.string.type_from_store, it) } ?: stringResource(R.string.type_from_store_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Row(verticalAlignment = Alignment.Top) {
                 OutlinedTextField(
@@ -216,7 +234,7 @@ fun CardEditScreen(
                 PhotoSlot(stringResource(R.string.photo_back), photoBack, loadPhoto, onAddPhoto, Modifier.weight(1f)) { photoBack = it }
             }
 
-            IconEditor(IconShape.Card, name, IconDraft(color, textColor, iconText, iconPhoto, bgColor), loadPhoto, onAddIconPhoto) {
+            IconEditor(IconShape.Card, name, IconDraft(color, textColor, iconText, iconPhoto, bgColor), loadPhoto, onAddIconPhoto, photoFront, onExtractColors) {
                 bgColor = it.bgColor
                 color = it.color
                 textColor = it.textColor
@@ -410,30 +428,6 @@ internal fun <T> Picker(label: String, selected: String, options: List<Pair<T, S
     }
 }
 
-@Composable
-internal fun ColorRow(selected: String?, noneLabel: Int = R.string.edit_no_color, onSelect: (String?) -> Unit) {
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(onClick = { onSelect(null) }) { Text(stringResource(noneLabel)) }
-        CARD_COLORS.forEach { hex ->
-            val isSelected = hex.equals(selected, ignoreCase = true)
-            Box(
-                Modifier.size(36.dp)
-                    .background(parseColor(hex)!!, CircleShape)
-                    .then(
-                        if (isSelected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                        // Contour fin pour voir le blanc sur fond clair et le gris sur fond sombre.
-                        else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                    )
-                    .clickable { onSelect(hex) },
-            )
-        }
-    }
-}
-
 /** État modifiable de l'icône d'une carte ou d'un magasin. */
 class IconDraft(
     val color: String?,
@@ -443,7 +437,7 @@ class IconDraft(
     val bgColor: String? = null,
 )
 
-/** Section « Icône » : aperçu, texte libre, petite photo, couleurs du contour et du texte. */
+/** Section « Icône » : aperçu, texte libre, petite photo, puis les trois couleurs nommées (0.6.11). */
 @Composable
 internal fun IconEditor(
     shape: IconShape,
@@ -451,6 +445,9 @@ internal fun IconEditor(
     draft: IconDraft,
     loadPhoto: PhotoLoader,
     onAddIconPhoto: PhotoInput,
+    /** Photo d'où tirer les couleurs (recto de la carte) ; sinon appareil photo ou galerie. */
+    colorPhoto: String? = null,
+    onExtractColors: ((PhotoSource, (PhotoColors.Result?) -> Unit) -> Unit)? = null,
     onChange: (IconDraft) -> Unit,
 ) {
     Text(stringResource(R.string.icon_title), style = MaterialTheme.typography.titleSmall)
@@ -468,14 +465,140 @@ internal fun IconEditor(
             onChange(IconDraft(draft.color, draft.textColor, draft.iconText, it, draft.bgColor))
         }
     }
-    Text(stringResource(R.string.edit_color), style = MaterialTheme.typography.titleSmall)
-    ColorRow(draft.color) { onChange(IconDraft(it, draft.textColor, draft.iconText, draft.iconPhoto, draft.bgColor)) }
-    Text(stringResource(R.string.edit_text_color), style = MaterialTheme.typography.titleSmall)
-    ColorRow(draft.textColor, noneLabel = R.string.edit_text_color_same) {
-        onChange(IconDraft(draft.color, it, draft.iconText, draft.iconPhoto, draft.bgColor))
+    ColorEditor(draft, colorPhoto, onExtractColors, onChange)
+}
+
+/**
+ * Couleurs de l'icône, claires et compactes (0.6.11, demande de Greg) : trois lignes nommées Contour / Lettre / Fond
+ * avec la couleur actuelle ; un appui ouvre la palette. « Couleurs depuis une photo » remplit les trois.
+ */
+@Composable
+private fun ColorEditor(
+    draft: IconDraft,
+    colorPhoto: String?,
+    onExtractColors: ((PhotoSource, (PhotoColors.Result?) -> Unit) -> Unit)?,
+    onChange: (IconDraft) -> Unit,
+) {
+    var picking by remember { mutableStateOf<Int?>(null) }
+    var fromPhotoMenu by remember { mutableStateOf(false) }
+    var extracted by remember { mutableStateOf(false) }
+    fun applyColors(r: PhotoColors.Result?) {
+        if (r == null) return
+        onChange(IconDraft(r.outline, r.letter, draft.iconText, draft.iconPhoto, r.background))
+        extracted = true
     }
-    Text(stringResource(R.string.edit_bg_color), style = MaterialTheme.typography.titleSmall)
-    ColorRow(draft.bgColor, noneLabel = R.string.edit_bg_none) {
-        onChange(IconDraft(draft.color, draft.textColor, draft.iconText, draft.iconPhoto, it))
+    val picker = rememberPhotoPicker { uri -> onExtractColors?.invoke(PhotoSource.Picked(uri), ::applyColors) }
+    Text(stringResource(R.string.color_title), style = MaterialTheme.typography.titleSmall)
+    Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))) {
+        ColorLine(stringResource(R.string.color_outline), draft.color, stringResource(R.string.edit_no_color)) { picking = 0 }
+        ColorLine(stringResource(R.string.color_letter), draft.textColor, stringResource(R.string.edit_text_color_same)) { picking = 1 }
+        ColorLine(stringResource(R.string.color_background), draft.bgColor, stringResource(R.string.edit_bg_none)) { picking = 2 }
     }
+    if (onExtractColors != null) {
+        Box {
+            OutlinedButton(
+                onClick = { if (colorPhoto != null) onExtractColors(PhotoSource.Existing(colorPhoto), ::applyColors) else fromPhotoMenu = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.color_from_photo)) }
+            DropdownMenu(expanded = fromPhotoMenu, onDismissRequest = { fromPhotoMenu = false }) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.photo_take)) }, onClick = { fromPhotoMenu = false; picker.take() })
+                DropdownMenuItem(text = { Text(stringResource(R.string.photo_pick)) }, onClick = { fromPhotoMenu = false; picker.pick() })
+            }
+        }
+        if (extracted) Text(stringResource(R.string.color_from_photo_done), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    picking?.let { which ->
+        val (label, none, current) = when (which) {
+            0 -> Triple(R.string.color_outline, R.string.edit_no_color, draft.color)
+            1 -> Triple(R.string.color_letter, R.string.edit_text_color_same, draft.textColor)
+            else -> Triple(R.string.color_background, R.string.edit_bg_none, draft.bgColor)
+        }
+        PaletteDialog(stringResource(R.string.color_pick_title, stringResource(label)), current, stringResource(none), onDismiss = { picking = null }) { hex ->
+            picking = null
+            onChange(
+                when (which) {
+                    0 -> IconDraft(hex, draft.textColor, draft.iconText, draft.iconPhoto, draft.bgColor)
+                    1 -> IconDraft(draft.color, hex, draft.iconText, draft.iconPhoto, draft.bgColor)
+                    else -> IconDraft(draft.color, draft.textColor, draft.iconText, draft.iconPhoto, hex)
+                },
+            )
+        }
+    }
+}
+
+/** Une ligne de couleur : nom, pastille de la couleur actuelle (ou le choix « vide » en texte), flèche. */
+@Composable
+private fun ColorLine(label: String, hex: String?, none: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        if (hex == null) {
+            Text(none, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Swatch(hex, 26.dp, selected = false)
+        }
+        Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 10.dp))
+    }
+}
+
+@Composable
+private fun Swatch(hex: String, size: androidx.compose.ui.unit.Dp, selected: Boolean, onClick: (() -> Unit)? = null) {
+    Box(
+        Modifier.size(size)
+            .background(parseColor(hex)!!, CircleShape)
+            .then(
+                if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                // Contour fin pour voir le blanc sur fond clair et le gris sur fond sombre.
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+            )
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+    )
+}
+
+/** Palette complète : en tête le choix « vide » (Aucune, Comme le contour, Transparent), puis les couleurs sur 2 lignes. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PaletteDialog(title: String, selected: String?, none: String, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.material3.FilterChip(selected = selected == null, onClick = { onPick(null) }, label = { Text(none) })
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    maxItemsInEachRow = 7,
+                ) {
+                    CARD_COLORS.forEach { hex -> Swatch(hex, 34.dp, hex.equals(selected, ignoreCase = true)) { onPick(hex) } }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Prise de vue ou choix d'une image dans la galerie, qui rend l'adresse de l'image. */
+internal class PhotoPicker(val take: () -> Unit, val pick: () -> Unit)
+
+@Composable
+internal fun rememberPhotoPicker(onPicked: (Uri) -> Unit): PhotoPicker {
+    val context = LocalContext.current
+    var pendingUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uri = pendingUri
+        if (ok && uri != null) onPicked(uri)
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) pendingUri = newCaptureUri(context).also { take.launch(it) }
+        else Toast.makeText(context, R.string.camera_permission_denied, Toast.LENGTH_SHORT).show()
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) onPicked(uri) }
+    return PhotoPicker(
+        take = { cameraPermission.launch(Manifest.permission.CAMERA) },
+        pick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+    )
 }

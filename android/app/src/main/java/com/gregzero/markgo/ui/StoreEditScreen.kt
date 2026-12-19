@@ -45,6 +45,9 @@ fun StoreEditScreen(
     onDelete: (Stored<Store>) -> Unit,
     onAddIconPhoto: PhotoInput,
     loadPhoto: PhotoLoader,
+    /** Types de magasin, dans l'ordre (0.6.11). */
+    storeTypes: List<String> = emptyList(),
+    onExtractColors: ((PhotoSource, (com.gregzero.markgo.core.PhotoColors.Result?) -> Unit) -> Unit)? = null,
 ) {
     val store = original?.value
     var name by rememberSaveable { mutableStateOf(store?.name ?: "") }
@@ -54,6 +57,7 @@ fun StoreEditScreen(
     var textColor by rememberSaveable { mutableStateOf(store?.textColor) }
     var bgColor by rememberSaveable { mutableStateOf(store?.bgColor) }
     var iconText by rememberSaveable { mutableStateOf(store?.iconText ?: "") }
+    var type by rememberSaveable { mutableStateOf(store?.type ?: "") }
     var iconPhoto by rememberSaveable { mutableStateOf(photos[PhotoSlot.ICON]) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -74,6 +78,7 @@ fun StoreEditScreen(
                 textColor = textColor,
                 bgColor = bgColor,
                 iconText = iconText.trim().ifEmpty { null },
+                type = type.trim().ifEmpty { null },
             ),
             original,
             mapOf(PhotoSlot.ICON to iconPhoto),
@@ -85,7 +90,7 @@ fun StoreEditScreen(
             TopAppBar(
                 title = { Text(stringResource(if (store == null) R.string.store_new_title else R.string.store_edit_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
+                    BackButton(onBack)
                 },
                 actions = {
                     if (original != null) {
@@ -115,13 +120,15 @@ fun StoreEditScreen(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),
             )
+            // Type de magasin (0.6.11) : les cartes du magasin en héritent.
+            CategoryPicker(type, storeTypes, storeType = true) { type = it }
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },
                 label = { Text(stringResource(R.string.store_address)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            IconEditor(IconShape.Store, name, IconDraft(color, textColor, iconText, iconPhoto, bgColor), loadPhoto, onAddIconPhoto) {
+            IconEditor(IconShape.Store, name, IconDraft(color, textColor, iconText, iconPhoto, bgColor), loadPhoto, onAddIconPhoto, iconPhoto, onExtractColors) {
                 bgColor = it.bgColor
                 color = it.color
                 textColor = it.textColor

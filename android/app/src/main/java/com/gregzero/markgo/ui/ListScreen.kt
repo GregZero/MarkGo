@@ -56,6 +56,7 @@ import com.gregzero.markgo.core.Snapshot
 import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.Stored
 import java.time.Instant
+import androidx.compose.ui.focus.focusRequester
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -78,6 +79,8 @@ class ListActions(
     val onArchive: (Boolean) -> Unit,
     val onCopy: (String) -> Unit,
     val onDelete: () -> Unit,
+    /** Carte du magasin de la liste, affichée pour la caisse (0.6.11) : compte l'ouverture. */
+    val onShowCard: (com.gregzero.markgo.core.Card) -> Unit = {},
     /** Mise en page de « Parcourir », réglage commun (0.6.7). */
     val layout: BrowseLayout = BrowseLayout.ROWS,
     val onSetLayout: (BrowseLayout) -> Unit = {},
@@ -124,15 +127,32 @@ fun ListScreen(
     var creating by rememberSaveable { mutableStateOf<String?>(null) }
     // Photo d'article affichée en grand : (chemin, nom de l'article).
     var viewing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var showCard by remember { mutableStateOf<com.gregzero.markgo.core.Card?>(null) }
 
     if (scanning) {
         ScanScreen(onResult = { scanning = false; actions.onScanned(it) }, onCancel = { scanning = false })
         return
     }
+    showCard?.let { card ->
+        BarcodeFullscreen(card) { showCard = null }
+        return
+    }
 
+    // Magasin rattaché, ou détecté dans le nom de la liste (0.6.11), et sa carte.
+    val store = snapshot.store(list.storeId) ?: snapshot.activeStores().filter { list.name.contains(it.name, ignoreCase = true) }.maxByOrNull { it.name.length }
+    val storeCard = store?.let { s -> snapshot.activeCards().filter { it.storeId == s.id }.sortedBy { !it.favorite }.firstOrNull() }
+        ?: snapshot.activeCards().filter { list.name.contains(it.name, ignoreCase = true) }.maxByOrNull { it.name.length }
+    val storeType = store?.type
+    // Rayons dans l'ordre des catégories, ceux du type du magasin d'abord (0.6.11).
+    val rank = remember(snapshot, storeType) { com.gregzero.markgo.core.Categories.aisleRank(snapshot, storeType) }
     fun category(item: MarkGoItem) = snapshot.product(item.productId)?.category.orEmpty()
-    val groups = todo.sortedWith(compareBy<MarkGoItem> { category(it).isEmpty() }.thenBy { category(it).lowercase() })
+    fun visible(item: MarkGoItem) = query.isBlank() || snapshot.itemName(item).contains(query.trim(), ignoreCase = true) ||
+        snapshot.product(item.productId)?.brand?.contains(query.trim(), ignoreCase = true) == true
+    val groups = todo.filter(::visible).sortedWith(compareBy<MarkGoItem> { category(it).isEmpty() }.thenBy { rank(category(it)) }.thenBy { category(it).lowercase() })
         .groupBy { category(it) }
+    val shownDone = done.filter(::visible)
     // Calculées une fois par relecture du dossier, pas à chaque recomposition (saisie, menus…).
     val suggestions = remember(snapshot, history, list.id, editable) {
         if (editable) Histories.suggestions(snapshot, history, Instant.now(), list.id).take(8) else emptyList()
@@ -143,17 +163,63 @@ fun ListScreen(
             TopAppBar(
                 title = { Text(list.name, maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = actions.onBack) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
+                    BackButton(actions.onBack)
                 },
+                // Barre du haut (0.6.11, demande de Greg) : retour, carte du magasin, loupe seulement.
                 actions = {
-                    if (editable) {
-                        // Ajouter un article, au même niveau que le scan (0.6.10, demande de Greg).
-                        IconButton(onClick = { adding = true }) { IconRes(R.drawable.ic_add, stringResource(R.string.list_add_product)) }
-                        IconButton(onClick = { scanning = true }) { IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan)) }
+                    storeCard?.let { card ->
+                        IconButton(onClick = {
+                            actions.onShowCard(card)
+                            if (card.barcode != null) showCard = card
+                        }) {
+                            EntityIcon(
+                                IconShape.Card, card.name, card.color, card.textColor, card.iconText,
+                                snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON), loadPhoto, height = 26.dp, bgColor = card.bgColor,
+                            )
+                        }
                     }
+                    IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                        IconRes(R.drawable.ic_search, stringResource(R.string.search_open), if (searching) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified)
+                    }
+                },
+            )
+        },
+        // Ajouter un article et scanner : boutons flottants en bas à droite, comme dans l'onglet Cartes (0.6.11).
+        floatingActionButton = {
+            if (editable) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.FloatingActionButton(onClick = { scanning = true }) {
+                        IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan))
+                    }
+                    androidx.compose.material3.FloatingActionButton(onClick = { adding = true }) {
+                        IconRes(R.drawable.ic_add, stringResource(R.string.list_add_product))
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+            contentPadding = PaddingValues(bottom = 168.dp),
+        ) {
+            if (searching) item {
+                val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+                SearchField(query, { query = it }, stringResource(R.string.search_items), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focus))
+                androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            }
+            item {
+                val archived = if (list.archived) stringResource(R.string.list_archived_label) else null
+                // Magasin, avancement, et les options de la liste (sorties de la barre du haut, 0.6.11).
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp)) {
+                    Text(
+                        listOfNotNull(snapshot.store(list.storeId)?.name, archived, stringResource(R.string.list_progress, done.size, items.size)).joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
                     if (!readOnly) {
                         Box {
-                            IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.action_more)) }
+                            IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.list_options)) }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.list_edit)) }, onClick = { menu = false; editList = true })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.list_copy)) }, onClick = {
@@ -170,23 +236,7 @@ fun ListScreen(
                             }
                         }
                     }
-                },
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
-            contentPadding = PaddingValues(bottom = 32.dp),
-        ) {
-            item {
-                val store = snapshot.store(list.storeId)?.name
-                val archived = if (list.archived) stringResource(R.string.list_archived_label) else null
-                Text(
-                    listOfNotNull(store, archived, stringResource(R.string.list_progress, done.size, items.size)).joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
+                }
             }
             if (suggestions.isNotEmpty()) {
                 item {
@@ -213,9 +263,9 @@ fun ListScreen(
                     ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it })
                 }
             }
-            if (done.isNotEmpty()) {
+            if (shownDone.isNotEmpty()) {
                 item(key = "done") { GroupHeader(stringResource(R.string.list_basket, done.size)) }
-                items(done, key = { it.id }) { item ->
+                items(shownDone, key = { it.id }) { item ->
                     ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it })
                 }
             }
@@ -233,6 +283,7 @@ fun ListScreen(
             layout = actions.layout,
             onLayout = actions.onSetLayout,
             onDismiss = { adding = false },
+            storeType = storeType,
             onCreate = { typed ->
                 if (BARCODE_RE.matches(typed)) {
                     adding = false
@@ -244,7 +295,7 @@ fun ListScreen(
         )
     }
     creating?.let { name ->
-        val categories = snapshot.activeProducts().mapNotNull { it.category }.distinct().sortedBy { it.lowercase() }
+        val categories = com.gregzero.markgo.core.Categories.names(snapshot, com.gregzero.markgo.core.CategoryKind.AISLE)
         QuickProductDialog(name, categories, onDismiss = { creating = null }) { n, brand, category ->
             creating = null
             actions.onCreateProduct(n, brand, category, null)
@@ -456,7 +507,7 @@ fun HistoryScreen(snapshot: Snapshot, history: History, onBack: () -> Unit) {
             TopAppBar(
                 title = { Text(stringResource(R.string.history_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
+                    BackButton(onBack)
                 },
             )
         },

@@ -37,6 +37,15 @@ class DemoDataTest {
         assertTrue("Pain de mie" in all && "Café moulu" in all && "Lait demi-écrémé" in all)
         val forList = Histories.suggestions(withDemo, history, java.time.Instant.now(), withDemo.activeLists().single().id).map { it.product.name }
         assertFalse("Lait demi-écrémé" in forList)
+        // Types de magasin et rayons (0.6.11) ; ouvertures des cartes.
+        assertEquals(listOf("Alimentation", "Bricolage", "Boulangerie", "Santé", "Culture"), Categories.names(withDemo, CategoryKind.STORE_TYPE))
+        val (linked, others) = Categories.aisles(withDemo, "Boulangerie")
+        assertEquals(listOf("Boulangerie"), linked)
+        assertEquals(listOf("Fruits et légumes", "Crèmerie", "Épicerie", "Bricolage"), others)
+        val library = withDemo.activeCards().single { it.name == "Médiathèque" }
+        assertEquals("Culture", Categories.cardType(withDemo, library))
+        assertEquals("Alimentation", Categories.cardType(withDemo, withDemo.activeCards().single { it.name == "Carte Supermarché du Centre" }))
+        assertEquals(7, history.opens.values.maxOf { it.count })
         // Chaque magasin référencé par une carte de démo existe.
         withDemo.activeCards().mapNotNull { it.storeId }.forEach { assertTrue(withDemo.store(it) != null) }
 
@@ -46,6 +55,7 @@ class DemoDataTest {
         assertFalse(DemoData.hasActive(after))
         assertTrue(after.activeLists().isEmpty() && after.activeProducts().isEmpty())
         assertTrue(after.conflicts.isEmpty())
+        assertTrue(Categories.list(after, CategoryKind.AISLE).isEmpty())
         assertEquals(listOf(mine.id), after.activeCards().map { it.id })
     }
 

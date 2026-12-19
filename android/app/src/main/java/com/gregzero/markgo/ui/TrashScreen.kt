@@ -67,7 +67,7 @@ fun TrashScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.trash_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back)) }
+                    BackButton(onBack)
                 },
                 actions = {
                     if (!isEmpty) {

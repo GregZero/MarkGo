@@ -40,6 +40,8 @@ import com.gregzero.markgo.R
 import com.gregzero.markgo.core.FolderExport
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.PhotoSlot
+import com.gregzero.markgo.core.Categories
+import com.gregzero.markgo.core.CategoryKind
 
 @Composable
 fun MarkGoApp(vm: AppViewModel = viewModel()) {
@@ -123,9 +125,9 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             banners = { Banners(folder) { vm.navigate(Screen.Problems) } },
             actions = HomeActions(
                 onSelectTab = { vm.navigate(Screen.Home(it)) },
-                onOpenCard = { vm.navigate(Screen.CardDetail(it)) },
+                onOpenCard = vm::openCard,
                 onAddCard = { vm.navigate(Screen.CardEdit(null)) },
-                onOpenStore = { vm.navigate(Screen.StoreEdit(it)) },
+                onOpenStore = { vm.navigate(Screen.StoreDetail(it)) },
                 onAddStore = { vm.navigate(Screen.StoreEdit(null)) },
                 onRefresh = vm::reload,
                 onChangeFolder = pickFolder,
@@ -133,7 +135,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onRemoveDemo = vm::removeDemoData,
                 onImportLoyalty = { importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
                 onOpenTrash = { vm.navigate(Screen.Trash) },
-                onOpenProduct = { vm.navigate(Screen.ProductEdit(it)) },
+                onOpenProduct = { vm.navigate(Screen.ProductDetail(it)) },
                 onAddProduct = { vm.navigate(Screen.ProductEdit(null)) },
                 onOpenList = { vm.navigate(Screen.ListView(it)) },
                 onCreateList = { name, storeId -> vm.saveList(name, storeId, null) },
@@ -151,11 +153,52 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onSetLayout = vm::setLayout,
                 onSetPhotoSize = vm::setPhotoSize,
                 onShrinkPhotos = vm::shrinkPhotos,
+                cardDisplay = state.cardDisplay,
+                onSetCardDisplay = vm::setCardDisplay,
+                onOpenCategories = { vm.navigate(Screen.Categories) },
             ),
             lists = sortedLists(snapshot, state.lastListId),
             lastListId = state.lastListId,
             loadPhoto = vm::loadPhoto,
+            history = folder.history,
         )
+        Screen.Categories -> CategoriesScreen(snapshot, folder.readOnly, onBack = { vm.back() }, onEdit = vm::editCategories)
+        is Screen.StoreDetail -> {
+            val store = snapshot.store(screen.id)
+            if (store == null) {
+                LaunchedEffect(screen.id) { vm.navigate(Screen.Home(Tab.Stores)) }
+            } else {
+                StoreDetailScreen(
+                    store = store,
+                    snapshot = snapshot,
+                    readOnly = folder.readOnly,
+                    loadPhoto = vm::loadPhoto,
+                    onBack = { vm.back() },
+                    onEdit = { vm.navigate(Screen.StoreEdit(store.id)) },
+                    onOpenCard = vm::openCard,
+                    onOpenList = { vm.navigate(Screen.ListView(it)) },
+                )
+            }
+        }
+        is Screen.ProductDetail -> {
+            val product = snapshot.product(screen.id)
+            if (product == null) {
+                LaunchedEffect(screen.id) { vm.navigate(Screen.Home(Tab.Products)) }
+            } else {
+                ProductDetailScreen(
+                    product = product,
+                    snapshot = snapshot,
+                    history = folder.history,
+                    readOnly = folder.readOnly,
+                    loadPhoto = vm::loadPhoto,
+                    lists = sortedLists(snapshot, state.lastListId),
+                    lastListId = state.lastListId,
+                    onBack = { vm.back() },
+                    onEdit = { vm.navigate(Screen.ProductEdit(product.id, addToList = screen.listId)) },
+                    onAddToList = vm::addToList,
+                )
+            }
+        }
         Screen.Trash -> TrashScreen(
             snapshot = snapshot,
             loadPhoto = vm::loadPhoto,
@@ -185,7 +228,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     original = stored,
                     preset = screen.barcode,
                     stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
-                    categories = snapshot.activeProducts().mapNotNull { it.category }.distinct().sortedBy { it.lowercase() },
+                    categories = Categories.names(snapshot, CategoryKind.AISLE),
                     photo = screen.id?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it, PhotoSlot.PHOTO) },
                     onBack = { vm.back() },
                     onSave = { product, original, photos -> vm.saveProduct(product, original, photos, screen.addToList, screen.check) },
@@ -220,7 +263,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         onCheck = { itemId, checked -> vm.setChecked(id, itemId, checked) },
                         onSaveItem = { item, stored -> vm.saveItem(id, item, stored) },
                         onDeleteItem = { vm.deleteItem(id, it) },
-                        onOpenProduct = { vm.navigate(Screen.ProductEdit(it)) },
+                        onOpenProduct = { vm.navigate(Screen.ProductDetail(it, id)) },
+                        onShowCard = { vm.recordOpen(it.id) },
                         onAddToCatalogue = { vm.addToCatalogue(id, it) },
                         onCreateProduct = { name, brand, category, qty -> vm.createProductAndAdd(id, name, brand, category, qty) },
                         onScanned = { vm.scanInList(id, it) },
@@ -264,6 +308,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onAddPhoto = vm::addPhoto,
             onAddIconPhoto = vm::addIconPhoto,
             loadPhoto = vm::loadPhoto,
+            storeTypes = Categories.names(snapshot, CategoryKind.STORE_TYPE),
+            onExtractColors = vm::extractColors,
         )
         is Screen.StoreEdit -> {
             val stored = screen.id?.let { id -> snapshot.stores[id]?.takeUnless { it.value.isDeleted } }
@@ -278,6 +324,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onDelete = vm::deleteStore,
                     onAddIconPhoto = vm::addIconPhoto,
                     loadPhoto = vm::loadPhoto,
+                    storeTypes = Categories.names(snapshot, CategoryKind.STORE_TYPE),
+                    onExtractColors = vm::extractColors,
                 )
             }
         }

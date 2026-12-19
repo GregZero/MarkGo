@@ -58,6 +58,8 @@ data class Card(
     val iconText: String? = null,
     val notes: String? = null,
     val favorite: Boolean = false,
+    /** Type de magasin d'une carte sans magasin (depuis 0.6.11) ; sinon celui du magasin (DATA_FORMAT.md § 4.1). */
+    val type: String? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
@@ -82,6 +84,8 @@ data class Store(
     /** Texte court affiché dans l'icône à la place de l'initiale (DATA_FORMAT.md § 4.1). */
     val iconText: String? = null,
     val notes: String? = null,
+    /** Type de magasin (Alimentation, Bricolage…), nom d'une catégorie `storeType` (depuis 0.6.11). */
+    val type: String? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
@@ -128,6 +132,28 @@ data class ListItem(
     val checked: Boolean = false,
     val checkedAt: Instant? = null,
     val notes: String? = null,
+    override val createdAt: Instant,
+    override val updatedAt: Instant,
+    override val deletedAt: Instant? = null,
+    override val demo: Boolean = false,
+) : Entity
+
+/** Familles de catégories (DATA_FORMAT.md § 4.6). */
+object CategoryKind {
+    /** Type de magasin : porté par les magasins, et par les cartes sans magasin. */
+    const val STORE_TYPE = "storeType"
+    /** Rayon d'article : porté par les articles du catalogue (champ `category`). */
+    const val AISLE = "aisle"
+}
+
+/** Catégorie (`categories/<id>.json`, depuis 0.6.11) : nom, position, et pour un rayon les types de magasin où il se trouve. */
+@Serializable
+data class Category(
+    override val id: String,
+    val kind: String,
+    val name: String,
+    val order: Double? = null,
+    val storeTypes: List<String>? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
