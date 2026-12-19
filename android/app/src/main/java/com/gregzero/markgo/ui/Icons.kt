@@ -43,12 +43,12 @@ enum class IconShape(val width: Float, val letterY: Float, val inner: Inner) {
     /** Boutique : toit trapézoïdal au-dessus d'un corps ouvert. */
     Store(100f, 51f, Inner(14f, 28f, 72f, 46f)),
     /** Page au coin corné, petite coche en haut, texte plus bas. */
-    List(82f, 54f, Inner(8f, 27f, 66f, 46f)),
-    /** Simple rectangle arrondi, pour un article du catalogue (0.5.1). */
-    Product(72f, 40f, Inner(8f, 8f, 56f, 64f)),
+    List(100f, 54f, Inner(8f, 27f, 84f, 46f)),
+    /** Simple rectangle arrondi, pour un article du catalogue (0.5.1) ; même largeur que les cartes depuis 0.6.13. */
+    Product(100f, 40f, Inner(8f, 8f, 84f, 64f)),
 }
 
-private fun productRect() = Path().apply { addRoundRect(RoundRect(0f, 0f, 72f, 80f, CornerRadius(8f))) }
+private fun productRect() = Path().apply { addRoundRect(RoundRect(0f, 0f, 100f, 80f, CornerRadius(8f))) }
 
 private const val VIEW_HEIGHT = 80f
 private const val STROKE = 4f
@@ -63,8 +63,8 @@ private fun IconShape.paths(): kotlin.collections.List<Path> = when (this) {
         Path().apply { moveTo(7f, 22f); lineTo(7f, 80f); lineTo(93f, 80f); lineTo(93f, 22f) },
     )
     IconShape.List -> listOf(
-        Path().apply { moveTo(0f, 0f); lineTo(62f, 0f); lineTo(82f, 20f); lineTo(82f, 80f); lineTo(0f, 80f); close() },
-        Path().apply { moveTo(62f, 0f); lineTo(62f, 20f); lineTo(82f, 20f) },
+        Path().apply { moveTo(0f, 0f); lineTo(80f, 0f); lineTo(100f, 20f); lineTo(100f, 80f); lineTo(0f, 80f); close() },
+        Path().apply { moveTo(80f, 0f); lineTo(80f, 20f); lineTo(100f, 20f) },
         Path().apply { moveTo(10f, 16f); lineTo(15f, 21f); lineTo(25f, 11f) },
         Path().apply { moveTo(32f, 16f); lineTo(50f, 16f) },
     )
@@ -79,7 +79,7 @@ private fun IconShape.fills(): kotlin.collections.List<Path> = when (this) {
         Path().apply { moveTo(7f, 22f); lineTo(7f, 80f); lineTo(93f, 80f); lineTo(93f, 22f); close() },
     )
     IconShape.List -> listOf(
-        Path().apply { moveTo(0f, 0f); lineTo(62f, 0f); lineTo(82f, 20f); lineTo(82f, 80f); lineTo(0f, 80f); close() },
+        Path().apply { moveTo(0f, 0f); lineTo(80f, 0f); lineTo(100f, 20f); lineTo(100f, 80f); lineTo(0f, 80f); close() },
     )
     IconShape.Product -> listOf(productRect())
 }

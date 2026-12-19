@@ -170,16 +170,16 @@
   const ICON_SHAPES = {
     card: { width: 100, letterY: 49, fills: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z"], paths: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z", "M0 18 H100"] },
     store: { width: 100, letterY: 51, fills: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22 Z"], paths: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22"] },
-    list: { width: 82, letterY: 54, fills: ["M0 0 H62 L82 20 V80 H0 Z"], paths: ["M0 0 H62 L82 20 V80 H0 Z", "M62 0 V20 H82", "M10 16 l5 5 l10 -10", "M32 16 H50"] },
-    product: { width: 72, letterY: 40, fills: ["M8 0 H64 A8 8 0 0 1 72 8 V72 A8 8 0 0 1 64 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"], paths: ["M8 0 H64 A8 8 0 0 1 72 8 V72 A8 8 0 0 1 64 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"] },
+    list: { width: 100, letterY: 54, fills: ["M0 0 H80 L100 20 V80 H0 Z"], paths: ["M0 0 H80 L100 20 V80 H0 Z", "M80 0 V20 H100", "M10 16 l5 5 l10 -10", "M32 16 H50"] },
+    product: { width: 100, letterY: 40, fills: ["M8 0 H92 A8 8 0 0 1 100 8 V72 A8 8 0 0 1 92 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"], paths: ["M8 0 H92 A8 8 0 0 1 100 8 V72 A8 8 0 0 1 92 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"] },
   };
 
   // Zone de la photo d'icône et largeur utile du texte, par forme (mêmes valeurs qu'Android, Icons.kt).
   const ICON_INNER = {
     card: { x: 8, y: 25, w: 84, h: 48 },
     store: { x: 14, y: 28, w: 72, h: 46 },
-    list: { x: 8, y: 27, w: 66, h: 46 },
-    product: { x: 8, y: 8, w: 56, h: 64 },
+    list: { x: 8, y: 27, w: 84, h: 46 },
+    product: { x: 8, y: 8, w: 84, h: 64 },
   };
   let clipId = 0;
   const ICON_DIRS = { card: "cards", store: "stores", list: "lists", product: "products" };
