@@ -370,7 +370,7 @@
     <string name="type_new_title">Nouveau type de magasin</string>
     <string name="type_unset">Aucun type</string>
     <string name="type_from_store">Type : %1$s (celui du magasin)</string>
-    <string name="type_from_store_none">Type : celui du magasin (aucun pour l'instant)</string>
+    <string name="type_from_store_none">Type : celui du magasin (aucun pour l\'instant)</string>
     <string name="aisles_other">Autres rayons</string>
     <string name="cards_section">Cartes</string>
     <string name="card_info_title">Infos sous le nom</string>
@@ -391,10 +391,10 @@
     <string name="never_opened">Jamais ouverte</string>
     <string name="categories_menu">Catégories…</string>
     <string name="categories_title">Catégories</string>
-    <string name="categories_hint">Les types de magasin se mettent sur les magasins (une carte sans magasin a le sien). Chaque rayon peut être lié aux types de magasin où on le trouve : une liste rattachée à un magasin propose d'abord ces rayons.</string>
+    <string name="categories_hint">Les types de magasin se mettent sur les magasins (une carte sans magasin a le sien). Chaque rayon peut être lié aux types de magasin où on le trouve : une liste rattachée à un magasin propose d\'abord ces rayons.</string>
     <string name="categories_store_types">Types de magasin</string>
     <string name="categories_aisles">Rayons</string>
-    <string name="categories_empty">Aucune pour l'instant.</string>
+    <string name="categories_empty">Aucune pour l\'instant.</string>
     <string name="category_add">+ Ajouter</string>
     <string name="category_rename">Renommer</string>
     <string name="category_merge">Fusionner avec…</string>
@@ -403,7 +403,7 @@
     <string name="category_links">Types de magasin…</string>
     <string name="category_links_title">Où trouve-t-on « %1$s » ?</string>
     <string name="category_delete_title">Supprimer « %1$s » ?</string>
-    <string name="category_delete_text">Les éléments qui la portent n'auront plus de catégorie.</string>
+    <string name="category_delete_text">Les éléments qui la portent n\'auront plus de catégorie.</string>
     <string name="category_up">Monter</string>
     <string name="category_down">Descendre</string>
     <plurals name="count_uses">
