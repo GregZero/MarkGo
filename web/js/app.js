@@ -974,14 +974,15 @@
    * avec leur pastille ; un clic ouvre la palette. « Couleurs depuis une photo » part de `colorPhoto()` (recto d'une
    * carte, icône d'un magasin) ou d'un fichier choisi. Met à jour draft.color, draft.textColor et draft.bgColor.
    */
-  function iconColors(kind, draft, form, colorPhoto) {
+  function iconColors(kind, draft, form, colorPhoto, { simple = false } = {}) {
     const preview = el("div", { class: "icon-preview" });
     const paint = () => {
       const val = (n) => {
         const input = form.elements.namedItem(n);
         return input ? input.value : null;
       };
-      preview.replaceChildren(icon(kind, { ...draft, name: val("name") || draft.name || "?", iconText: val("iconText"), iconSrc: draft.photos.icon }, 48));
+      // Article (0.6.13) : couleurs seulement, l'icône montre la photo de l'article.
+      preview.replaceChildren(icon(kind, { ...draft, name: val("name") || draft.name || "?", iconText: simple ? null : val("iconText"), iconSrc: simple ? draft.photos.photo : draft.photos.icon }, 48));
       for (const line of lines.children) line.paint && line.paint();
     };
     const line = (label, key, noneTitle) => {
@@ -1022,6 +1023,7 @@
     const fromPhoto = el("button", { type: "button", class: "link", onclick: () => (colorPhoto && colorPhoto() ? extract(colorPhoto()) : fileInput.click()) }, "Couleurs depuis une photo");
     form.addEventListener("input", paint);
     setTimeout(paint);
+    if (simple) return [el("h3", {}, "Icône"), el("div", { class: "icon-row" }, preview), el("div", { class: "label" }, "Couleurs"), lines, el("div", {}, fromPhoto, fileInput), status];
     return [
       el("h3", {}, "Icône"),
       el(
@@ -1903,6 +1905,7 @@
       offStatus,
       el("div", { class: "two" }, categoryField, input("Unité par défaut", "defaultUnit", draft.defaultUnit, { placeholder: "kg, paquet…" })),
       el("label", { class: "input" }, el("span", {}, "Magasin habituel"), storeSelect),
+      ...iconColors("product", draft, form, () => draft.photos.photo, { simple: true }),
       textarea("Notes (taille, goût…)", "notes", draft.notes),
       el(
         "div",
@@ -1928,6 +1931,9 @@
           defaultUnit: value("defaultUnit"),
           storeId: value("storeId"),
           notes: value("notes"),
+          color: draft.color || null,
+          textColor: draft.textColor || null,
+          bgColor: draft.bgColor || null,
         };
         const saved = await core.save(folder, "products", isNew ? core.create(fields) : { ...product, ...fields });
         await applyPhotos("products", saved.id, draft.photos);

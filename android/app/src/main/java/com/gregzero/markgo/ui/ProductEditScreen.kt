@@ -76,6 +76,7 @@ fun ProductEditScreen(
     /** Recherche Open Food Facts : code, puis (produit, clé de la photo, erreur). */
     onLookup: (String, (OffProduct?, String?, String?) -> Unit) -> Unit = { _, _ -> },
     photoBytes: suspend (String) -> ByteArray? = { null },
+    onExtractColors: ((PhotoSource, (com.gregzero.markgo.core.PhotoColors.Result?) -> Unit) -> Unit)? = null,
 ) {
     val product = original?.value
     val context = LocalContext.current
@@ -91,6 +92,9 @@ fun ProductEditScreen(
     var storeId by rememberSaveable { mutableStateOf(product?.storeId) }
     var notes by rememberSaveable { mutableStateOf(product?.notes ?: "") }
     var photoKey by rememberSaveable { mutableStateOf(photo) }
+    var color by rememberSaveable { mutableStateOf(product?.color) }
+    var textColor by rememberSaveable { mutableStateOf(product?.textColor) }
+    var bgColor by rememberSaveable { mutableStateOf(product?.bgColor) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -111,6 +115,9 @@ fun ProductEditScreen(
                 defaultUnit = unit.clean(),
                 storeId = storeId,
                 notes = notes.clean(),
+                color = color,
+                textColor = textColor,
+                bgColor = bgColor,
             ),
             original,
             mapOf(PhotoSlot.PHOTO to photoKey),
@@ -285,6 +292,17 @@ fun ProductEditScreen(
                 options = listOf<Pair<String?, String>>(null to stringResource(R.string.product_no_store)) + stores.map { it.id to it.name },
                 onSelect = { storeId = it },
             )
+            // Couleurs de l'icône, comme les cartes et les magasins (0.6.13, demande de Greg) ; « depuis une photo » part
+            // de la photo de l'article.
+            Text(stringResource(R.string.icon_title), style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                EntityIcon(IconShape.Product, name.ifBlank { "?" }, color, textColor, null, photoKey, loadPhoto, height = 48.dp, bgColor = bgColor)
+            }
+            ColorEditor(IconDraft(color, textColor, "", null, bgColor), photoKey, onExtractColors) {
+                color = it.color
+                textColor = it.textColor
+                bgColor = it.bgColor
+            }
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },

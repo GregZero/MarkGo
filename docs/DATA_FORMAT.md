@@ -143,6 +143,9 @@ Catalogue des produits achetés régulièrement, affiché dans la section « Art
 | `category` | chaîne | non | Rayon, par son nom (ex. « Crèmerie ») ; voir § 4.6 |
 | `defaultUnit` | chaîne | non | Unité proposée par défaut (ex. « kg », « paquet ») |
 | `storeId` | UUID | non | Magasin habituel (depuis 0.5.0) |
+| `color` | chaîne | non | Couleur du contour de l'icône, `#RRGGBB` (depuis 0.6.13) |
+| `textColor` | chaîne | non | Couleur de l'initiale, `#RRGGBB` ; absente : même couleur que `color` (depuis 0.6.13) |
+| `bgColor` | chaîne | non | Couleur de fond de l'icône, `#RRGGBB` ; absente : transparent (depuis 0.6.13) |
 | `notes` | chaîne | non | Notes libres |
 
 ### 4.4 Liste de courses (`lists/<listId>/_list.json`)

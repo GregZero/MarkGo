@@ -179,7 +179,7 @@ fun ProductDetailScreen(
                 // Un appui sur la photo l'affiche en grand.
                 Box(if (photo != null) Modifier.clickable { viewing = true } else Modifier) {
                     if (photo != null) PhotoThumb(photo, loadPhoto, Modifier.width(120.dp), 1f, true) { viewing = true }
-                    else EntityIcon(IconShape.Product, product.name, null, null, null, null, loadPhoto, height = 72.dp)
+                    else EntityIcon(IconShape.Product, product.name, product.color, product.textColor, null, null, loadPhoto, height = 72.dp, bgColor = product.bgColor)
                 }
                 Column(Modifier.weight(1f)) {
                     Text(product.name, style = MaterialTheme.typography.headlineSmall)

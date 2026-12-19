@@ -485,7 +485,7 @@ internal fun IconEditor(
  * avec la couleur actuelle ; un appui ouvre la palette. « Couleurs depuis une photo » remplit les trois.
  */
 @Composable
-private fun ColorEditor(
+internal fun ColorEditor(
     draft: IconDraft,
     colorPhoto: String?,
     onExtractColors: ((PhotoSource, (PhotoColors.Result?) -> Unit) -> Unit)?,

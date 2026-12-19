@@ -244,7 +244,8 @@
     const apples = await product("Pommes", { category: "Fruits et légumes", defaultUnit: "kg", storeId: supermarket.id });
     // Photo d'article (0.6.4), pour essayer l'affichage en grand.
     await core.savePhoto(folder, core.photoPath("products", apples.id, "photo"), Uint8Array.from(atob(DEMO_APPLES_JPEG), (c) => c.charCodeAt(0)));
-    const bread = await product("Pain de mie", { category: "Boulangerie", storeId: bakery.id });
+    // Icône en couleurs (0.6.13) : contour orange, fond blanc.
+    const bread = await product("Pain de mie", { category: "Boulangerie", storeId: bakery.id, color: "#F57C00", bgColor: "#FFFFFF" });
     await product("Ampoules LED", { brand: "Lumi", category: "Bricolage", barcode: ean13("200000000104"), storeId: diy.id });
 
     const DAY = 86400000;

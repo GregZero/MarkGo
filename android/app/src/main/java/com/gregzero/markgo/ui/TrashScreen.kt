@@ -124,7 +124,7 @@ fun TrashScreen(
                 items(products, key = { "p" + it.value.id }) { stored ->
                     val p = stored.value
                     TrashRow(
-                        icon = { EntityIcon(IconShape.Product, p.name, null, null, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), loadPhoto, height = 32.dp) },
+                        icon = { EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), loadPhoto, height = 32.dp, bgColor = p.bgColor) },
                         name = p.name,
                         date = day(p.deletedAt),
                         onRestore = { onRestoreProduct(stored) },

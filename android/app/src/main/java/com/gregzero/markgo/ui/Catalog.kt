@@ -288,7 +288,7 @@ internal fun BrowseDialog(
                                 ListItem(
                                     leadingContent = {
                                         Box(if (ph != null) Modifier.clickable { viewing = ph to p.name } else Modifier) {
-                                            EntityIcon(IconShape.Product, p.name, null, null, null, ph, loadPhoto, height = 52.dp)
+                                            EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, ph, loadPhoto, height = 52.dp, bgColor = p.bgColor)
                                         }
                                     },
                                     headlineContent = { Text(p.name) },
@@ -366,7 +366,7 @@ internal fun BrowseDialog(
                                     val isIn = p.id in inList
                                     ListItem(
                                         modifier = Modifier.clickable(enabled = !isIn) { add(p) },
-                                        leadingContent = { EntityIcon(IconShape.Product, p.name, null, null, null, photo(p), loadPhoto, height = 36.dp) },
+                                        leadingContent = { EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, photo(p), loadPhoto, height = 36.dp, bgColor = p.bgColor) },
                                         headlineContent = { Text(p.name) },
                                         trailingContent = {
                                             Text(

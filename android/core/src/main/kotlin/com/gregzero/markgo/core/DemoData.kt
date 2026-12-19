@@ -65,10 +65,10 @@ object DemoData {
         }
 
         // Articles, listes et historique (0.5.0, complétés en 0.5.1) : tous les modules ont des exemples.
-        fun product(name: String, category: String, barcode: String? = null, store: Store? = null, unit: String? = null, brand: String? = null) =
+        fun product(name: String, category: String, barcode: String? = null, store: Store? = null, unit: String? = null, brand: String? = null, color: String? = null, bgColor: String? = null) =
             Product(
                 id = newId(), name = name, brand = brand, category = category, barcode = barcode?.let { Barcode(ean(it), "EAN_13") },
-                storeId = store?.id, defaultUnit = unit, createdAt = now, updatedAt = now, demo = true,
+                storeId = store?.id, defaultUnit = unit, color = color, bgColor = bgColor, createdAt = now, updatedAt = now, demo = true,
             ).also { folder.saveProduct(it) }
 
         val milk = product("Lait demi-écrémé", "Crèmerie", "200000000101", supermarket, brand = "Ferme du Val")
@@ -77,7 +77,8 @@ object DemoData {
         val apples = product("Pommes", "Fruits et légumes", store = supermarket, unit = "kg")
         // Photo d'article (0.6.4), pour essayer l'affichage en grand.
         folder.savePhoto(photoPath(MarkGoFolder.PRODUCTS, apples.id, PhotoSlot.PHOTO), java.util.Base64.getDecoder().decode(APPLES_JPEG))
-        val bread = product("Pain de mie", "Boulangerie", store = bakery)
+        // Icône en couleurs (0.6.13) : contour orange, fond blanc.
+        val bread = product("Pain de mie", "Boulangerie", store = bakery, color = "#F57C00", bgColor = "#FFFFFF")
         product("Ampoules LED", "Bricolage", "200000000104", diy, brand = "Lumi")
 
         fun items(list: ShoppingList, vararg items: ListItem) = items.forEachIndexed { i, item ->

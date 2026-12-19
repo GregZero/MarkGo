@@ -534,7 +534,7 @@ private fun LazyListScope.products(
         key = p.id,
         title = p.name,
         subtitle = listOfNotNull(labels.demo.takeIf { p.demo }, p.brand, subtitle(p).ifEmpty { null }).joinToString(" · "),
-        icon = { h -> EntityIcon(IconShape.Product, p.name, null, null, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), style.loadPhoto, height = h) },
+        icon = { h -> EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), style.loadPhoto, height = h, bgColor = p.bgColor) },
         photo = snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO),
         // Un appui ouvre la fiche de l'article (0.6.11) ; appui long : ajouter à une liste (0.5.1).
         onClick = { onOpen(p.id) },

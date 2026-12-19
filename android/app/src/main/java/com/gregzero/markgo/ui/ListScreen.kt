@@ -344,7 +344,7 @@ private fun ItemRow(
         trailingContent = if (photo != null && product != null) {
             {
                 Box(Modifier.clickable { onPhoto(photo to product.name) }.padding(4.dp)) {
-                    EntityIcon(IconShape.Product, product.name, null, null, null, photo, loadPhoto, height = 40.dp)
+                    EntityIcon(IconShape.Product, product.name, product.color, product.textColor, null, photo, loadPhoto, height = 40.dp, bgColor = product.bgColor)
                 }
             }
         } else null,

@@ -104,6 +104,10 @@ data class Product(
     /** Magasin habituel (depuis 0.5.0). */
     val storeId: String? = null,
     val notes: String? = null,
+    /** Couleurs de l'icône, comme les cartes et les magasins (depuis 0.6.13). */
+    val color: String? = null,
+    val textColor: String? = null,
+    val bgColor: String? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,

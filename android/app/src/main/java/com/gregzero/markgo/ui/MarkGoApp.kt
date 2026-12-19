@@ -254,6 +254,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onAddToList = vm::addToList,
                     onLookup = vm::lookupOpenFoodFacts,
                     photoBytes = vm::photoBytes,
+                    onExtractColors = vm::extractColors,
                 )
             }
         }
