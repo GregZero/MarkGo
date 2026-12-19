@@ -152,7 +152,9 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onAddProduct = { vm.navigate(Screen.ProductEdit(null)) },
                 onOpenList = { vm.navigate(Screen.ListView(it)) },
                 onCreateList = { name, storeId -> vm.saveList(name, storeId, null) },
-                onOpenHistory = { vm.navigate(Screen.History) },
+                listsHistory = state.listsHistory,
+                onSetListsHistory = vm::setListsHistory,
+                onOpenCheckout = { vm.navigate(Screen.Checkout(it)) },
                 onAddToList = vm::addToList,
                 onOpenProblems = { vm.navigate(Screen.Problems) },
                 onExport = { exportLauncher.launch(FolderExport.fileName()) },
@@ -191,6 +193,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onEdit = { vm.navigate(Screen.StoreEdit(store.id)) },
                     onOpenCard = vm::openCard,
                     onOpenList = { vm.navigate(Screen.ListView(it)) },
+                    onOpenCheckout = { vm.navigate(Screen.Checkout(it)) },
                 )
             }
         }
@@ -210,6 +213,27 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onBack = { vm.back() },
                     onEdit = { vm.navigate(Screen.ProductEdit(product.id, addToList = screen.listId)) },
                     onAddToList = vm::addToList,
+                    onOpenCheckout = { vm.navigate(Screen.Checkout(it)) },
+                )
+            }
+        }
+        is Screen.Checkout -> {
+            val stored = snapshot.checkouts[screen.id]?.takeUnless { it.value.isDeleted }
+            if (stored == null) {
+                LaunchedEffect(screen.id) { vm.navigate(Screen.Home(Tab.Lists)) }
+            } else {
+                CheckoutScreen(
+                    original = stored,
+                    snapshot = snapshot,
+                    readOnly = folder.readOnly,
+                    stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
+                    loadPhoto = vm::loadPhoto,
+                    onAddTicket = vm::addTicketPhoto,
+                    browseLayout = state.layouts[LayoutScreen.BROWSE] ?: BrowseLayout.ROWS,
+                    onBrowseLayout = { vm.setLayout(LayoutScreen.BROWSE, it) },
+                    onBack = { vm.back() },
+                    onSave = { c, ticket -> vm.saveCheckout(c, stored, ticket) },
+                    onDelete = { vm.deleteCheckout(stored) },
                 )
             }
         }
@@ -224,7 +248,6 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onEmpty = vm::emptyTrash,
         )
         Screen.Performance -> PerfScreen(snapshot, onBack = { vm.back() })
-        Screen.History -> HistoryScreen(snapshot, folder.history, onBack = { vm.back() })
         Screen.Problems -> ProblemsScreen(
             snapshot = snapshot,
             readOnly = folder.readOnly,
@@ -289,6 +312,9 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         onDelete = { vm.deleteList(listFolder.list) },
                         layout = state.layouts[LayoutScreen.BROWSE] ?: BrowseLayout.ROWS,
                         onSetLayout = { vm.setLayout(LayoutScreen.BROWSE, it) },
+                        onStep = { product, delta -> vm.stepInList(id, product, delta) },
+                        onCheckout = { storeId, total, otherItems, ticket -> vm.checkout(id, storeId, total, otherItems, ticket) },
+                        onAddTicket = vm::addTicketPhoto,
                     ),
                 )
             }

@@ -58,7 +58,6 @@ import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.Stored
 import java.time.Instant
 import androidx.compose.ui.focus.focusRequester
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -85,6 +84,11 @@ class ListActions(
     /** Mise en page de « Parcourir », réglage commun (0.6.7). */
     val layout: BrowseLayout = BrowseLayout.ROWS,
     val onSetLayout: (BrowseLayout) -> Unit = {},
+    /** « − quantité + » de Parcourir (0.6.15). */
+    val onStep: (Product, Double) -> Unit = { _, _ -> },
+    /** Passer en caisse (0.6.15) : magasin, total, articles hors liste, photo du ticket. */
+    val onCheckout: (String?, Double?, Boolean, String?) -> Unit = { _, _, _, _ -> },
+    val onAddTicket: PhotoInput = { _, _ -> },
 )
 
 /** Quantité affichée : « 2 », « 1,5 kg ». */
@@ -131,6 +135,7 @@ fun ListScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var showCard by remember { mutableStateOf<com.gregzero.markgo.core.Card?>(null) }
+    var checkingOut by rememberSaveable { mutableStateOf(false) }
 
     if (scanning) {
         ScanScreen(onResult = { scanning = false; actions.onScanned(it) }, onCancel = { scanning = false })
@@ -266,6 +271,12 @@ fun ListScreen(
             }
             if (shownDone.isNotEmpty()) {
                 item(key = "done") { GroupHeader(stringResource(R.string.list_basket, done.size)) }
+                if (editable) item(key = "checkout") {
+                    androidx.compose.material3.Button(
+                        onClick = { checkingOut = true },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) { Text(stringResource(R.string.checkout_action)) }
+                }
                 items(shownDone, key = { it.id }) { item ->
                     ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it })
                 }
@@ -274,13 +285,11 @@ fun ListScreen(
     }
 
     if (adding && editable) {
-        // Choisir un article (recherche, rayon) ou le créer s'il n'existe pas.
-        val inList = todo.mapNotNull { i -> i.productId?.let { pid -> folder.items[i.id]?.let { pid to it } } }.toMap()
+        // Choisir un article (recherche, rayon) ou le créer s'il n'existe pas ; « − quantité + » sur chaque ligne.
+        val quantities = items.filter { it.productId != null }.groupBy { it.productId!! }.mapValues { (_, l) -> l.sumOf { it.quantity ?: 1.0 } }
         BrowseDialog(
-            snapshot, list.name, inList, loadPhoto,
-            onAdd = { actions.onAdd(it, null, null) },
-            onSaveItem = actions.onSaveItem,
-            onRemoveItem = actions.onDeleteItem,
+            snapshot, list.name, quantities, loadPhoto,
+            onStep = actions.onStep,
             layout = actions.layout,
             onLayout = actions.onSetLayout,
             onDismiss = { adding = false },
@@ -306,6 +315,15 @@ fun ListScreen(
     editing?.let { id ->
         val stored = folder.items[id]
         if (stored == null) editing = null else ItemDialog(snapshot, stored, actions, onDismiss = { editing = null })
+    }
+    if (checkingOut) {
+        CheckoutDialog(
+            snapshot, list.id, list.storeId, done.map { snapshot.itemName(it) }, stores, loadPhoto, actions.onAddTicket,
+            onDismiss = { checkingOut = false },
+        ) { storeId, total, otherItems, ticket ->
+            checkingOut = false
+            actions.onCheckout(storeId, total, otherItems, ticket)
+        }
     }
     if (editList) {
         ListEditDialog(folder.list.value, stores, onDismiss = { editList = false }) { name, storeId ->
@@ -527,49 +545,4 @@ fun ListEditDialog(list: ShoppingList?, stores: List<Store>, onDismiss: () -> Un
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
-}
-
-/** Historique des achats (DATA_FORMAT.md § 8), du plus récent au plus ancien, par jour. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun HistoryScreen(snapshot: Snapshot, history: History, onBack: () -> Unit) {
-    val format = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.FRANCE)
-    val byDay = history.purchases.asReversed().take(200).groupBy { format.format(it.at.atZone(ZoneId.systemDefault())) }
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.history_title)) },
-                navigationIcon = {
-                    BackButton(onBack)
-                },
-            )
-        },
-    ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
-            item {
-                Text(
-                    stringResource(R.string.history_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-            if (byDay.isEmpty()) {
-                item { Text(stringResource(R.string.history_empty), modifier = Modifier.fillMaxWidth().padding(32.dp)) }
-            }
-            byDay.forEach { (day, purchases) ->
-                item(key = "d:$day") { GroupHeader(day) }
-                items(purchases, key = { it.id }) { p ->
-                    val name = snapshot.product(p.productId)?.name ?: p.name ?: "?"
-                    val detail = listOfNotNull(quantityText(p.quantity, null), snapshot.store(p.storeId)?.name).joinToString(" · ")
-                    ListItem(
-                        headlineContent = { Text(name) },
-                        supportingContent = if (detail.isNotEmpty()) {
-                            { Text(detail) }
-                        } else null,
-                    )
-                }
-            }
-        }
-    }
 }

@@ -258,9 +258,6 @@
     <string name="list_delete_text">« %1$s » ira dans la corbeille.</string>
     <string name="list_already">« %1$s » est déjà dans la liste.</string>
     <string name="scan_checked">« %1$s » coché.</string>
-    <string name="history_title">Historique des achats</string>
-    <string name="history_hint">Chaque article coché est noté ici, sur tous vos appareils. Les suggestions « À racheter » en sont tirées.</string>
-    <string name="history_empty">Aucun achat pour l\'instant.</string>
     <string name="trash_products">Articles (%1$d)</string>
     <string name="list_add_to_catalogue">Ajouter au catalogue</string>
     <string name="list_added_to_catalogue">« %1$s » ajouté aux articles.</string>
@@ -458,4 +455,30 @@
     </plurals>
     <string name="list_show_card">Afficher la carte %1$s</string>
     <string name="list_options">Options de la liste</string>
+    <!-- Passage en caisse et historique des courses (0.6.15) -->
+    <string name="checkout_action">Passer en caisse</string>
+    <string name="checkout_title">Passer en caisse</string>
+    <string name="checkout_nothing_checked">Aucun article coché : cochez ce qui est dans le panier. Vous pouvez quand même noter ce passage.</string>
+    <string name="checkout_total">Total payé</string>
+    <string name="checkout_other_items">Le ticket contient aussi des articles hors liste</string>
+    <string name="checkout_ticket">Photo du ticket</string>
+    <string name="checkout_ticket_short">ticket</string>
+    <string name="checkout_confirm">Valider</string>
+    <string name="checkout_list">Liste</string>
+    <string name="checkout_add_items">+ Ajouter des articles du catalogue</string>
+    <string name="checkout_free_item">Autre article</string>
+    <string name="checkout_delete_title">Supprimer ces courses ?</string>
+    <string name="checkout_delete_text">Elles disparaissent de l\'historique et ne comptent plus pour les suggestions.</string>
+    <string name="checkout_history_empty">Aucune course enregistrée. Cochez les articles d\'une liste, puis « Passer en caisse ».</string>
+    <string name="lists_sub_lists">Listes</string>
+    <string name="lists_sub_history">Historique</string>
+    <string name="recent_purchases">Derniers achats</string>
+    <plurals name="checkout_items">
+        <item quantity="one">%d article</item>
+        <item quantity="other">%d articles</item>
+    </plurals>
+    <plurals name="checkout_done">
+        <item quantity="one">Passage en caisse noté : %d article dans l\'historique.</item>
+        <item quantity="other">Passage en caisse noté : %d articles dans l\'historique.</item>
+    </plurals>
 </resources>

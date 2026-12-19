@@ -41,8 +41,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.gregzero.markgo.core.ListItem as MarkGoItem
-import com.gregzero.markgo.core.Stored
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -184,20 +183,21 @@ enum class LayoutScreen(val key: String, val label: Int) {
 }
 
 /**
- * Parcourir le catalogue et ajouter des articles à une liste, en plein écran ; reste ouvert pour en ajouter plusieurs.
- * Trois mises en page : grandes lignes avec réglage de la quantité, grille de photos, rayons repliables.
+ * Parcourir le catalogue et ajouter des articles à une liste (ou à un achat), en plein écran ; reste ouvert pour en
+ * ajouter plusieurs. Trois mises en page : grandes lignes, grille de photos, rayons repliables. Chaque ligne montre
+ * « − quantité + » : la quantité réellement présente (0 si absent) ; plus ajoute, moins retire, à zéro l'article sort
+ * (0.6.15, demande de Greg).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun BrowseDialog(
     snapshot: Snapshot,
     listName: String,
-    /** Lignes pas encore cochées de la liste, par article du catalogue. */
-    inList: Map<String, Stored<MarkGoItem>>,
+    /** Quantité de chaque article du catalogue présente dans la liste (absent : 0). */
+    quantities: Map<String, Double>,
     loadPhoto: PhotoLoader,
-    onAdd: (Product) -> Unit,
-    onSaveItem: (MarkGoItem, Stored<MarkGoItem>) -> Unit,
-    onRemoveItem: (Stored<MarkGoItem>) -> Unit,
+    /** Change la quantité d'un article de [delta] ; à zéro ou moins, l'article sort de la liste. */
+    onStep: (Product, Double) -> Unit,
     /** Mise en page, réglage commun à tous les écrans (0.6.7). */
     layout: BrowseLayout,
     onLayout: (BrowseLayout) -> Unit,
@@ -225,13 +225,17 @@ internal fun BrowseDialog(
     val noCategory = stringResource(R.string.category_none)
     val otherLabel = stringResource(R.string.aisles_other)
     fun photo(p: Product) = snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO)
-    fun add(p: Product) { onAdd(p); added++ }
-    fun remove(p: Product) { inList[p.id]?.let(onRemoveItem); if (added > 0) added-- }
+    fun qty(p: Product) = quantities[p.id] ?: 0.0
     fun step(p: Product, delta: Double) {
-        val stored = inList[p.id] ?: return
-        val q = (stored.value.quantity ?: 1.0) + delta
-        if (q <= 0.0) remove(p) else onSaveItem(stored.value.copy(quantity = q), stored)
+        val before = qty(p)
+        if (before <= 0.0 && delta < 0) return
+        val after = before + delta
+        if (before <= 0.0 && after > 0.0) added++
+        if (before > 0.0 && after <= 0.0 && added > 0) added--
+        onStep(p, delta)
     }
+    fun add(p: Product) = step(p, 1.0)
+    fun remove(p: Product) = step(p, -qty(p))
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
@@ -283,7 +287,6 @@ internal fun BrowseDialog(
                             if (c == firstOther) item(key = "other") { OtherAislesHeader(otherLabel) }
                             if (chosen == null) item(key = "h:$c") { GroupHeader(c.ifEmpty { noCategory }) }
                             items(group, key = { it.id }) { p ->
-                                val stored = inList[p.id]
                                 val ph = photo(p)
                                 ListItem(
                                     leadingContent = {
@@ -293,21 +296,7 @@ internal fun BrowseDialog(
                                     },
                                     headlineContent = { Text(p.name) },
                                     supportingContent = listOfNotNull(p.brand, p.defaultUnit).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
-                                    trailingContent = {
-                                        if (stored == null) {
-                                            FilledIconButton(onClick = { add(p) }) { IconRes(R.drawable.ic_add, stringResource(R.string.browse_add)) }
-                                        } else {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                OutlinedIconButton(onClick = { step(p, -1.0) }) { Text("−", style = MaterialTheme.typography.titleMedium) }
-                                                Text(
-                                                    quantityText(stored.value.quantity ?: 1.0, null).orEmpty(),
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    modifier = Modifier.padding(horizontal = 6.dp),
-                                                )
-                                                OutlinedIconButton(onClick = { step(p, 1.0) }) { Text("+", style = MaterialTheme.typography.titleMedium) }
-                                            }
-                                        }
-                                    },
+                                    trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }) },
                                 )
                                 HorizontalDivider()
                             }
@@ -326,12 +315,12 @@ internal fun BrowseDialog(
                                 item(key = "h:$c", span = { GridItemSpan(maxLineSpan) }) { GroupHeader(c.ifEmpty { noCategory }) }
                             }
                             items(group, key = { it.id }) { p ->
-                                val stored = inList[p.id]
                                 val ph = photo(p)
+                                val q = qty(p)
                                 GridTile(
-                                    p, ph, stored, loadPhoto,
+                                    p, ph, q, loadPhoto,
                                     Modifier.combinedClickable(
-                                        onClick = { if (stored == null) add(p) else remove(p) },
+                                        onClick = { if (q <= 0.0) add(p) else remove(p) },
                                         onLongClick = { ph?.let { viewing = it to p.name } },
                                     ),
                                 )
@@ -363,18 +352,10 @@ internal fun BrowseDialog(
                             }
                             if (expanded) {
                                 items(group, key = { it.id }) { p ->
-                                    val isIn = p.id in inList
                                     ListItem(
-                                        modifier = Modifier.clickable(enabled = !isIn) { add(p) },
                                         leadingContent = { EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, photo(p), loadPhoto, height = 36.dp, bgColor = p.bgColor) },
                                         headlineContent = { Text(p.name) },
-                                        trailingContent = {
-                                            Text(
-                                                stringResource(if (isIn) R.string.browse_in_list else R.string.browse_add),
-                                                color = if (isIn) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
-                                                style = MaterialTheme.typography.labelLarge,
-                                            )
-                                        },
+                                        trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }) },
                                     )
                                 }
                             }
@@ -389,12 +370,13 @@ internal fun BrowseDialog(
 
 /** Vignette de la grille : photo (ou initiale), nom, quantité ; cadre et coche verts si l'article est dans la liste. */
 @Composable
-private fun GridTile(p: Product, photo: String?, stored: Stored<MarkGoItem>?, loadPhoto: PhotoLoader, modifier: Modifier) {
+private fun GridTile(p: Product, photo: String?, quantity: Double, loadPhoto: PhotoLoader, modifier: Modifier) {
+    val inList = quantity > 0.0
     val image by produceState<ImageBitmap?>(null, photo) { value = photo?.let { loadPhoto(it, ICON_DECODE_SIDE) } }
     val primary = MaterialTheme.colorScheme.primary
     OutlinedCard(
         modifier = modifier,
-        border = BorderStroke(if (stored != null) 2.dp else 1.dp, if (stored != null) primary else MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(if (inList) 2.dp else 1.dp, if (inList) primary else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Box {
             Box(
@@ -412,7 +394,7 @@ private fun GridTile(p: Product, photo: String?, stored: Stored<MarkGoItem>?, lo
                     )
                 }
             }
-            if (stored != null) {
+            if (inList) {
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).background(primary, CircleShape),
                     contentAlignment = Alignment.Center,
@@ -421,8 +403,28 @@ private fun GridTile(p: Product, photo: String?, stored: Stored<MarkGoItem>?, lo
         }
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             Text(p.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val qty = stored?.let { quantityText(it.value.quantity, it.value.unit) } ?: p.brand
+            val qty = if (inList) quantityText(quantity, p.defaultUnit) else p.brand
             Text(qty.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+/** « − quantité + » : la quantité présente dans la liste, 0 si l'article n'y est pas (0.6.15). */
+@Composable
+internal fun QuantityStepper(quantity: Double, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedIconButton(onClick = onMinus, enabled = quantity > 0.0) { Text("−", style = MaterialTheme.typography.titleMedium) }
+        Text(
+            quantityText(quantity, null).orEmpty(),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (quantity > 0.0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.widthIn(min = 28.dp).padding(horizontal = 4.dp),
+        )
+        if (quantity > 0.0) {
+            OutlinedIconButton(onClick = onPlus) { Text("+", style = MaterialTheme.typography.titleMedium) }
+        } else {
+            FilledIconButton(onClick = onPlus) { Text("+", style = MaterialTheme.typography.titleMedium) }
         }
     }
 }

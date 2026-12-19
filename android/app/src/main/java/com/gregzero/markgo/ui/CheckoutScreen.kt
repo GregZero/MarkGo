@@ -1,0 +1,342 @@
+package com.gregzero.markgo.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.gregzero.markgo.R
+import com.gregzero.markgo.core.Checkout
+import com.gregzero.markgo.core.CheckoutItem
+import com.gregzero.markgo.core.MarkGoFolder
+import com.gregzero.markgo.core.PhotoSlot as Slot
+import com.gregzero.markgo.core.Snapshot
+import com.gregzero.markgo.core.Store
+import com.gregzero.markgo.core.Stored
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/*
+ * Passage en caisse et historique des courses (0.6.15, DATA_FORMAT.md § 4.7). Les listes sont indépendantes des
+ * magasins : le magasin est demandé en caisse. Seuls les articles cochés partent dans l'historique ; les autres restent.
+ */
+
+private val DAY_FORMAT = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.FRANCE)
+private val MONTH_FORMAT = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRANCE)
+
+/** Montant en euros : « 34,75 € ». */
+fun euros(value: Double): String = String.format(Locale.FRANCE, "%.2f €", value)
+
+/** Montant saisi (« 34,75 », « 34.75 € »), null si vide ou invalide. */
+fun parseEuros(text: String): Double? = text.replace("€", "").replace(" ", "").replace(',', '.').trim().toDoubleOrNull()?.takeIf { it >= 0 }
+
+private fun day(at: Instant) = DAY_FORMAT.format(at.atZone(ZoneId.systemDefault())).replaceFirstChar { it.uppercase() }
+
+/** Magasin proposé en caisse : celui de la liste, sinon celui du dernier passage pour cette liste. */
+fun proposedStore(snapshot: Snapshot, listId: String, listStoreId: String?): String? =
+    snapshot.store(listStoreId)?.id ?: snapshot.activeCheckouts().firstOrNull { it.listId == listId && snapshot.store(it.storeId) != null }?.storeId
+
+/** Fenêtre « Passer en caisse » : magasin, total, articles hors liste, photo du ticket. */
+@Composable
+fun CheckoutDialog(
+    snapshot: Snapshot,
+    listId: String,
+    listStoreId: String?,
+    /** Articles cochés, qui partiront dans l'historique. */
+    taken: List<String>,
+    stores: List<Store>,
+    loadPhoto: PhotoLoader,
+    onAddTicket: PhotoInput,
+    onDismiss: () -> Unit,
+    onConfirm: (storeId: String?, total: Double?, otherItems: Boolean, ticket: String?) -> Unit,
+) {
+    var storeId by rememberSaveable { mutableStateOf(proposedStore(snapshot, listId, listStoreId)) }
+    var total by rememberSaveable { mutableStateOf("") }
+    var otherItems by rememberSaveable { mutableStateOf(false) }
+    var ticket by rememberSaveable { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.checkout_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (taken.isEmpty()) stringResource(R.string.checkout_nothing_checked)
+                    else pluralStringResource(R.plurals.checkout_items, taken.size, taken.size) + " : " + taken.joinToString(", "),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Picker(
+                    label = stringResource(R.string.card_store),
+                    selected = stores.firstOrNull { it.id == storeId }?.name ?: stringResource(R.string.edit_no_store),
+                    options = listOf<Pair<String?, String>>(null to stringResource(R.string.edit_no_store)) + stores.map { it.id to it.name },
+                    onSelect = { storeId = it },
+                )
+                OutlinedTextField(
+                    value = total,
+                    onValueChange = { total = it },
+                    label = { Text(stringResource(R.string.checkout_total)) },
+                    suffix = { Text("€") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(Modifier.fillMaxWidth().clickable { otherItems = !otherItems }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = otherItems, onCheckedChange = { otherItems = it })
+                    Text(stringResource(R.string.checkout_other_items), style = MaterialTheme.typography.bodyMedium)
+                }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    PhotoSlot(stringResource(R.string.checkout_ticket), ticket, loadPhoto, onAddTicket, Modifier.width(120.dp), aspect = 0.6f, whole = true) { ticket = it }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(storeId, parseEuros(total), otherItems, ticket) }) { Text(stringResource(R.string.checkout_confirm)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Sous-onglet Historique de l'onglet Listes : passages en caisse par mois, avec le total du mois. */
+internal fun LazyListScope.checkoutHistory(snapshot: Snapshot, query: String, loadPhoto: PhotoLoader, onOpen: (String) -> Unit) {
+    val q = query.trim().lowercase()
+    val all = snapshot.activeCheckouts().filter { c ->
+        q.isEmpty() || listOfNotNull(snapshot.store(c.storeId)?.name, c.listName, c.notes).any { it.lowercase().contains(q) } ||
+            c.items.any { (snapshot.product(it.productId)?.name ?: it.name).orEmpty().lowercase().contains(q) }
+    }
+    if (all.isEmpty()) {
+        item {
+            Text(
+                stringResource(if (q.isEmpty()) R.string.checkout_history_empty else R.string.products_no_match),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(32.dp),
+            )
+        }
+        return
+    }
+    all.groupBy { MONTH_FORMAT.format(it.at.atZone(ZoneId.systemDefault())).replaceFirstChar { c -> c.uppercase() } }.forEach { (month, group) ->
+        val sum = group.mapNotNull { it.total }.sum()
+        item(key = "m:$month") { GroupHeader(if (sum > 0) "$month · ${euros(sum)}" else month) }
+        items(group, key = { it.id }) { c -> CheckoutRow(snapshot, c, loadPhoto) { onOpen(c.id) } }
+    }
+}
+
+/** Une ligne d'historique : date, magasin ; articles, total, ticket. */
+@Composable
+internal fun CheckoutRow(snapshot: Snapshot, c: Checkout, loadPhoto: PhotoLoader, onClick: () -> Unit) {
+    val store = snapshot.store(c.storeId)
+    val hasTicket = snapshot.photo(MarkGoFolder.CHECKOUTS, c.id, Slot.TICKET) != null
+    val detail = listOfNotNull(
+        pluralStringResource(R.plurals.checkout_items, c.items.size, c.items.size) + if (c.otherItems) " +" else "",
+        c.total?.let(::euros),
+        stringResource(R.string.checkout_ticket_short).takeIf { hasTicket },
+        c.listName,
+    ).joinToString(" · ")
+    ListItem(
+        modifier = Modifier.clickable(onClick = onClick),
+        leadingContent = {
+            if (store != null) {
+                EntityIcon(
+                    IconShape.Store, store.name, store.color, store.textColor, store.iconText,
+                    snapshot.photo(MarkGoFolder.STORES, store.id, Slot.ICON), loadPhoto, height = 36.dp, bgColor = store.bgColor,
+                )
+            } else {
+                OutlineIcon(IconShape.List, c.listName ?: "?", null, height = 36.dp)
+            }
+        },
+        headlineContent = { Text(listOfNotNull(day(c.at), store?.name).joinToString(" · ")) },
+        supportingContent = { Text(detail) },
+    )
+    HorizontalDivider(Modifier.padding(start = 72.dp))
+}
+
+/**
+ * Un passage en caisse, modifiable ensuite (demande de Greg) : magasin, total, articles hors liste, notes, photo du
+ * ticket, et les articles achetés (quantités, retrait, ajout depuis le catalogue ou en texte libre).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CheckoutScreen(
+    original: Stored<Checkout>,
+    snapshot: Snapshot,
+    readOnly: Boolean,
+    stores: List<Store>,
+    loadPhoto: PhotoLoader,
+    onAddTicket: PhotoInput,
+    browseLayout: BrowseLayout,
+    onBrowseLayout: (BrowseLayout) -> Unit,
+    onBack: () -> Unit,
+    onSave: (Checkout, String?) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val c = original.value
+    var storeId by rememberSaveable { mutableStateOf(c.storeId) }
+    var total by rememberSaveable { mutableStateOf(c.total?.let { String.format(Locale.FRANCE, "%.2f", it) } ?: "") }
+    var otherItems by rememberSaveable { mutableStateOf(c.otherItems) }
+    var notes by rememberSaveable { mutableStateOf(c.notes ?: "") }
+    var ticket by rememberSaveable { mutableStateOf(snapshot.photo(MarkGoFolder.CHECKOUTS, c.id, Slot.TICKET)) }
+    var items by remember { mutableStateOf(c.items) }
+    var browsing by rememberSaveable { mutableStateOf(false) }
+    var newItem by rememberSaveable { mutableStateOf("") }
+    var menu by remember { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+
+    fun setQuantity(index: Int, q: Double) {
+        items = if (q <= 0.0) items.filterIndexed { i, _ -> i != index }
+        else items.mapIndexed { i, it -> if (i == index) it.copy(quantity = q.takeIf { v -> v != 1.0 || it.quantity != null }) else it }
+    }
+    fun name(item: CheckoutItem) = snapshot.product(item.productId)?.name ?: item.name ?: "?"
+    fun save() = onSave(
+        c.copy(storeId = storeId, total = parseEuros(total), otherItems = otherItems, notes = notes.clean(), items = items),
+        ticket,
+    )
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(day(c.at), maxLines = 1) },
+                navigationIcon = { BackButton(onBack) },
+                actions = {
+                    if (!readOnly) {
+                        IconButton(onClick = { save() }) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) }
+                        Box {
+                            IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.list_options)) }
+                            FramedMenu(expanded = menu, onDismiss = { menu = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = { menu = false; confirmDelete = true })
+                            }
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            c.listName?.let { InfoField(stringResource(R.string.checkout_list), it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Picker(
+                        label = stringResource(R.string.card_store),
+                        selected = stores.firstOrNull { it.id == storeId }?.name ?: snapshot.store(storeId)?.name ?: stringResource(R.string.edit_no_store),
+                        options = listOf<Pair<String?, String>>(null to stringResource(R.string.edit_no_store)) + stores.map { it.id to it.name },
+                        onSelect = { if (!readOnly) storeId = it },
+                    )
+                    OutlinedTextField(
+                        value = total,
+                        onValueChange = { total = it },
+                        label = { Text(stringResource(R.string.checkout_total)) },
+                        suffix = { Text("€") },
+                        singleLine = true,
+                        readOnly = readOnly,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                PhotoSlot(stringResource(R.string.checkout_ticket), ticket, loadPhoto, onAddTicket, Modifier.width(110.dp), aspect = 0.6f, whole = true) {
+                    if (!readOnly) ticket = it
+                }
+            }
+            Row(Modifier.fillMaxWidth().clickable(enabled = !readOnly) { otherItems = !otherItems }, verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = otherItems, onCheckedChange = { otherItems = it }, enabled = !readOnly)
+                Text(stringResource(R.string.checkout_other_items), style = MaterialTheme.typography.bodyMedium)
+            }
+            OutlinedTextField(
+                value = notes, onValueChange = { notes = it }, label = { Text(stringResource(R.string.store_notes)) },
+                readOnly = readOnly, modifier = Modifier.fillMaxWidth(),
+            )
+            GroupHeader(pluralStringResource(R.plurals.checkout_items, items.size, items.size), start = 0.dp)
+            items.forEachIndexed { i, item ->
+                ListItem(
+                    headlineContent = { Text(name(item)) },
+                    supportingContent = listOfNotNull(snapshot.product(item.productId)?.brand, item.unit, item.notes)
+                        .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+                    trailingContent = if (readOnly) {
+                        { Text(quantityText(item.quantity ?: 1.0, null).orEmpty()) }
+                    } else {
+                        { QuantityStepper(item.quantity ?: 1.0, onMinus = { setQuantity(i, (item.quantity ?: 1.0) - 1) }, onPlus = { setQuantity(i, (item.quantity ?: 1.0) + 1) }) }
+                    },
+                )
+                HorizontalDivider()
+            }
+            if (!readOnly) {
+                // Ajout une fois rentré (demande de Greg) : depuis le catalogue, ou en texte libre.
+                OutlinedButton(onClick = { browsing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.checkout_add_items)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = newItem, onValueChange = { newItem = it }, label = { Text(stringResource(R.string.checkout_free_item)) },
+                        singleLine = true, modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { items = items + CheckoutItem(name = newItem.trim()); newItem = "" }, enabled = newItem.isNotBlank()) {
+                        Text(stringResource(R.string.browse_add))
+                    }
+                }
+            }
+        }
+    }
+
+    if (browsing) {
+        val quantities = items.filter { it.productId != null }.groupBy { it.productId!! }.mapValues { (_, l) -> l.sumOf { it.quantity ?: 1.0 } }
+        BrowseDialog(
+            snapshot, day(c.at), quantities, loadPhoto,
+            onStep = { p, delta ->
+                val i = items.indexOfFirst { it.productId == p.id }
+                if (i < 0) {
+                    if (delta > 0) items = items + CheckoutItem(productId = p.id, name = p.name, quantity = delta.takeIf { it != 1.0 }, unit = p.defaultUnit)
+                } else {
+                    setQuantity(i, (items[i].quantity ?: 1.0) + delta)
+                }
+            },
+            layout = browseLayout,
+            onLayout = onBrowseLayout,
+            onDismiss = { browsing = false },
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.checkout_delete_title)) },
+            text = { Text(stringResource(R.string.checkout_delete_text)) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(stringResource(R.string.action_delete)) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+}

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Display
 import com.gregzero.markgo.core.History
+import com.gregzero.markgo.core.Histories
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Product
@@ -74,8 +75,10 @@ fun StoreDetailScreen(
     onEdit: () -> Unit,
     onOpenCard: (String) -> Unit,
     onOpenList: (String) -> Unit,
+    onOpenCheckout: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val recent = snapshot.activeCheckouts().filter { it.storeId == store.id }.take(RECENT_PURCHASES)
     val cards = snapshot.activeCards().filter { it.storeId == store.id }.sortedWith(compareBy({ !it.favorite }, { it.name.lowercase() }))
     val lists = snapshot.activeLists().filter { it.storeId == store.id }.sortedBy { it.name.lowercase() }
     val usual = snapshot.activeProducts().count { it.storeId == store.id }
@@ -138,9 +141,19 @@ fun StoreDetailScreen(
                     }
                 }
             }
+            // Derniers passages en caisse dans ce magasin (0.6.15).
+            if (recent.isNotEmpty()) {
+                Column {
+                    GroupHeader(stringResource(R.string.recent_purchases), start = 0.dp)
+                    recent.forEach { c -> CheckoutRow(snapshot, c, loadPhoto) { onOpenCheckout(c.id) } }
+                }
+            }
         }
     }
 }
+
+/** Nombre de « Derniers achats » montrés sur les fiches magasin et article. */
+private const val RECENT_PURCHASES = 5
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,11 +168,12 @@ fun ProductDetailScreen(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onAddToList: (String, Product) -> Unit,
+    onOpenCheckout: (String) -> Unit = {},
 ) {
     var viewing by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf(false) }
     val photo = snapshot.photo(MarkGoFolder.PRODUCTS, product.id, PhotoSlot.PHOTO)
-    val purchases = history.purchases.filter { it.productId == product.id }
+    val purchases = remember(snapshot, history, product.id) { Histories.purchases(snapshot, history).filter { it.productId == product.id } }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -198,6 +212,20 @@ fun ProductDetailScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Derniers achats (0.6.15) : date, magasin, quantité ; un appui ouvre le passage en caisse.
+                Column {
+                    GroupHeader(stringResource(R.string.recent_purchases), start = 0.dp)
+                    val format = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM yyyy", java.util.Locale.FRANCE)
+                    purchases.asReversed().take(RECENT_PURCHASES).forEach { p ->
+                        ListItem(
+                            modifier = p.checkoutId?.let { id -> Modifier.clickable { onOpenCheckout(id) } } ?: Modifier,
+                            headlineContent = { Text(format.format(p.at.atZone(java.time.ZoneId.systemDefault())).replaceFirstChar { it.uppercase() }) },
+                            supportingContent = listOfNotNull(snapshot.store(p.storeId)?.name, quantityText(p.quantity, null))
+                                .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+                        )
+                        HorizontalDivider()
+                    }
+                }
             }
             if (!readOnly) {
                 Button(onClick = { addToList = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_to_list_action)) }

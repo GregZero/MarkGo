@@ -9,6 +9,8 @@ import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregzero.markgo.core.Card
+import com.gregzero.markgo.core.Checkout
+import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.DemoData
 import com.gregzero.markgo.core.LoyaltyCardImport
 import com.gregzero.markgo.R
@@ -70,7 +72,8 @@ sealed interface Screen {
      */
     data class ProductEdit(val id: String?, val barcode: Barcode? = null, val addToList: String? = null, val check: Boolean = false) : Screen
     data class ListView(val id: String) : Screen
-    data object History : Screen
+    /** Passage en caisse de l'historique, à consulter ou modifier (0.6.15). */
+    data class Checkout(val id: String) : Screen
     /** Conflits Syncthing, fichiers illisibles et listes incomplètes (0.6.0). */
     data object Problems : Screen
     /** Temps mesurés dans l'appli (0.6.3). */
@@ -111,6 +114,8 @@ data class UiState(
     val theme: com.gregzero.markgo.ui.theme.ThemeSettings = com.gregzero.markgo.ui.theme.ThemeSettings(),
     /** Affichage des cartes sur cet appareil (0.6.11) : infos sous le nom, compact, tri. */
     val cardDisplay: CardDisplay = CardDisplay(),
+    /** Onglet Listes : sous-onglet Historique des courses (0.6.15), sinon les listes. */
+    val listsHistory: Boolean = false,
 )
 
 /**
@@ -124,6 +129,8 @@ class CropRequest(
     val onDone: (String) -> Unit,
     val whole: Boolean = false,
     val quality: Int = 80,
+    /** Ticket de caisse : niveaux de gris, très léger (0.6.15). */
+    val ticket: Boolean = false,
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -212,7 +219,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.StoreDetail -> Screen.Home(Tab.Stores)
             is Screen.ProductDetail -> s.listId?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Products)
             Screen.Categories -> Screen.Cards
-            Screen.Trash, Screen.History, Screen.Problems, Screen.Performance -> Screen.Cards
+            Screen.Trash, Screen.Problems, Screen.Performance -> Screen.Cards
+            is Screen.Checkout -> Screen.Home(Tab.Lists)
             is Screen.ProductEdit -> when {
                 s.id != null -> Screen.ProductDetail(s.id, s.addToList)
                 s.addToList != null -> Screen.ListView(s.addToList)
@@ -385,7 +393,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 f.saveItem(addToList!!, item)
                 if (check) {
                     val snapshot = f.load()
-                    f.setChecked(deviceId, snapshot, f.loadHistory(), addToList, snapshot.lists[addToList]!!.items[item.id]!!, true)
+                    f.setChecked(deviceId, f.loadHistory(), addToList, snapshot.lists[addToList]!!.items[item.id]!!, true)
                 }
             }
         }
@@ -507,6 +515,87 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * « − quantité + » de Parcourir (0.6.15) : change de [delta] la quantité de [product] dans la liste. Un article absent
+     * est ajouté ; à zéro ou moins, ses lignes sortent de la liste.
+     */
+    fun stepInList(listId: String, product: Product, delta: Double) {
+        val snapshot = (_state.value.folder as? FolderState.Ready)?.snapshot ?: return
+        val folderItems = snapshot.lists[listId]?.items ?: return
+        val lines = snapshot.listItems(listId).filter { it.productId == product.id }
+        val now = Timestamps.now()
+        val total = lines.sumOf { it.quantity ?: 1.0 } + delta
+        when {
+            lines.isEmpty() -> {
+                if (total <= 0.0) return
+                val item = ListItem(
+                    id = newId(), productId = product.id, quantity = total.takeIf { it != 1.0 }, unit = product.defaultUnit,
+                    createdAt = now, updatedAt = now,
+                )
+                optimistic(null, { it.withItem(listId, Stored(item)) }) { folder!!.saveItem(listId, item) }
+            }
+            total <= 0.0 -> {
+                val gone = lines.mapNotNull { folderItems[it.id] }
+                optimistic(null, { s -> gone.fold(s) { acc, st -> acc.withItem(listId, st.copy(value = st.value.copy(deletedAt = now, updatedAt = now))) } }) {
+                    gone.forEach { folder!!.deleteItem(listId, it, now) }
+                }
+            }
+            else -> {
+                // La ligne à prendre d'abord, sinon la première ; si elle tombe à zéro, elle sort.
+                val target = lines.firstOrNull { !it.checked } ?: lines.first()
+                val stored = folderItems[target.id] ?: return
+                val q = (target.quantity ?: 1.0) + delta
+                if (q <= 0.0) deleteItem(listId, stored) else saveItem(listId, target.copy(quantity = q.takeIf { it != 1.0 || target.quantity != null }), stored)
+            }
+        }
+    }
+
+    /**
+     * Passer en caisse (0.6.15, DATA_FORMAT.md § 4.7) : les articles cochés partent dans un passage en caisse (historique
+     * des courses), avec le magasin, le total saisi et la photo du ticket ; les autres restent dans la liste.
+     */
+    fun checkout(listId: String, storeId: String?, total: Double?, otherItems: Boolean, ticket: String?) = io {
+        val f = folder!!
+        val snapshot = f.load()
+        val c = f.checkout(snapshot, listId, storeId, total, otherItems)
+        ticket?.let { key -> pendingPhotos.remove(key)?.let { f.savePhoto(photoPath(MarkGoFolder.CHECKOUTS, c.id, PhotoSlot.TICKET), it) } }
+        loadNow()
+        toast(getApplication<Application>().resources.getQuantityString(R.plurals.checkout_done, c.items.size, c.items.size))
+    }
+
+    /** Modification d'un passage en caisse, depuis l'historique ; [ticket] : chemin actuel, clé provisoire ou null. */
+    fun saveCheckout(checkout: Checkout, original: Stored<Checkout>, ticket: String?) {
+        val saved = checkout.copy(updatedAt = Timestamps.now())
+        val ops = photoOps(MarkGoFolder.CHECKOUTS, checkout.id, mapOf(PhotoSlot.TICKET to ticket))
+        optimistic(Screen.Home(Tab.Lists), { s ->
+            s.copy(checkouts = s.checkouts + (checkout.id to original.copy(value = saved)), photos = ops.applyTo(s.photos))
+        }) {
+            folder!!.saveCheckout(saved, original.raw)
+            ops.write()
+        }
+    }
+
+    /** Supprime un passage en caisse (`deletedAt`) : ses achats ne comptent plus. */
+    fun deleteCheckout(original: Stored<Checkout>) {
+        val now = Timestamps.now()
+        val deleted = original.value.copy(deletedAt = now, updatedAt = now)
+        optimistic(Screen.Home(Tab.Lists), { s -> s.copy(checkouts = s.checkouts + (deleted.id to original.copy(value = deleted))) }) {
+            folder!!.saveCheckout(deleted, original.raw)
+        }
+    }
+
+    /** Onglet Listes : sous-onglet Historique affiché (0.6.15). */
+    fun setListsHistory(on: Boolean) = _state.update { it.copy(listsHistory = on) }
+
+    /** Photo du ticket : recadrage libre, puis niveaux de gris, 800 px, ~30 Ko. */
+    fun addTicketPhoto(source: PhotoSource, onSaved: (String) -> Unit) = io {
+        val bitmap = when (source) {
+            is PhotoSource.Picked -> PhotoProcessor.load(getApplication<Application>().contentResolver, source.uri)
+            is PhotoSource.Existing -> PhotoProcessor.load(photoBytes(source.key) ?: throw IOException("photo introuvable"))
+        }
+        _state.update { it.copy(crop = CropRequest(bitmap, null, PhotoProcessor.TICKET_SIDE, onSaved, whole = true, ticket = true)) }
+    }
+
     /** Coche ou décoche, en écrivant l'achat ou son annulation dans l'historique (DATA_FORMAT.md § 8). */
     fun setChecked(listId: String, itemId: String, checked: Boolean) {
         val ready = _state.value.folder as? FolderState.Ready ?: return
@@ -518,7 +607,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         optimistic(null, { it.withItem(listId, stored.copy(value = item)) }) {
             val f = folder!!
             // Décocher annule le dernier achat : l'historique est relu, un achat écrit à l'instant peut y manquer encore.
-            f.setChecked(deviceId, snapshot, if (checked) ready.history else f.loadHistory(), listId, stored, checked, now)
+            f.setChecked(deviceId, if (checked) ready.history else f.loadHistory(), listId, stored, checked, now)
         }
     }
 
@@ -543,7 +632,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             f.saveItem(listId, item)
             current = f.load()
         }
-        f.setChecked(deviceId, current, f.loadHistory(), listId, current.lists[listId]!!.items[item.id]!!, true)
+        f.setChecked(deviceId, f.loadHistory(), listId, current.lists[listId]!!.items[item.id]!!, true)
         loadNow()
         toast(app.getString(R.string.scan_checked, product.name))
     }
@@ -615,7 +704,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         toast(app.getString(R.string.photo_shrink_running))
         var count = 0
         var gained = 0L
-        for (path in ready().snapshot.photos.sorted()) {
+        // Les tickets de caisse sont déjà au plus léger (niveaux de gris, ~30 Ko).
+        for (path in ready().snapshot.photos.filter { !it.endsWith(".${PhotoSlot.TICKET}.jpg") }.sorted()) {
             val bytes = f.readPhoto(path) ?: continue
             val smaller = runCatching { PhotoProcessor.shrink(bytes, size.sideFor(path), size.quality) }.getOrNull() ?: continue
             f.savePhoto(path, smaller)
@@ -655,7 +745,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(crop = null) }
         if (rect == null) return
         io {
-            val key = stage(PhotoProcessor.encode(bitmap, rect, request.maxSide, request.quality))
+            val key = stage(if (request.ticket) PhotoProcessor.encodeTicket(bitmap, rect) else PhotoProcessor.encode(bitmap, rect, request.maxSide, request.quality))
             withContext(Dispatchers.Main) { request.onDone(key) }
         }
     }

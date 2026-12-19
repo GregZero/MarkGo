@@ -13,6 +13,7 @@ enum class PhotoSize(val cardSide: Int, val productSide: Int, val quality: Int) 
     fun sideFor(path: String): Int = when (path.removeSuffix(".jpg").substringAfterLast('.')) {
         "icon" -> PhotoProcessor.ICON_SIDE
         "photo" -> productSide
+        "ticket" -> PhotoProcessor.TICKET_SIDE
         else -> cardSide
     }
 }

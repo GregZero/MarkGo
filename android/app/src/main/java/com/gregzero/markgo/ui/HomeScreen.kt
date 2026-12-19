@@ -93,7 +93,10 @@ class HomeActions(
     val onAddProduct: () -> Unit,
     val onOpenList: (String) -> Unit,
     val onCreateList: (String, String?) -> Unit,
-    val onOpenHistory: () -> Unit,
+    /** Onglet Listes : sous-onglet Historique des courses (0.6.15). */
+    val listsHistory: Boolean = false,
+    val onSetListsHistory: (Boolean) -> Unit = {},
+    val onOpenCheckout: (String) -> Unit = {},
     val onAddToList: (String, Product) -> Unit,
     val onOpenProblems: () -> Unit,
     val onExport: () -> Unit,
@@ -186,7 +189,6 @@ fun HomeScreen(
                                             onClick = { close(); actions.onOpenTrash() },
                                         )
                                     }
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.history_title)) }, onClick = { close(); actions.onOpenHistory() })
                                     HorizontalDivider()
                                     DropdownMenuItem(text = { Text(stringResource(R.string.menu_data)) }, trailingIcon = { Text("›") }, onClick = { submenu = "data" })
                                     val issues = snapshot.conflicts.size + snapshot.problems.size + snapshot.ignoredListFolders.size
@@ -255,7 +257,7 @@ fun HomeScreen(
                     Tab.Products -> FloatingActionButton(onClick = actions.onAddProduct) {
                         IconRes(R.drawable.ic_add, stringResource(R.string.action_add_product))
                     }
-                    Tab.Lists -> FloatingActionButton(onClick = { newList = true }) {
+                    Tab.Lists -> if (!actions.listsHistory) FloatingActionButton(onClick = { newList = true }) {
                         IconRes(R.drawable.ic_add, stringResource(R.string.list_new_title))
                     }
                 }
@@ -294,7 +296,23 @@ fun HomeScreen(
                     Tab.Cards -> cards(snapshot, history, query, filter, actions.cardDisplay, actions.onSetCardDisplay, style("cards"), labels, actions.onOpenCard)
                     Tab.Stores -> stores(snapshot, query, filter, style("stores"), labels, actions.onOpenStore)
                     Tab.Products -> products(snapshot, query, filter, style("products"), labels, actions.onOpenProduct) { addToList = it }
-                    Tab.Lists -> lists(snapshot, query, style("lists"), labels, actions.onOpenList)
+                    Tab.Lists -> {
+                        // Sous-onglets Listes / Historique (0.6.15, demande de Greg) : les 4 onglets du bas restent.
+                        item(key = "subtabs") {
+                            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = !actions.listsHistory, onClick = { actions.onSetListsHistory(false) },
+                                    label = { Text(stringResource(R.string.lists_sub_lists)) },
+                                )
+                                FilterChip(
+                                    selected = actions.listsHistory, onClick = { actions.onSetListsHistory(true) },
+                                    label = { Text(stringResource(R.string.lists_sub_history)) },
+                                )
+                            }
+                        }
+                        if (actions.listsHistory) checkoutHistory(snapshot, query, loadPhoto, actions.onOpenCheckout)
+                        else lists(snapshot, query, style("lists"), labels, actions.onOpenList)
+                    }
                 }
             }
         }
