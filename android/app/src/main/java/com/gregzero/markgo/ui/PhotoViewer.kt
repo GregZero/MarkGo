@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +35,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -44,7 +42,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.gregzero.markgo.R
 
 /**
- * Photo affichée en grand sur fond noir (0.6.4) : pincer pour zoomer, double toucher pour revenir à la taille d'origine.
+ * Photo affichée en grand sur fond noir (0.6.4) : pincer pour zoomer, double toucher pour revenir à la taille d'origine,
+ * un simple toucher sur la photo la ferme (0.6.16, demande de Greg).
  * [actions] ajoute des boutons en bas (retoucher, remplacer…) ; sans actions, la vue sert seulement à regarder.
  */
 @Composable
@@ -65,7 +64,8 @@ fun PhotoViewer(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(4.dp)) {
-                IconButton(onClick = onDismiss) { IconRes(R.drawable.ic_back, stringResource(R.string.action_back), Color.White) }
+                // Même bouton retour rond que partout ailleurs (0.6.16, demande de Greg).
+                BackButton(onDismiss)
                 Text(
                     title.orEmpty(),
                     color = Color.White,
@@ -77,7 +77,7 @@ fun PhotoViewer(
             }
             Box(
                 Modifier.weight(1f).fillMaxWidth()
-                    .pointerInput(hash) { detectTapGestures(onDoubleTap = { scale = 1f; offset = Offset.Zero }) }
+                    .pointerInput(hash) { detectTapGestures(onTap = { onDismiss() }, onDoubleTap = { scale = 1f; offset = Offset.Zero }) }
                     .transformable(zoom),
                 contentAlignment = Alignment.Center,
             ) {

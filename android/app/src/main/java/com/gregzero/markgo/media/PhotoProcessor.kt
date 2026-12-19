@@ -97,14 +97,16 @@ object PhotoProcessor {
 
     /** Photo de ticket de caisse (0.6.15) : niveaux de gris, côté long 800 px, visée 30 Ko. */
     const val TICKET_SIDE = 800
+    /** Résolutions proposées pour un ticket (0.6.16) : plus lisible, normal, plus léger. */
+    val TICKET_SIDES = listOf(1200, 800, 600)
     private const val TICKET_TARGET_BYTES = 30_000
 
     /**
      * JPEG d'un ticket de caisse : recadré sur [crop], réduit à [TICKET_SIDE], en niveaux de gris, qualité baissée
      * pas à pas jusqu'à tenir dans environ 30 Ko (demande de Greg : photos très légères).
      */
-    fun encodeTicket(bitmap: Bitmap, crop: Rect?): ByteArray {
-        val color = transform(bitmap, crop, TICKET_SIDE, 0f)
+    fun encodeTicket(bitmap: Bitmap, crop: Rect?, side: Int = TICKET_SIDE): ByteArray {
+        val color = transform(bitmap, crop, side, 0f)
         val gray = Bitmap.createBitmap(color.width, color.height, Bitmap.Config.ARGB_8888)
         android.graphics.Canvas(gray).drawBitmap(
             color, 0f, 0f,

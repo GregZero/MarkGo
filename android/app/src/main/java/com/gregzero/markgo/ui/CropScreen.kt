@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,8 +52,10 @@ import kotlin.math.roundToInt
  * [onDone] reçoit l'image (éventuellement tournée) et le cadre en pixels de cette image, ou null.
  */
 @Composable
-fun CropScreen(request: CropRequest, onDone: (android.graphics.Bitmap, android.graphics.Rect?) -> Unit) {
+fun CropScreen(request: CropRequest, onDone: (android.graphics.Bitmap, android.graphics.Rect?, Int) -> Unit) {
     var bitmap by remember(request) { mutableStateOf(request.bitmap) }
+    // Résolution de cette photo (0.6.16, demande de Greg) : par défaut le réglage « Taille des photos ».
+    var side by remember(request) { mutableIntStateOf(request.maxSide) }
     val image = remember(bitmap) { bitmap.asImageBitmap() }
     val iw = bitmap.width.toFloat()
     val ih = bitmap.height.toFloat()
@@ -69,7 +74,7 @@ fun CropScreen(request: CropRequest, onDone: (android.graphics.Bitmap, android.g
             },
         )
     }
-    BackHandler { onDone(bitmap, null) }
+    BackHandler { onDone(bitmap, null, side) }
 
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         Text(
@@ -152,6 +157,23 @@ fun CropScreen(request: CropRequest, onDone: (android.graphics.Bitmap, android.g
                 }
             }
         }
+        if (request.sides.size > 1) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.crop_resolution), color = Color.White)
+                request.sides.forEach { s ->
+                    FilterChip(
+                        selected = s == side,
+                        onClick = { side = s },
+                        label = { Text("$s px") },
+                        colors = FilterChipDefaults.filterChipColors(labelColor = Color.White),
+                    )
+                }
+            }
+        }
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -161,8 +183,8 @@ fun CropScreen(request: CropRequest, onDone: (android.graphics.Bitmap, android.g
                 Text(stringResource(R.string.crop_rotate), color = Color.White)
             }
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = { onDone(bitmap, null) }) { Text(stringResource(R.string.cancel), color = Color.White) }
-            TextButton(onClick = { onDone(bitmap, android.graphics.Rect(0, 0, bitmap.width, bitmap.height)) }) {
+            TextButton(onClick = { onDone(bitmap, null, side) }) { Text(stringResource(R.string.cancel), color = Color.White) }
+            TextButton(onClick = { onDone(bitmap, android.graphics.Rect(0, 0, bitmap.width, bitmap.height), side) }) {
                 Text(stringResource(R.string.crop_whole), color = Color.White)
             }
             Button(onClick = {
@@ -172,6 +194,7 @@ fun CropScreen(request: CropRequest, onDone: (android.graphics.Bitmap, android.g
                         crop.left.roundToInt(), crop.top.roundToInt(),
                         crop.right.roundToInt().coerceAtMost(bitmap.width), crop.bottom.roundToInt().coerceAtMost(bitmap.height),
                     ),
+                    side,
                 )
             }) { Text(stringResource(R.string.crop_ok)) }
         }

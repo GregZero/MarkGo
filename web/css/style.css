@@ -272,6 +272,7 @@ button.wide { width: 100%; }
 .chip { border-radius: 999px; padding: 4px 12px; font-size: var(--text-sm); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .chips:empty { display: none; }
+.chips.resolution { align-items: center; justify-content: center; }
 .chip.selected { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
 .row.tile.added { opacity: .6; }
 h3.group { font-size: var(--text-sm); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 4px; }
@@ -306,7 +307,7 @@ ul.items .qty { color: var(--muted); font-size: var(--text-sm); }
 /* Photo en grand (0.6.4) */
 #photo-dialog { width: fit-content; max-width: calc(96vw / var(--zoom)); background: #111; color: #fff; padding: 12px; }
 #photo-dialog img { display: block; max-width: calc(92vw / var(--zoom)); max-height: calc(78vh / var(--zoom)); margin: 8px auto; object-fit: contain; cursor: zoom-out; }
-#photo-dialog .photo-view-head { display: flex; align-items: center; gap: 12px; padding-right: 40px; min-height: 28px; }
+#photo-dialog .photo-view-head { display: flex; align-items: center; gap: 12px; min-height: 28px; }
 #photo-dialog .close { color: #fff; background: transparent; }
 #photo-dialog .dialog-actions { justify-content: center; margin-top: 8px; }
 .photos img.zoomable, .photo-slot img { cursor: zoom-in; }

@@ -132,6 +132,8 @@ class CropRequest(
     val quality: Int = 80,
     /** Ticket de caisse : niveaux de gris, très léger (0.6.15). */
     val ticket: Boolean = false,
+    /** Résolutions proposées au recadrage (côté long en pixels, 0.6.16, demande de Greg) ; vide : pas de choix. */
+    val sides: List<Int> = emptyList(),
 )
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -599,7 +601,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is PhotoSource.Picked -> PhotoProcessor.load(getApplication<Application>().contentResolver, source.uri)
             is PhotoSource.Existing -> PhotoProcessor.load(photoBytes(source.key) ?: throw IOException("photo introuvable"))
         }
-        _state.update { it.copy(crop = CropRequest(bitmap, null, PhotoProcessor.TICKET_SIDE, onSaved, whole = true, ticket = true)) }
+        _state.update { it.copy(crop = CropRequest(bitmap, null, PhotoProcessor.TICKET_SIDE, onSaved, whole = true, ticket = true, sides = PhotoProcessor.TICKET_SIDES)) }
     }
 
     /** Coche ou décoche, en écrivant l'achat ou son annulation dans l'historique (DATA_FORMAT.md § 8). */
@@ -726,32 +728,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Recto ou verso d'une carte : recadrage au format carte bancaire. */
-    fun addPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, CARD_RATIO, _state.value.photoSize.cardSide, onSaved)
+    fun addPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, CARD_RATIO, _state.value.photoSize.cardSide, onSaved, PhotoSize.entries.map { it.cardSide })
 
     /** Photo d'article : recadrage libre, côté long 800 px. */
-    fun addProductPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, null, _state.value.photoSize.productSide, onSaved)
+    fun addProductPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, null, _state.value.photoSize.productSide, onSaved, PhotoSize.entries.map { it.productSide })
 
     /**
      * Charge l'image (prise, choisie, ou photo actuelle à retoucher) puis ouvre le recadrage ; la photo préparée
      * (sans EXIF, réduite à [maxSide]) reçoit une clé provisoire.
      */
-    private fun stagePhoto(source: PhotoSource, aspect: Float?, maxSide: Int, onSaved: (String) -> Unit) = io {
+    private fun stagePhoto(source: PhotoSource, aspect: Float?, maxSide: Int, onSaved: (String) -> Unit, sides: List<Int> = emptyList()) = io {
         val bitmap = when (source) {
             is PhotoSource.Picked -> PhotoProcessor.load(getApplication<Application>().contentResolver, source.uri)
             is PhotoSource.Existing -> PhotoProcessor.load(photoBytes(source.key) ?: throw IOException("photo introuvable"))
         }
         _state.update {
-            it.copy(crop = CropRequest(bitmap, aspect, maxSide, onSaved, whole = source is PhotoSource.Existing, quality = it.photoSize.quality))
+            it.copy(crop = CropRequest(bitmap, aspect, maxSide, onSaved, whole = source is PhotoSource.Existing, quality = it.photoSize.quality, sides = sides))
         }
     }
 
     /** Fin du recadrage : [bitmap] éventuellement tourné, [rect] en pixels de cette image ; null pour annuler. */
-    fun finishCrop(bitmap: android.graphics.Bitmap, rect: android.graphics.Rect?) {
+    /** [side] : résolution choisie au recadrage (côté long en pixels). */
+    fun finishCrop(bitmap: android.graphics.Bitmap, rect: android.graphics.Rect?, side: Int) {
         val request = _state.value.crop ?: return
         _state.update { it.copy(crop = null) }
         if (rect == null) return
         io {
-            val key = stage(if (request.ticket) PhotoProcessor.encodeTicket(bitmap, rect) else PhotoProcessor.encode(bitmap, rect, request.maxSide, request.quality))
+            val key = stage(if (request.ticket) PhotoProcessor.encodeTicket(bitmap, rect, side) else PhotoProcessor.encode(bitmap, rect, side, request.quality))
             withContext(Dispatchers.Main) { request.onDone(key) }
         }
     }

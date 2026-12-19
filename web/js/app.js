@@ -60,6 +60,9 @@
   applyTheme();
   const photoSizeName = () => (PHOTO_SIZES[localStorage.getItem("markgo.photoSize")] ? localStorage.getItem("markgo.photoSize") : "NORMAL");
   const photoSize = () => PHOTO_SIZES[photoSizeName()];
+  /** Résolutions proposées au recadrage (0.6.16, demande de Greg) : celles des trois tailles, ou du ticket. */
+  const photoSides = (kind) => Object.values(PHOTO_SIZES).map((s) => s[kind]);
+  const TICKET_SIDES = [1200, 800, 600];
   /** Côté long visé pour une photo du dossier (`<dir>/<id>.<slot>.jpg`). */
   const sideFor = (path) => {
     const slot = path.replace(/\.jpg$/, "").split(".").pop();
@@ -390,10 +393,10 @@
     return new Uint8Array(await blob.arrayBuffer());
   }
 
-  /** Photo de ticket de caisse (0.6.15) : niveaux de gris, côté long 800 px, qualité baissée jusqu'à ~30 Ko. */
-  async function prepareTicket(bitmap, crop) {
+  /** Photo de ticket de caisse (0.6.15) : niveaux de gris, côté long 800 px (ou choisi), qualité baissée jusqu'à ~30 Ko. */
+  async function prepareTicket(bitmap, crop, side = 800) {
     const r = crop || { x: 0, y: 0, w: bitmap.width, h: bitmap.height };
-    const scale = Math.min(1, 800 / Math.max(r.w, r.h));
+    const scale = Math.min(1, side / Math.max(r.w, r.h));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(r.w * scale));
     canvas.height = Math.max(1, Math.round(r.h * scale));
@@ -1082,7 +1085,8 @@
    * le cadre part de toute l'image (retouche d'une photo déjà recadrée). Renvoie { bitmap, crop } (image
    * éventuellement tournée, cadre { x, y, w, h } en pixels de cette image), ou null (annulé).
    */
-  function cropImage(source, aspect, whole) {
+  /** `sides` : résolutions proposées (côté long en pixels), `side` celle choisie au départ ; renvoie aussi `side`. */
+  function cropImage(source, aspect, whole, { sides = [], side = null } = {}) {
     return new Promise((resolve) => {
       const dialog = $("crop-dialog");
       const stage = el("div", { class: "crop-stage" });
@@ -1153,11 +1157,22 @@
         if (done) return;
         done = true;
         dialog.close();
-        resolve(crop && { bitmap, crop });
+        resolve(crop && { bitmap, crop, side });
       };
       const rotate = async () => {
         bitmap = await rotateBitmap(bitmap);
         setup();
+      };
+      // Résolution de cette photo (0.6.16) : par défaut le réglage « Taille des photos ».
+      const resolutionChips = () => {
+        const row = el("div", { class: "chips resolution" }, el("span", { class: "label" }, "Résolution :"));
+        const paintChips = () =>
+          row.replaceChildren(
+            row.firstChild,
+            ...sides.map((v) => el("button", { type: "button", class: v === side ? "chip selected" : "chip", onclick: () => ((side = v), paintChips()) }, `${v} px`)),
+          );
+        paintChips();
+        return row;
       };
       fill(
         dialog,
@@ -1167,6 +1182,7 @@
           el("h2", {}, "Recadrer la photo"),
           el("p", { class: "hint" }, "Déplacez le cadre ou tirez sur un coin."),
           stage,
+          sides.length > 1 && resolutionChips(),
           el(
             "div",
             { class: "dialog-actions" },
@@ -1197,7 +1213,8 @@
     const close = () => dialog.close();
     fill(
       dialog,
-      el("div", { class: "photo-view-head" }, el("strong", {}, title || ""), el("button", { type: "button", class: "close", "aria-label": "Fermer", onclick: close }, "×")),
+      // Bouton retour rond à gauche, comme sur les autres écrans (0.6.16, demande de Greg) ; cliquer la photo la ferme.
+      el("div", { class: "photo-view-head" }, backButton(close), el("strong", {}, title || "")),
       el("img", { src: url, alt: title || "", onclick: close }),
       actions && actions.length
         ? el("div", { class: "dialog-actions" }, actions.map(([label, run]) => el("button", { type: "button", onclick: () => (close(), run()) }, label)))
@@ -1207,7 +1224,7 @@
     dialog.showModal();
   }
 
-  function photoSlot(label, hash, onChange, maxSide, small, aspect, { ticket = false } = {}) {
+  function photoSlot(label, hash, onChange, maxSide, small, aspect, { ticket = false, sides = ticket ? TICKET_SIDES : [] } = {}) {
     const preview = el("div", { class: small ? "photo-slot small" : "photo-slot" }, "+");
     const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
     const editBtn = el("button", { type: "button", class: "link", hidden: !hash, title: "Recadrer, pivoter, réduire" }, "Retoucher");
@@ -1224,9 +1241,10 @@
     };
     /** Recadrage puis enregistrement provisoire (réduit à `maxSide`). */
     const crop = async (bitmap, whole) => {
-      const result = await cropImage(bitmap, aspect, whole);
+      const result = await cropImage(bitmap, aspect, whole, { sides, side: ticket ? 800 : maxSide });
       if (!result) return;
-      const key = stagePhoto(ticket ? await prepareTicket(result.bitmap, result.crop) : await preparePhoto(result.bitmap, maxSide, result.crop));
+      const side = result.side || maxSide;
+      const key = stagePhoto(ticket ? await prepareTicket(result.bitmap, result.crop, result.side || 800) : await preparePhoto(result.bitmap, side, result.crop));
       onChange(key);
       await paint(key);
     };
@@ -1319,8 +1337,8 @@
       el(
         "div",
         { class: "two" },
-        photoSlot("Recto", draft.photos.front, (h) => (draft.photos.front = h), photoSize().card, false, 1.586),
-        photoSlot("Verso", draft.photos.back, (h) => (draft.photos.back = h), photoSize().card, false, 1.586),
+        photoSlot("Recto", draft.photos.front, (h) => (draft.photos.front = h), photoSize().card, false, 1.586, { sides: photoSides("card") }),
+        photoSlot("Verso", draft.photos.back, (h) => (draft.photos.back = h), photoSize().card, false, 1.586, { sides: photoSides("card") }),
       ),
       input("Site web", "url", draft.account && draft.account.url, { type: "url" }),
       textarea("Notes", "notes", draft.notes),
@@ -1874,7 +1892,7 @@
     const formats = [...new Set([...core.BARCODE_FORMATS, ...(draft.barcode ? [draft.barcode.format] : [])])];
     const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId).filter((o) => o.value !== "__new__"));
     storeSelect.options[0].textContent = "Aucun magasin habituel";
-    const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), photoSize().product, false, null);
+    const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), photoSize().product, false, null, { sides: photoSides("product") });
     // Photo entière, sans rognage (0.6.10).
     photoField.classList.add("whole");
     const categoryField = categoryPicker(draft.category);
