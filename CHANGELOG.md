@@ -4,6 +4,25 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.16] - 2026-12-19
+
+Retours de Greg sur la 0.6.15 (Android et web).
+
+### Modifié
+- **Après « Passer en caisse »**, les articles restent dans la liste, cochés, dans une section « Déjà payé » avec un lien « Payé le … · magasin » vers le passage en caisse. Ils ne repartent pas au passage suivant et ne comptent pas dans les quantités de « Ajouter des articles ». Les décocher les remet à acheter ; supprimer le passage les remet dans le panier (DATA_FORMAT § 4.5).
+- Écran d'une liste : petit bouton vert « Passer en caisse (n) » et menu ⋮ dans la barre du haut, fixes, dans l'ordre bouton vert, carte du magasin, loupe, ⋮.
+- Photo affichée en grand : bouton retour rond comme partout, et un toucher sur la photo la ferme.
+- Recadrage d'une photo (carte, article, ticket) : choix de la résolution pour cette photo, le réglage « Taille des photos » étant proposé par défaut.
+- Passage en caisse : « + Nouveau magasin… » dans le choix du magasin, à la caisse comme dans l'historique. Un « Autre article » tapé à la main est relié au catalogue, ou créé dans le rayon « À compléter ».
+- Quitter une fiche modifiée sans l'enregistrer (flèche retour, geste retour d'Android, Échap sur le web) demande « Enregistrer / Quitter sans enregistrer / Annuler ».
+- Historique des courses : l'icône d'affichage fonctionne (Lignes et Grille par mois, Groupes par magasin, avec les totaux). Sous-onglets Listes / Historique centrés.
+- Onglet Magasins, affichage Groupes : par type de magasin au lieu de la première lettre.
+- Catégories : une étiquette à gauche de la loupe dans l'onglet Articles remplace l'entrée du menu ⋮.
+- Démo : un article déjà payé dans « Courses de la semaine ».
+
+### Corrigé
+- Affichage compact des cartes : l'étoile des favorites est de nouveau calée à droite.
+
 ## [0.6.15] - 2026-12-19
 
 ### Ajouté
