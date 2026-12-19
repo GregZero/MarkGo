@@ -241,7 +241,7 @@ internal fun BrowseDialog(
                     navigationIcon = {
                         BackButton(onDismiss)
                     },
-                    actions = { LayoutToggle(layout, onLayout) },
+                    actions = { LayoutToggle(layout, onChange = onLayout) },
                 )
             },
             bottomBar = {
