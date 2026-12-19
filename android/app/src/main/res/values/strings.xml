@@ -54,7 +54,11 @@
     <string name="problems_loading">Lecture des deux versions…</string>
 
     <!-- Export -->
-    <string name="export_zip">Exporter en zip…</string>
+    <string name="export_zip">Exporter en zip MarkGo…</string>
+    <string name="import_zip">Importer un zip MarkGo…</string>
+    <string name="menu_data">Données</string>
+    <string name="menu_tools">Outils</string>
+    <string name="menu_tools_count">Outils (%1$d à voir)</string>
     <string name="export_title">Export terminé</string>
     <plurals name="export_done">
         <item quantity="one">%d fichier exporté (fiches, photos et historique).</item>
@@ -297,6 +301,10 @@
     <string name="perf_count">%1$d fois</string>
     <string name="perf_line">%1$d fois · moyenne %2$s · max %3$s · dernier %4$s · total %5$s ms</string>
     <string name="settings_menu">Réglages…</string>
+    <string name="settings_display">Affichage</string>
+    <string name="settings_app">Application</string>
+    <string name="settings_folder">Dossier synchronisé</string>
+    <string name="settings_folder_hint">Le dossier est relu à chaque retour dans l\'appli ; « Actualiser » le relit tout de suite (après une synchronisation Syncthing, par exemple).</string>
     <string name="settings_title">Réglages</string>
     <string name="theme_title">Thème</string>
     <string name="theme_auto">Automatique (comme le téléphone)</string>

@@ -17,6 +17,7 @@ import com.gregzero.markgo.ui.theme.dynamicColorsAvailable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -43,6 +44,7 @@ import com.gregzero.markgo.media.PhotoSize
  * Réglages de cet appareil (0.6.10) : thème, taille de l'interface, taille des nouvelles photos et réduction des photos déjà
  * enregistrées. Rien n'est écrit dans le dossier synchronisé, sauf par « Réduire les photos existantes ».
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsDialog(
     cardDisplay: CardDisplay,
@@ -57,6 +59,8 @@ fun SettingsDialog(
     onSetPhotoSize: (PhotoSize) -> Unit,
     onShrink: () -> Unit,
     onDismiss: () -> Unit,
+    onChangeFolder: () -> Unit = {},
+    onRefresh: () -> Unit = {},
 ) {
     var confirm by remember { mutableStateOf(false) }
     if (confirm) {
@@ -69,11 +73,25 @@ fun SettingsDialog(
         )
         return
     }
-    AlertDialog(
+    // Plein écran avec le bouton retour (0.6.12, demande de Greg), en deux parties : Affichage et Application.
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+      androidx.compose.material3.Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            androidx.compose.material3.TopAppBar(
+                navigationIcon = { BackButton(onDismiss) },
+                title = { Text(stringResource(R.string.settings_title)) },
+            )
+        },
+      ) { padding ->
+            Column(
+                Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(stringResource(R.string.settings_display), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 ThemeSection(theme, onSetTheme)
                 // Cartes (0.6.11) : par défaut seul le nom ; infos au choix, lignes compactes.
                 Text(stringResource(R.string.cards_section), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
@@ -100,6 +118,18 @@ fun SettingsDialog(
                     Choice(stringResource(scale.label), scale == uiScale) { onSetUiScale(scale) }
                 }
                 Text(
+                    stringResource(R.string.settings_app),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 24.dp),
+                )
+                Text(stringResource(R.string.settings_folder), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                Text(stringResource(R.string.settings_folder_hint), style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    OutlinedButton(onClick = { onDismiss(); onRefresh() }) { Text(stringResource(R.string.action_refresh)) }
+                    OutlinedButton(onClick = { onDismiss(); onChangeFolder() }) { Text(stringResource(R.string.folder_change)) }
+                }
+                Text(
                     stringResource(R.string.photo_size_title),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.padding(top = 16.dp),
@@ -114,9 +144,8 @@ fun SettingsDialog(
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.browse_done)) } },
-    )
+      }
+    }
 }
 
 /** Réglages › Thème (0.6.10) : clair, sombre ou automatique, noir pur, couleurs du fond d'écran ou accent. */

@@ -112,6 +112,8 @@ class HomeActions(
     val cardDisplay: CardDisplay = CardDisplay(),
     val onSetCardDisplay: (CardDisplay) -> Unit = {},
     val onOpenCategories: () -> Unit = {},
+    /** Importer un zip MarkGo (0.6.12). */
+    val onImportZip: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -131,6 +133,7 @@ fun HomeScreen(
 ) {
     var addToList by remember { mutableStateOf<Product?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var submenu by remember { mutableStateOf<String?>(null) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var settingsDialog by rememberSaveable { mutableStateOf(false) }
     // Recherche (0.6.11) : une loupe dans la barre du haut ouvre le champ et le filtre, dans chaque onglet.
@@ -167,69 +170,57 @@ fun HomeScreen(
                     IconButton(onClick = actions.onRefresh) { IconRes(R.drawable.ic_refresh, stringResource(R.string.action_refresh)) }
                     Box {
                         IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.action_more)) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            if (!readOnly) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.import_loyalty)) },
-                                    onClick = { menu = false; actions.onImportLoyalty() },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.demo_add)) },
-                                    onClick = { menu = false; actions.onAddDemo() },
-                                )
-                                if (DemoData.hasActive(snapshot)) {
+                        // Menu ⋮ réorganisé (0.6.12, demande de Greg) : l'usage courant en haut, puis deux sous-menus.
+                        val close = { menu = false; submenu = null }
+                        DropdownMenu(expanded = menu, onDismissRequest = close) {
+                            when (submenu) {
+                                null -> {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.settings_menu)) }, onClick = { close(); settingsDialog = true })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.categories_menu)) }, onClick = { close(); actions.onOpenCategories() })
+                                    if (!readOnly) {
+                                        val trash = snapshot.cards.values.count { it.value.isDeleted } +
+                                            snapshot.stores.values.count { it.value.isDeleted } +
+                                            snapshot.products.values.count { it.value.isDeleted } +
+                                            snapshot.lists.values.count { it.list.value.isDeleted }
+                                        DropdownMenuItem(
+                                            text = { Text(if (trash > 0) stringResource(R.string.trash_menu_count, trash) else stringResource(R.string.trash_title)) },
+                                            onClick = { close(); actions.onOpenTrash() },
+                                        )
+                                    }
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.history_title)) }, onClick = { close(); actions.onOpenHistory() })
+                                    HorizontalDivider()
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.menu_data)) }, trailingIcon = { Text("›") }, onClick = { submenu = "data" })
+                                    val issues = snapshot.conflicts.size + snapshot.problems.size + snapshot.ignoredListFolders.size
                                     DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.demo_remove)) },
-                                        onClick = { menu = false; actions.onRemoveDemo() },
+                                        text = { Text(if (issues > 0) stringResource(R.string.menu_tools_count, issues) else stringResource(R.string.menu_tools)) },
+                                        trailingIcon = { Text("›") },
+                                        onClick = { submenu = "tools" },
                                     )
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.about_version, appVersion())) }, onClick = close, enabled = false)
+                                }
+                                "data" -> {
+                                    DropdownMenuItem(text = { Text("‹ " + stringResource(R.string.menu_data), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }, onClick = { submenu = null })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.export_zip)) }, onClick = { close(); actions.onExport() })
+                                    if (!readOnly) {
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.import_zip)) }, onClick = { close(); actions.onImportZip() })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.import_loyalty)) }, onClick = { close(); actions.onImportLoyalty() })
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.demo_add)) }, onClick = { close(); actions.onAddDemo() })
+                                        if (DemoData.hasActive(snapshot)) {
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.demo_remove)) }, onClick = { close(); actions.onRemoveDemo() })
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    DropdownMenuItem(text = { Text("‹ " + stringResource(R.string.menu_tools), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }, onClick = { submenu = null })
+                                    val issues = snapshot.conflicts.size + snapshot.problems.size + snapshot.ignoredListFolders.size
+                                    DropdownMenuItem(
+                                        text = { Text(if (issues > 0) stringResource(R.string.problems_menu_count, issues) else stringResource(R.string.problems_menu)) },
+                                        onClick = { close(); actions.onOpenProblems() },
+                                    )
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.perf_menu)) }, onClick = { close(); actions.onOpenPerformance() })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.folder_change)) }, onClick = { close(); actions.onChangeFolder() })
                                 }
                             }
-                            if (!readOnly) {
-                                val trash = snapshot.cards.values.count { it.value.isDeleted } +
-                                    snapshot.stores.values.count { it.value.isDeleted } +
-                                    snapshot.products.values.count { it.value.isDeleted } +
-                                    snapshot.lists.values.count { it.list.value.isDeleted }
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(if (trash > 0) stringResource(R.string.trash_menu_count, trash) else stringResource(R.string.trash_title))
-                                    },
-                                    onClick = { menu = false; actions.onOpenTrash() },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.history_title)) },
-                                onClick = { menu = false; actions.onOpenHistory() },
-                            )
-                            val issues = snapshot.conflicts.size + snapshot.problems.size + snapshot.ignoredListFolders.size
-                            DropdownMenuItem(
-                                text = { Text(if (issues > 0) stringResource(R.string.problems_menu_count, issues) else stringResource(R.string.problems_menu)) },
-                                onClick = { menu = false; actions.onOpenProblems() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.settings_menu)) },
-                                onClick = { menu = false; settingsDialog = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.categories_menu)) },
-                                onClick = { menu = false; actions.onOpenCategories() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.perf_menu)) },
-                                onClick = { menu = false; actions.onOpenPerformance() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.export_zip)) },
-                                onClick = { menu = false; actions.onExport() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.folder_change)) },
-                                onClick = { menu = false; actions.onChangeFolder() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.about_version, appVersion())) },
-                                onClick = { menu = false },
-                                enabled = false,
-                            )
                         }
                     }
                 },
@@ -326,6 +317,8 @@ fun HomeScreen(
             onSetPhotoSize = actions.onSetPhotoSize,
             onShrink = actions.onShrinkPhotos,
             onDismiss = { settingsDialog = false },
+            onChangeFolder = actions.onChangeFolder,
+            onRefresh = actions.onRefresh,
         )
     }
     if (newList) {
