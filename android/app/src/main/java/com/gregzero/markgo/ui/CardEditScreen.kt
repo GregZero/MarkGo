@@ -287,6 +287,32 @@ fun CardEditScreen(
 
 private const val NEW_STORE = "\u0000new-store"
 
+/**
+ * Choix du magasin avec « + Nouveau magasin… » en dernier (comme dans la fiche carte), pour les passages en caisse
+ * (0.6.16, demande de Greg). [onCreateStore] crée le magasin et renvoie son id ; null : pas de création possible.
+ */
+@Composable
+internal fun StorePicker(stores: List<Store>, storeId: String?, fallbackName: String?, onSelect: (String?) -> Unit, onCreateStore: ((String) -> String)?) {
+    var dialog by rememberSaveable { mutableStateOf(false) }
+    var newName by rememberSaveable { mutableStateOf<String?>(null) }
+    Picker(
+        label = stringResource(R.string.card_store),
+        selected = stores.firstOrNull { it.id == storeId }?.name ?: fallbackName ?: newName?.takeIf { storeId != null }
+            ?: stringResource(R.string.edit_no_store),
+        options = listOf<Pair<String?, String>>(null to stringResource(R.string.edit_no_store)) + stores.map { it.id to it.name } +
+            listOfNotNull(onCreateStore?.let { NEW_STORE to stringResource(R.string.edit_new_store_option) }),
+        onSelect = { if (it == NEW_STORE) dialog = true else onSelect(it) },
+        highlightLast = onCreateStore != null,
+    )
+    if (dialog && onCreateStore != null) {
+        NewStoreDialog(onDismiss = { dialog = false }, onCreate = { name ->
+            dialog = false
+            newName = name.trim()
+            onSelect(onCreateStore(name))
+        })
+    }
+}
+
 @Composable
 private fun NewStoreDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }

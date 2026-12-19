@@ -86,6 +86,7 @@ fun CheckoutDialog(
     loadPhoto: PhotoLoader,
     onAddTicket: PhotoInput,
     onDismiss: () -> Unit,
+    onCreateStore: ((String) -> String)? = null,
     onConfirm: (storeId: String?, total: Double?, otherItems: Boolean, ticket: String?) -> Unit,
 ) {
     var storeId by rememberSaveable { mutableStateOf(proposedStore(snapshot, listId, listStoreId)) }
@@ -102,12 +103,7 @@ fun CheckoutDialog(
                     else pluralStringResource(R.plurals.checkout_items, taken.size, taken.size) + " : " + taken.joinToString(", "),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Picker(
-                    label = stringResource(R.string.card_store),
-                    selected = stores.firstOrNull { it.id == storeId }?.name ?: stringResource(R.string.edit_no_store),
-                    options = listOf<Pair<String?, String>>(null to stringResource(R.string.edit_no_store)) + stores.map { it.id to it.name },
-                    onSelect = { storeId = it },
-                )
+                StorePicker(stores, storeId, null, { storeId = it }, onCreateStore)
                 OutlinedTextField(
                     value = total,
                     onValueChange = { total = it },
@@ -205,6 +201,7 @@ fun CheckoutScreen(
     onBack: () -> Unit,
     onSave: (Checkout, String?) -> Unit,
     onDelete: () -> Unit,
+    onCreateStore: ((String) -> String)? = null,
 ) {
     val c = original.value
     var storeId by rememberSaveable { mutableStateOf(c.storeId) }
@@ -254,12 +251,7 @@ fun CheckoutScreen(
             c.listName?.let { InfoField(stringResource(R.string.checkout_list), it) }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Picker(
-                        label = stringResource(R.string.card_store),
-                        selected = stores.firstOrNull { it.id == storeId }?.name ?: snapshot.store(storeId)?.name ?: stringResource(R.string.edit_no_store),
-                        options = listOf<Pair<String?, String>>(null to stringResource(R.string.edit_no_store)) + stores.map { it.id to it.name },
-                        onSelect = { if (!readOnly) storeId = it },
-                    )
+                    StorePicker(stores, storeId, snapshot.store(storeId)?.name, { if (!readOnly) storeId = it }, onCreateStore.takeUnless { readOnly })
                     OutlinedTextField(
                         value = total,
                         onValueChange = { total = it },

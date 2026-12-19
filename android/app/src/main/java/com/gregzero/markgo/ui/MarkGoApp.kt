@@ -234,6 +234,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onBack = { vm.back() },
                     onSave = { c, ticket -> vm.saveCheckout(c, stored, ticket) },
                     onDelete = { vm.deleteCheckout(stored) },
+                    onCreateStore = vm::createStore,
                 )
             }
         }
@@ -315,6 +316,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         onStep = { product, delta -> vm.stepInList(id, product, delta) },
                         onCheckout = { storeId, total, otherItems, ticket -> vm.checkout(id, storeId, total, otherItems, ticket) },
                         onOpenCheckout = { vm.navigate(Screen.Checkout(it, id)) },
+                        onCreateStore = vm::createStore,
                         onAddTicket = vm::addTicketPhoto,
                     ),
                 )

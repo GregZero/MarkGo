@@ -386,7 +386,7 @@ select.filter {
 .product-head .photo-field .label { margin-top: 10px; }
 .product-head .photo-slot { height: 120px; }
 .photo-field.whole .photo-slot img { object-fit: contain; }
-.input input[name="categoryNew"] { margin-top: 6px; }
+.input input[name="categoryNew"], .input input[name="newStore"] { margin-top: 6px; }
 .entries .separator { height: 4px; border-radius: 2px; background: var(--line); margin: 6px 0; }
 .detail-head .grow { flex: 1; min-width: 0; }
 .accents { display: flex; gap: 14px; flex-wrap: wrap; }

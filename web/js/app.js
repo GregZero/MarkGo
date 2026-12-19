@@ -2407,8 +2407,24 @@
     return d.charAt(0).toUpperCase() + d.slice(1);
   };
 
-  function storeSelect(selectedId) {
-    return el("select", { name: "storeId" }, storeOptions(selectedId).filter((o) => o.value !== "__new__"));
+  /**
+   * Champ Magasin d'un passage en caisse, avec « + Nouveau magasin… » (0.6.16, demande de Greg) : choisir cette option
+   * affiche un champ pour le nom ; `storeFromForm` crée alors le magasin à l'enregistrement.
+   */
+  function storeField(selectedId, newName = "") {
+    const select = el("select", { name: "storeId" }, storeOptions(selectedId));
+    if (selectedId === "__new__") select.value = "__new__";
+    const fresh = el("input", { name: "newStore", placeholder: "Nom du nouveau magasin", "aria-label": "Nom du nouveau magasin", value: newName, hidden: select.value !== "__new__" });
+    select.addEventListener("change", () => {
+      fresh.hidden = select.value !== "__new__";
+      if (!fresh.hidden) fresh.focus();
+    });
+    return el("label", { class: "input" }, el("span", {}, "Magasin"), select, fresh);
+  }
+  async function storeFromForm(storeId, newName) {
+    if (storeId !== "__new__") return storeId || null;
+    const name = (newName || "").trim();
+    return name ? (await core.save(folder, "stores", core.create({ name }))).id : null;
   }
 
   /** Magasin proposé en caisse : celui de la liste, sinon celui du dernier passage pour cette liste. */
@@ -2428,7 +2444,7 @@
     form.append(
       dialogTitle("Passer en caisse"),
       el("p", { class: "hint" }, taken.length ? `${plural(taken.length, "article", "articles")} : ${taken.map((i) => core.itemName(snapshot, i)).join(", ")}` : "Aucun article coché : cochez ce qui est dans le panier. Vous pouvez quand même noter ce passage."),
-      el("label", { class: "input" }, el("span", {}, "Magasin"), storeSelect(proposedStore(listId, meta))),
+      storeField(proposedStore(listId, meta)),
       input("Total payé (€)", "total", "", { inputmode: "decimal", placeholder: "0,00" }),
       el("label", { class: "check" }, el("input", { type: "checkbox", name: "otherItems" }), " Le ticket contient aussi des articles hors liste"),
       photoSlot("Photo du ticket", null, (k) => (photos.ticket = k), 0, true, null, { ticket: true }),
@@ -2439,7 +2455,8 @@
       const data = new FormData(form);
       $("edit-dialog").close();
       write(async () => {
-        const c = await core.checkout(folder, snapshot, listId, { storeId: data.get("storeId") || null, total: parseEuros(data.get("total")), otherItems: data.get("otherItems") === "on" });
+        const storeId = await storeFromForm(data.get("storeId"), data.get("newStore"));
+        const c = await core.checkout(folder, snapshot, listId, { storeId, total: parseEuros(data.get("total")), otherItems: data.get("otherItems") === "on" });
         await applyPhotos("checkouts", c.id, photos);
         toast(`Passage en caisse noté : ${plural(c.items.length, "article", "articles")} dans l'historique.`);
       });
@@ -2498,6 +2515,7 @@
     const sync = () => {
       const data = new FormData(form);
       state.storeId = data.get("storeId") || "";
+      state.newStore = data.get("newStore") || "";
       state.total = data.get("total") || "";
       state.otherItems = data.get("otherItems") === "on";
       state.notes = data.get("notes") || "";
@@ -2557,7 +2575,7 @@
     const parts = [
       dialogTitle(checkoutDay(c), null, !readOnly && saveButton({ type: "submit" })),
       c.listName && el("p", { class: "hint" }, `Liste : ${c.listName}`),
-      el("label", { class: "input" }, el("span", {}, "Magasin"), storeSelect(state.storeId)),
+      storeField(state.storeId, state.newStore),
       input("Total payé (€)", "total", state.total, { inputmode: "decimal", placeholder: "0,00" }),
       el("label", { class: "check" }, el("input", { type: "checkbox", name: "otherItems", checked: state.otherItems }), " Le ticket contient aussi des articles hors liste"),
       textarea("Notes", "notes", state.notes),
@@ -2584,7 +2602,8 @@
       sync();
       $("edit-dialog").close();
       write(async () => {
-        await core.save(folder, "checkouts", { ...c, storeId: state.storeId || null, total: parseEuros(state.total), otherItems: state.otherItems, notes: state.notes.trim() || null, items: state.items.map((i) => core.clean(i)) });
+        const storeId = await storeFromForm(state.storeId, state.newStore);
+        await core.save(folder, "checkouts", { ...c, storeId, total: parseEuros(state.total), otherItems: state.otherItems, notes: state.notes.trim() || null, items: state.items.map((i) => core.clean(i)) });
         await applyPhotos("checkouts", id, state.photos);
       });
     });

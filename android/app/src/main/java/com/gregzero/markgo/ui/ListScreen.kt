@@ -92,6 +92,8 @@ class ListActions(
     val onAddTicket: PhotoInput = { _, _ -> },
     /** Lien « Payé le … » d'un article déjà passé en caisse (0.6.16) : ouvre le passage. */
     val onOpenCheckout: (String) -> Unit = {},
+    /** « + Nouveau magasin… » dans « Passer en caisse » (0.6.16) : crée le magasin, renvoie son id. */
+    val onCreateStore: ((String) -> String)? = null,
 )
 
 private val PAID_FORMAT = DateTimeFormatter.ofPattern("d MMM", Locale.FRANCE)
@@ -347,6 +349,7 @@ fun ListScreen(
         CheckoutDialog(
             snapshot, list.id, list.storeId, basket.map { snapshot.itemName(it) }, stores, loadPhoto, actions.onAddTicket,
             onDismiss = { checkingOut = false },
+            onCreateStore = actions.onCreateStore,
         ) { storeId, total, otherItems, ticket ->
             checkingOut = false
             actions.onCheckout(storeId, total, otherItems, ticket)
