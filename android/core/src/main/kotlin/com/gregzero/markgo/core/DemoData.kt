@@ -79,7 +79,7 @@ object DemoData {
         folder.savePhoto(photoPath(MarkGoFolder.PRODUCTS, apples.id, PhotoSlot.PHOTO), java.util.Base64.getDecoder().decode(APPLES_JPEG))
         // Icône en couleurs (0.6.13) : contour orange, fond blanc.
         val bread = product("Pain de mie", "Boulangerie", store = bakery, color = "#F57C00", bgColor = "#FFFFFF")
-        product("Ampoules LED", "Bricolage", "200000000104", diy, brand = "Lumi")
+        val bulbs = product("Ampoules LED", "Bricolage", "200000000104", diy, brand = "Lumi")
 
         fun items(list: ShoppingList, vararg items: ListItem) = items.forEachIndexed { i, item ->
             val t = list.createdAt.plusMillis(i.toLong())
@@ -123,6 +123,10 @@ object DemoData {
         folder.savePhoto(photoPath(MarkGoFolder.CHECKOUTS, withTicket.id, PhotoSlot.TICKET), java.util.Base64.getDecoder().decode(TICKET_JPEG))
         checkout(6, bakery, 2.10, bread to null)
         checkout(3, bakery, null, bread to null)
+        // Article déjà payé (0.6.16) : resté coché dans la liste, relié au passage en caisse du jour.
+        val today = checkout(0, diy, 8.90, bulbs to null, list = list)
+        val t = now.plusMillis(10)
+        folder.saveItem(list.id, ListItem(id = newId(), productId = bulbs.id, checked = true, checkedAt = now, checkoutId = today.id, createdAt = t, updatedAt = t, demo = true))
 
         if (deviceId != null) {
             // Ouvertures des cartes (0.6.11), pour les tris « Plus utilisées » et « Récentes ».

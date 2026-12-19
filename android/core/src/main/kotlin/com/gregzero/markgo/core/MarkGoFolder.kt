@@ -98,11 +98,18 @@ data class Snapshot(
 
     /** Quantité d'un article du catalogue dans une liste : somme de ses lignes actives, cochées ou non, 0 si absent. */
     fun quantityInList(listId: String, productId: String): Double =
-        listItems(listId).filter { it.productId == productId }.sumOf { it.quantity ?: 1.0 }
+        listItems(listId).filter { it.productId == productId && !isPaid(it) }.sumOf { it.quantity ?: 1.0 }
 
-    /** Articles actifs d'une liste : non cochés d'abord, puis par ordre de création (§ 4.5). */
+    /**
+     * Article déjà payé (§ 4.5, 0.6.16) : coché et passé en caisse (`checkoutId`). Si le passage en caisse a été
+     * supprimé (ou pas encore synchronisé), l'article revient dans le panier.
+     */
+    fun isPaid(item: ListItem): Boolean = item.checked && checkout(item.checkoutId) != null
+
+    /** Articles actifs d'une liste : à acheter, puis dans le panier, puis déjà payés ; par ordre de création (§ 4.5). */
     fun listItems(listId: String): List<ListItem> =
-        lists[listId]?.items?.values?.active().orEmpty().sortedWith(compareBy<ListItem> { it.checked }.thenBy { it.createdAt })
+        lists[listId]?.items?.values?.active().orEmpty()
+            .sortedWith(compareBy<ListItem> { it.checked }.thenBy { isPaid(it) }.thenBy { it.createdAt })
 
     /** Nom affiché d'un article : son nom libre, sinon celui du produit (§ 4.5). */
     fun itemName(item: ListItem): String = item.name ?: product(item.productId)?.name ?: "?"
@@ -254,15 +261,16 @@ class MarkGoFolder(private val store: FolderStore) {
         snapshot.listItems(listId).forEachIndexed { i, item ->
             // Horodatages décalés d'une milliseconde pour garder l'ordre d'origine.
             val t = now.plusMillis(i.toLong())
-            val copy = item.copy(id = newId(), checked = false, checkedAt = null, demo = false, createdAt = t, updatedAt = t)
-            saveItem(list.id, copy, source.items[item.id]?.raw?.let { JsonObject(it - setOf("checked", "checkedAt", "demo")) })
+            val copy = item.copy(id = newId(), checked = false, checkedAt = null, checkoutId = null, demo = false, createdAt = t, updatedAt = t)
+            saveItem(list.id, copy, source.items[item.id]?.raw?.let { JsonObject(it - setOf("checked", "checkedAt", "checkoutId", "demo")) })
         }
         return list
     }
 
     /**
-     * Passer en caisse (§ 4.7) : enregistre les articles cochés de la liste dans un nouveau passage en caisse, puis les
-     * retire de la liste (`deletedAt` et `checkoutId`). Les articles non cochés restent : on peut repasser en caisse.
+     * Passer en caisse (§ 4.7) : enregistre les articles du panier (cochés, pas encore payés) dans un nouveau passage
+     * en caisse, puis les note payés (`checkoutId`) ; ils restent cochés dans la liste (0.6.16, demande de Greg). Les
+     * articles non cochés restent à acheter : on peut repasser en caisse.
      */
     fun checkout(
         snapshot: Snapshot,
@@ -274,7 +282,7 @@ class MarkGoFolder(private val store: FolderStore) {
     ): Checkout {
         check(!readOnly) { READ_ONLY }
         val folder = snapshot.lists.getValue(listId)
-        val taken = snapshot.listItems(listId).filter { it.checked }
+        val taken = snapshot.listItems(listId).filter { it.checked && !snapshot.isPaid(it) }
         val checkout = Checkout(
             id = newId(), at = now, storeId = storeId, listId = listId, listName = folder.list.value.name,
             total = total, otherItems = otherItems,
@@ -284,7 +292,7 @@ class MarkGoFolder(private val store: FolderStore) {
         saveCheckout(checkout)
         for (item in taken) {
             val stored = folder.items.getValue(item.id)
-            saveItem(listId, item.copy(checkoutId = checkout.id, deletedAt = now, updatedAt = now), stored.raw)
+            saveItem(listId, item.copy(checkoutId = checkout.id, updatedAt = now), stored.raw)
         }
         return checkout
     }
@@ -332,7 +340,8 @@ class MarkGoFolder(private val store: FolderStore) {
         if (checked) {
             saveItem(listId, item.copy(checked = true, checkedAt = now, updatedAt = now), stored.raw)
         } else {
-            saveItem(listId, item.copy(checked = false, checkedAt = null, updatedAt = now), stored.raw)
+            // Décocher un article payé le remet à acheter : le lien vers le passage en caisse est retiré.
+            saveItem(listId, item.copy(checked = false, checkedAt = null, checkoutId = null, updatedAt = now), stored.raw)
             history.purchases.lastOrNull { it.itemId == item.id }?.let {
                 appendHistory(deviceId, mapOf("type" to "cancel", "ref" to it.id), now)
             }

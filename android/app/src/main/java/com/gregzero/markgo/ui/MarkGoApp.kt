@@ -314,6 +314,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         onSetLayout = { vm.setLayout(LayoutScreen.BROWSE, it) },
                         onStep = { product, delta -> vm.stepInList(id, product, delta) },
                         onCheckout = { storeId, total, otherItems, ticket -> vm.checkout(id, storeId, total, otherItems, ticket) },
+                        onOpenCheckout = { vm.navigate(Screen.Checkout(it, id)) },
                         onAddTicket = vm::addTicketPhoto,
                     ),
                 )

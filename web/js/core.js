@@ -211,19 +211,32 @@
     return active(snapshot.products).sort((a, b) => a.name.localeCompare(b.name, "fr", { sensitivity: "base" }));
   }
 
-  /** Articles actifs d'une liste (§ 4.5), non cochés d'abord, puis par ordre de création. */
+  /**
+   * Article déjà payé (§ 4.5, 0.6.16) : coché et passé en caisse (`checkoutId`). Si le passage a été supprimé (ou
+   * n'est pas encore synchronisé), l'article revient dans le panier.
+   */
+  function isPaid(snapshot, item) {
+    if (!item.checked || !item.checkoutId) return false;
+    const c = snapshot.checkouts && snapshot.checkouts.get(item.checkoutId);
+    return !!c && !c.deletedAt;
+  }
+
+  /** Articles actifs d'une liste (§ 4.5) : à acheter, dans le panier, puis déjà payés ; par ordre de création. */
   function listItems(snapshot, listId) {
     const folder = snapshot.lists.get(listId);
     if (!folder) return [];
     return active(folder.items).sort(
-      (a, b) => (a.checked === true) - (b.checked === true) || time(a.createdAt) - time(b.createdAt),
+      (a, b) =>
+        (a.checked === true) - (b.checked === true) ||
+        isPaid(snapshot, a) - isPaid(snapshot, b) ||
+        time(a.createdAt) - time(b.createdAt),
     );
   }
 
-  /** Quantité d'un article du catalogue dans une liste : somme de ses lignes actives, cochées ou non, 0 si absent. */
+  /** Quantité d'un article du catalogue dans une liste : somme de ses lignes pas encore payées, 0 si absent. */
   function quantityInList(snapshot, listId, productId) {
     return listItems(snapshot, listId)
-      .filter((i) => i.productId === productId)
+      .filter((i) => i.productId === productId && !isPaid(snapshot, i))
       .reduce((sum, i) => sum + (i.quantity == null ? 1 : i.quantity), 0);
   }
 
@@ -247,12 +260,12 @@
   }
 
   /**
-   * Passer en caisse (§ 4.7) : enregistre les articles cochés de la liste dans un nouveau passage en caisse, puis les
-   * retire de la liste (`deletedAt` et `checkoutId`). Les articles non cochés restent. Renvoie le passage écrit.
+   * Passer en caisse (§ 4.7) : enregistre les articles du panier (cochés, pas encore payés) dans un nouveau passage en
+   * caisse, puis les note payés (`checkoutId`) ; ils restent cochés dans la liste (0.6.16). Renvoie le passage écrit.
    */
   async function checkout(folder, snapshot, listId, { storeId, total, otherItems } = {}) {
     const list = snapshot.lists.get(listId).list;
-    const taken = listItems(snapshot, listId).filter((i) => i.checked);
+    const taken = listItems(snapshot, listId).filter((i) => i.checked && !isPaid(snapshot, i));
     const at = now();
     const written = await save(folder, "checkouts", {
       ...create({}),
@@ -264,7 +277,7 @@
       otherItems,
       items: taken.map((i) => clean({ productId: i.productId, name: i.name || itemName(snapshot, i), quantity: i.quantity, unit: i.unit, notes: i.notes })),
     });
-    for (const item of taken) await save(folder, `lists/${listId}`, { ...item, checkoutId: written.id, deletedAt: at });
+    for (const item of taken) await save(folder, `lists/${listId}`, { ...item, checkoutId: written.id });
     return written;
   }
 
@@ -385,7 +398,7 @@
   async function setChecked(folder, deviceId, snapshot, history, listId, item, checked) {
     if (!!item.checked === checked) return item;
     if (checked) return save(folder, `lists/${listId}`, { ...item, checked: true, checkedAt: now() });
-    const written = await save(folder, `lists/${listId}`, { ...item, checked: false, checkedAt: null });
+    const written = await save(folder, `lists/${listId}`, { ...item, checked: false, checkedAt: null, checkoutId: null });
     const purchase = [...history.purchases].reverse().find((p) => p.itemId === item.id);
     if (purchase) await appendHistory(folder, deviceId, { type: "cancel", ref: purchase.id });
     return written;
@@ -403,7 +416,7 @@
     const source = snapshot.lists.get(listId).list;
     const list = await saveList(folder, create({ name, storeId: source.storeId }));
     for (const item of listItems(snapshot, listId)) {
-      const { id, createdAt, updatedAt, checked, checkedAt, demo, ...fields } = item;
+      const { id, createdAt, updatedAt, checked, checkedAt, checkoutId, demo, ...fields } = item;
       await save(folder, `lists/${list.id}`, create(fields));
     }
     return list;
@@ -1185,6 +1198,7 @@
     activeCheckouts,
     purchases,
     quantityInList,
+    isPaid,
     saveList,
     copyList,
     READ_ONLY,

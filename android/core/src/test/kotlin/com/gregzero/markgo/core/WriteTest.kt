@@ -212,8 +212,13 @@ class WriteTest {
         var s = folder.load()
         val c = folder.checkout(s, list.id, store.id, 12.5, otherItems = true, now = t)
         s = folder.load()
-        assertEquals(listOf("Fleurs"), s.listItems(list.id).map { s.itemName(it) })
-        assertEquals(c.id, s.lists[list.id]!!.items.values.single { it.value.isDeleted }.value.checkoutId)
+        // L'article payé reste dans la liste, coché, avec le lien vers le passage (0.6.16).
+        assertEquals(listOf("Fleurs", "Lait"), s.listItems(list.id).map { s.itemName(it) })
+        val paid = s.listItems(list.id).last()
+        assertTrue(paid.checked)
+        assertEquals(c.id, paid.checkoutId)
+        assertTrue(s.isPaid(paid))
+        assertEquals(0.0, s.quantityInList(list.id, milk.id))
         val saved = s.checkout(c.id)!!
         assertEquals(listOf("Lait"), saved.items.map { it.name })
         assertEquals(2.0, saved.items.single().quantity)
@@ -230,6 +235,13 @@ class WriteTest {
         folder.saveCheckout(saved.copy(deletedAt = t, updatedAt = t), s.checkouts[c.id]!!.raw)
         s = folder.load()
         assertTrue(Histories.purchases(s, folder.loadHistory()).isEmpty())
+        // Passage supprimé : l'article revient dans le panier.
+        assertFalse(s.isPaid(s.listItems(list.id).last()))
+        assertEquals(2.0, s.quantityInList(list.id, milk.id))
+        // Décocher un article payé retire le lien.
+        val stored = s.lists[list.id]!!.items.values.single { it.value.productId == milk.id }
+        folder.setChecked(newId(), folder.loadHistory(), list.id, stored, false, t)
+        assertEquals(null, folder.load().lists[list.id]!!.items[stored.value.id]!!.value.checkoutId)
         folder.emptyTrash(s)
         assertFalse(dir.resolve("checkouts/${c.id}.json").toFile().exists())
         assertFalse(dir.resolve("checkouts/${c.id}.ticket.jpg").toFile().exists())

@@ -276,9 +276,9 @@ test("données de démonstration : ajout puis retrait", async () => {
   let s = await core.load(folder);
   const h = await core.loadHistory(folder);
   // Passages en caisse (0.6.15) : neuf, dont un avec la photo du ticket.
-  assert.equal(core.activeCheckouts(s).length, 9);
+  assert.equal(core.activeCheckouts(s).length, 10); // dont un du jour, relié à un article payé (0.6.16)
   assert.equal(core.activeCheckouts(s).filter((c) => core.photo(s, "checkouts", c.id, "ticket")).length, 1);
-  assert.equal(core.purchases(s, h).length, 11);
+  assert.equal(core.purchases(s, h).length, 12);
   assert.equal(core.archivedLists(s).length, 1);
   const sug = core.suggestions(s, h, Date.now()).map((x) => x.product.name);
   assert.ok(sug.includes("Pain de mie") && sug.includes("Café moulu") && sug.includes("Lait demi-écrémé"));
@@ -292,7 +292,8 @@ test("données de démonstration : ajout puis retrait", async () => {
   assert.equal(core.active(s.stores).length, 3);
   assert.equal(core.active(s.products).length, 6);
   assert.equal(core.activeLists(s).length, 1);
-  assert.equal(core.listItems(s, core.activeLists(s)[0].id).length, 5);
+  assert.equal(core.listItems(s, core.activeLists(s)[0].id).length, 6);
+  assert.equal(core.listItems(s, core.activeLists(s)[0].id).filter((i) => core.isPaid(s, i)).length, 1);
   await tools.removeDemoData(folder, s, device);
   s = await core.load(folder);
   assert.equal(core.purchases(s, await core.loadHistory(folder)).length, 0);
@@ -599,8 +600,11 @@ test("passer en caisse : seuls les articles cochés partent dans l'historique", 
   let s = await core.load(folder);
   const c = await core.checkout(folder, s, list.id, { storeId: store.id, total: 12.5, otherItems: true });
   s = await core.load(folder);
-  assert.deepEqual(core.listItems(s, list.id).map((i) => core.itemName(s, i)), ["Fleurs"]);
-  assert.equal([...s.lists.get(list.id).items.values()].find((i) => i.deletedAt).checkoutId, c.id);
+  // L'article payé reste dans la liste, coché, relié au passage (0.6.16).
+  assert.deepEqual(core.listItems(s, list.id).map((i) => core.itemName(s, i)), ["Fleurs", "Lait"]);
+  const paid = core.listItems(s, list.id)[1];
+  assert.ok(paid.checked && paid.checkoutId === c.id && core.isPaid(s, paid));
+  assert.equal(core.quantityInList(s, list.id, milk.id), 0);
   const saved = s.checkouts.get(c.id);
   assert.deepEqual(saved.items, [{ productId: milk.id, name: "Lait", quantity: 2 }]);
   assert.equal(saved.total, 12.5);
@@ -612,6 +616,12 @@ test("passer en caisse : seuls les articles cochés partent dans l'historique", 
   await core.remove(folder, "checkouts", saved);
   s = await core.load(folder);
   assert.equal(core.purchases(s, await core.loadHistory(folder)).length, 0);
+  // Passage supprimé : l'article revient dans le panier ; le décocher retire le lien.
+  const back = core.listItems(s, list.id)[1];
+  assert.ok(!core.isPaid(s, back));
+  assert.equal(core.quantityInList(s, list.id, milk.id), 2);
+  const unchecked = await core.setChecked(folder, "d", s, await core.loadHistory(folder), list.id, back, false);
+  assert.equal(unchecked.checkoutId, undefined);
   await core.emptyTrash(folder, s);
   const left = await fs.readdir(path.join(dir, "checkouts"));
   assert.ok(!left.some((n) => n.startsWith(c.id)));

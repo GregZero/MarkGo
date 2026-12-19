@@ -412,7 +412,7 @@
     await core.savePhoto(folder, core.photoPath("products", apples.id, "photo"), Uint8Array.from(atob(DEMO_APPLES_JPEG), (c) => c.charCodeAt(0)));
     // Icône en couleurs (0.6.13) : contour orange, fond blanc.
     const bread = await product("Pain de mie", { category: "Boulangerie", storeId: bakery.id, color: "#F57C00", bgColor: "#FFFFFF" });
-    await product("Ampoules LED", { brand: "Lumi", category: "Bricolage", barcode: ean13("200000000104"), storeId: diy.id });
+    const bulbs = await product("Ampoules LED", { brand: "Lumi", category: "Bricolage", barcode: ean13("200000000104"), storeId: diy.id });
 
     const DAY = 86400000;
     const nowMs = Date.now();
@@ -456,6 +456,10 @@
     await core.savePhoto(folder, core.photoPath("checkouts", withTicket.id, "ticket"), Uint8Array.from(atob(DEMO_TICKET_JPEG), (c) => c.charCodeAt(0)));
     await checkout(6, bakery, 2.1, [[bread]]);
     await checkout(3, bakery, null, [[bread]]);
+    // Article déjà payé (0.6.16) : resté coché dans la liste, relié au passage en caisse du jour.
+    const today = await checkout(0, diy, 8.9, [[bulbs]], { list: weekly });
+    const t = iso(nowMs + 10);
+    await core.save(folder, `lists/${weekly.id}`, { id: core.create({}).id, productId: bulbs.id, checked: true, checkedAt: iso(nowMs), checkoutId: today.id, demo: true, createdAt: t, updatedAt: t });
 
     if (deviceId) {
       // Ouvertures des cartes (0.6.11), pour les tris « Plus utilisées » et « Récentes ».

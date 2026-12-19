@@ -25,16 +25,16 @@ class DemoDataTest {
         assertEquals(6, withDemo.activeCards().size)
         assertEquals(3, withDemo.activeStores().size)
         assertEquals(6, withDemo.activeProducts().size)
-        assertEquals(5, withDemo.listItems(withDemo.activeLists().single().id).size)
+        assertEquals(6, withDemo.listItems(withDemo.activeLists().single().id).size)
         assertEquals(1, withDemo.archivedLists().size)
         assertTrue(withDemo.activeProducts().any { it.brand != null })
         val apples = withDemo.activeProducts().single { it.name == "Pommes" }
         assertTrue(withDemo.photo(MarkGoFolder.PRODUCTS, apples.id, PhotoSlot.PHOTO) != null)
         val history = folder.loadHistory()
         // Passages en caisse (0.6.15) : neuf, dont un avec la photo du ticket.
-        assertEquals(9, withDemo.activeCheckouts().size)
+        assertEquals(10, withDemo.activeCheckouts().size)
         assertEquals(1, withDemo.activeCheckouts().count { withDemo.photo(MarkGoFolder.CHECKOUTS, it.id, PhotoSlot.TICKET) != null })
-        assertEquals(11, Histories.purchases(withDemo, history).size)
+        assertEquals(12, Histories.purchases(withDemo, history).size)
         // Pain et café à racheter ; le lait aussi, sauf dans la liste qui le contient déjà.
         val all = Histories.suggestions(withDemo, history, java.time.Instant.now()).map { it.product.name }
         assertTrue("Pain de mie" in all && "Café moulu" in all && "Lait demi-écrémé" in all)

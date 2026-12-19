@@ -2205,7 +2205,10 @@
       return matches(q, core.itemName(snapshot, i), p && p.brand, i.notes);
     });
     const todo = items.filter((i) => !i.checked);
-    const done = items.filter((i) => i.checked);
+    // Panier : cochés pas encore payés ; déjà payés : passés en caisse, restés cochés dans la liste (0.6.16).
+    const basket = items.filter((i) => i.checked && !core.isPaid(snapshot, i));
+    const paid = items.filter((i) => core.isPaid(snapshot, i));
+    const basketCount = allItems.filter((i) => i.checked && !core.isPaid(snapshot, i)).length;
     const box = $("lists");
     const category = (item) => {
       const p = core.ref(snapshot.products, item.productId);
@@ -2247,7 +2250,16 @@
           quantity(item) && el("span", { class: "qty" }, quantity(item)),
           item.notes && el("span", { class: "qty" }, `(${item.notes})`),
         ),
+        paidLink(item),
       );
+    };
+    // « Payé le 19 déc. · Magasin › » : ouvre le passage en caisse (0.6.16, demande de Greg).
+    const paidLink = (item) => {
+      if (!core.isPaid(snapshot, item)) return null;
+      const c = snapshot.checkouts.get(item.checkoutId);
+      const st = core.ref(snapshot.stores, c.storeId);
+      const day = new Date(c.at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+      return el("button", { type: "button", class: "paid-link", onclick: () => openCheckout(c.id) }, [`Payé le ${day}`, st && st.name].filter(Boolean).join(" · ") + " ›");
     };
     const suggestions = readOnly || meta.archived ? [] : core.suggestions(snapshot, history, Date.now(), listId).slice(0, 8);
     const card = listCard(meta);
@@ -2255,7 +2267,7 @@
     panel.hidden = !st.open;
     const loupe = searchToggle("items", () => renderLists());
     loupe.classList.toggle("on", st.open);
-    // Options de la liste dans la ligne d'infos (0.6.11), plus dans la barre du haut.
+    // Options de la liste dans la barre du haut, fixes et à droite (0.6.16, demande de Greg).
     const options = el(
       "details",
       { class: "menu edit-only" },
@@ -2274,12 +2286,13 @@
       el(
         "div",
         { class: "list-view" },
-        // Barre du haut : retour, carte du magasin (affichage en caisse), loupe (0.6.11, demande de Greg).
+        // Barre du haut (0.6.16, demande de Greg) : retour, [Passer en caisse (n)] [carte du magasin] [loupe] [⋮].
         el(
           "div",
           { class: "list-head" },
           backButton(() => ((openListId = null), renderLists())),
           el("span", { class: "grow" }),
+          !readOnly && !meta.archived && basketCount > 0 && el("button", { type: "button", class: "checkout-btn", onclick: () => checkoutDialog(listId) }, `Passer en caisse (${basketCount})`),
           card &&
             el(
               "button",
@@ -2297,6 +2310,7 @@
               icon("card", card, 30),
             ),
           loupe,
+          options,
         ),
         panel,
         el(
@@ -2304,7 +2318,6 @@
           { class: "detail-head" },
           icon("list", meta, 48),
           el("div", { class: "grow" }, el("h2", {}, meta.name), el("div", { class: "sub" }, [store && store.name, meta.archived && "Archivée", `${allItems.filter((i) => i.checked).length} / ${allItems.length} pris`].filter(Boolean).join(" · "))),
-          options,
         ),
         suggestions.length > 0 &&
           el(
@@ -2318,11 +2331,8 @@
         !allItems.length && el("p", { class: "empty" }, "Liste vide. Ajoutez des articles avec le bouton +."),
         allItems.length > 0 && !items.length && el("p", { class: "empty" }, "Aucun article ne correspond."),
         [...groups].map(([c, group]) => [el("h3", { class: "group" }, c || "Autres"), el("ul", { class: "items" }, group.map(row))]),
-        done.length > 0 && [
-          el("h3", { class: "group" }, `Dans le panier (${done.length})`),
-          !readOnly && !meta.archived && el("button", { type: "button", class: "primary checkout-btn", onclick: () => checkoutDialog(listId) }, "Passer en caisse"),
-          el("ul", { class: "items" }, done.map(row)),
-        ],
+        basket.length > 0 && [el("h3", { class: "group" }, `Dans le panier (${basketCount})`), el("ul", { class: "items" }, basket.map(row))],
+        paid.length > 0 && [el("h3", { class: "group" }, `Déjà payé (${paid.length})`), el("ul", { class: "items" }, paid.map(row))],
         // Bouton + flottant en bas à droite pour ajouter un article (0.6.11) ; le scan reste sur Android.
         !readOnly &&
           !meta.archived &&
@@ -2348,7 +2358,8 @@
   /** « − quantité + » de Parcourir (0.6.15) : un article absent est ajouté ; à zéro, ses lignes sortent de la liste. */
   async function stepInList(listId, product, delta) {
     const path = `lists/${listId}`;
-    const lines = core.listItems(snapshot, listId).filter((i) => i.productId === product.id);
+    // Les lignes déjà payées (0.6.16) ne comptent pas : « + » ajoute une nouvelle ligne à acheter.
+    const lines = core.listItems(snapshot, listId).filter((i) => i.productId === product.id && !core.isPaid(snapshot, i));
     const total = lines.reduce((sum, i) => sum + (i.quantity == null ? 1 : i.quantity), 0) + delta;
     if (!lines.length) {
       if (total > 0) await core.save(folder, path, core.create({ productId: product.id, quantity: total === 1 ? null : total, unit: product.defaultUnit }));
@@ -2393,7 +2404,7 @@
   /** « Passer en caisse » : magasin, total, articles hors liste, photo du ticket ; les articles cochés partent dans l'historique. */
   function checkoutDialog(listId) {
     const meta = snapshot.lists.get(listId).list;
-    const taken = core.listItems(snapshot, listId).filter((i) => i.checked);
+    const taken = core.listItems(snapshot, listId).filter((i) => i.checked && !core.isPaid(snapshot, i));
     const photos = { ticket: null };
     const form = el("form", { method: "dialog", class: "editor" });
     form.append(

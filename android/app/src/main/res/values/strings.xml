@@ -457,6 +457,9 @@
     <string name="list_options">Options de la liste</string>
     <!-- Passage en caisse et historique des courses (0.6.15) -->
     <string name="checkout_action">Passer en caisse</string>
+    <string name="checkout_action_count">Passer en caisse (%1$d)</string>
+    <string name="list_paid">Déjà payé (%1$d)</string>
+    <string name="list_paid_on">Payé le %1$s</string>
     <string name="checkout_title">Passer en caisse</string>
     <string name="checkout_nothing_checked">Aucun article coché : cochez ce qui est dans le panier. Vous pouvez quand même noter ce passage.</string>
     <string name="checkout_total">Total payé</string>

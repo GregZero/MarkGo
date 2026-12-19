@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -89,7 +90,14 @@ class ListActions(
     /** Passer en caisse (0.6.15) : magasin, total, articles hors liste, photo du ticket. */
     val onCheckout: (String?, Double?, Boolean, String?) -> Unit = { _, _, _, _ -> },
     val onAddTicket: PhotoInput = { _, _ -> },
+    /** Lien « Payé le … » d'un article déjà passé en caisse (0.6.16) : ouvre le passage. */
+    val onOpenCheckout: (String) -> Unit = {},
 )
+
+private val PAID_FORMAT = DateTimeFormatter.ofPattern("d MMM", Locale.FRANCE)
+
+/** Vert du bouton « Passer en caisse » (0.6.16, demande de Greg : un petit bouton vert), quel que soit le thème. */
+private val CHECKOUT_GREEN = androidx.compose.ui.graphics.Color(0xFF2E7D32)
 
 /** Quantité affichée : « 2 », « 1,5 kg ». */
 fun quantityText(quantity: Double?, unit: String?): String? {
@@ -123,6 +131,9 @@ fun ListScreen(
     val items = snapshot.listItems(list.id)
     val todo = items.filter { !it.checked }
     val done = items.filter { it.checked }
+    // Panier : cochés, pas encore payés ; déjà payés : passés en caisse, restés cochés dans la liste (0.6.16).
+    val basket = done.filter { !snapshot.isPaid(it) }
+    val paid = done.filter { snapshot.isPaid(it) }
     var menu by remember { mutableStateOf(false) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     var editList by rememberSaveable { mutableStateOf(false) }
@@ -158,7 +169,8 @@ fun ListScreen(
         snapshot.product(item.productId)?.brand?.contains(query.trim(), ignoreCase = true) == true
     val groups = todo.filter(::visible).sortedWith(compareBy<MarkGoItem> { category(it).isEmpty() }.thenBy { rank(category(it)) }.thenBy { category(it).lowercase() })
         .groupBy { category(it) }
-    val shownDone = done.filter(::visible)
+    val shownBasket = basket.filter(::visible)
+    val shownPaid = paid.filter(::visible)
     // Calculées une fois par relecture du dossier, pas à chaque recomposition (saisie, menus…).
     val suggestions = remember(snapshot, history, list.id, editable) {
         if (editable) Histories.suggestions(snapshot, history, Instant.now(), list.id).take(8) else emptyList()
@@ -171,8 +183,17 @@ fun ListScreen(
                 navigationIcon = {
                     BackButton(actions.onBack)
                 },
-                // Barre du haut (0.6.11, demande de Greg) : retour, carte du magasin, loupe seulement.
+                // Barre du haut (0.6.16, demande de Greg) : [Passer en caisse (n)] [carte du magasin] [loupe] [⋮], le menu
+                // restant fixe et à droite comme sur les autres écrans.
                 actions = {
+                    if (editable && basket.isNotEmpty()) {
+                        androidx.compose.material3.Button(
+                            onClick = { checkingOut = true },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = CHECKOUT_GREEN, contentColor = androidx.compose.ui.graphics.Color.White),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(32.dp),
+                        ) { Text(stringResource(R.string.checkout_action_count, basket.size), style = MaterialTheme.typography.labelMedium, maxLines = 1) }
+                    }
                     storeCard?.let { card ->
                         IconButton(onClick = {
                             actions.onShowCard(card)
@@ -186,6 +207,25 @@ fun ListScreen(
                     }
                     IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                         IconRes(R.drawable.ic_search, stringResource(R.string.search_open), if (searching) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified)
+                    }
+                    if (!readOnly) {
+                        Box {
+                            IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.list_options)) }
+                            FramedMenu(expanded = menu, onDismiss = { menu = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.list_edit)) }, onClick = { menu = false; editList = true })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.list_copy)) }, onClick = {
+                                    menu = false
+                                    val base = list.name.replace(Regex(" \\(\\d+ \\S+\\)$"), "")
+                                    val day = DateTimeFormatter.ofPattern("d MMMM", Locale.FRANCE).format(java.time.LocalDate.now())
+                                    actions.onCopy("$base ($day)")
+                                })
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (list.archived) R.string.list_unarchive else R.string.list_archive)) },
+                                    onClick = { menu = false; actions.onArchive(!list.archived) },
+                                )
+                                DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = { menu = false; confirmDelete = true })
+                            }
+                        }
                     }
                 },
             )
@@ -215,34 +255,13 @@ fun ListScreen(
             }
             item {
                 val archived = if (list.archived) stringResource(R.string.list_archived_label) else null
-                // Magasin, avancement, et les options de la liste (sorties de la barre du haut, 0.6.11).
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp)) {
-                    Text(
-                        listOfNotNull(snapshot.store(list.storeId)?.name, archived, stringResource(R.string.list_progress, done.size, items.size)).joinToString(" · "),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (!readOnly) {
-                        Box {
-                            IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.list_options)) }
-                            FramedMenu(expanded = menu, onDismiss = { menu = false }) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.list_edit)) }, onClick = { menu = false; editList = true })
-                                DropdownMenuItem(text = { Text(stringResource(R.string.list_copy)) }, onClick = {
-                                    menu = false
-                                    val base = list.name.replace(Regex(" \\(\\d+ \\S+\\)$"), "")
-                                    val day = DateTimeFormatter.ofPattern("d MMMM", Locale.FRANCE).format(java.time.LocalDate.now())
-                                    actions.onCopy("$base ($day)")
-                                })
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(if (list.archived) R.string.list_unarchive else R.string.list_archive)) },
-                                    onClick = { menu = false; actions.onArchive(!list.archived) },
-                                )
-                                DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = { menu = false; confirmDelete = true })
-                            }
-                        }
-                    }
-                }
+                // Magasin et avancement (le menu ⋮ est dans la barre du haut depuis 0.6.16).
+                Text(
+                    listOfNotNull(snapshot.store(list.storeId)?.name, archived, stringResource(R.string.list_progress, done.size, items.size)).joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
             if (suggestions.isNotEmpty()) {
                 item {
@@ -269,16 +288,24 @@ fun ListScreen(
                     ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it })
                 }
             }
-            if (shownDone.isNotEmpty()) {
-                item(key = "done") { GroupHeader(stringResource(R.string.list_basket, done.size)) }
-                if (editable) item(key = "checkout") {
-                    androidx.compose.material3.Button(
-                        onClick = { checkingOut = true },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    ) { Text(stringResource(R.string.checkout_action)) }
-                }
-                items(shownDone, key = { it.id }) { item ->
+            if (shownBasket.isNotEmpty()) {
+                item(key = "done") { GroupHeader(stringResource(R.string.list_basket, basket.size)) }
+                items(shownBasket, key = { it.id }) { item ->
                     ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it })
+                }
+            }
+            if (shownPaid.isNotEmpty()) {
+                item(key = "paid") { GroupHeader(stringResource(R.string.list_paid, paid.size)) }
+                items(shownPaid, key = { it.id }) { item ->
+                    val c = snapshot.checkout(item.checkoutId)
+                    val link = c?.let { cc ->
+                        val text = listOfNotNull(stringResource(R.string.list_paid_on, PAID_FORMAT.format(cc.at.atZone(java.time.ZoneId.systemDefault()))), snapshot.store(cc.storeId)?.name).joinToString(" · ")
+                        text to { actions.onOpenCheckout(cc.id) }
+                    }
+                    ItemRow(
+                        snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it },
+                        paidLink = link,
+                    )
                 }
             }
         }
@@ -286,7 +313,7 @@ fun ListScreen(
 
     if (adding && editable) {
         // Choisir un article (recherche, rayon) ou le créer s'il n'existe pas ; « − quantité + » sur chaque ligne.
-        val quantities = items.filter { it.productId != null }.groupBy { it.productId!! }.mapValues { (_, l) -> l.sumOf { it.quantity ?: 1.0 } }
+        val quantities = items.filter { it.productId != null && !snapshot.isPaid(it) }.groupBy { it.productId!! }.mapValues { (_, l) -> l.sumOf { it.quantity ?: 1.0 } }
         BrowseDialog(
             snapshot, list.name, quantities, loadPhoto,
             onStep = actions.onStep,
@@ -318,7 +345,7 @@ fun ListScreen(
     }
     if (checkingOut) {
         CheckoutDialog(
-            snapshot, list.id, list.storeId, done.map { snapshot.itemName(it) }, stores, loadPhoto, actions.onAddTicket,
+            snapshot, list.id, list.storeId, basket.map { snapshot.itemName(it) }, stores, loadPhoto, actions.onAddTicket,
             onDismiss = { checkingOut = false },
         ) { storeId, total, otherItems, ticket ->
             checkingOut = false
@@ -352,6 +379,8 @@ private fun ItemRow(
     onCheck: (Boolean) -> Unit,
     onClick: () -> Unit,
     onPhoto: (Pair<String, String>) -> Unit,
+    /** Article déjà payé : « Payé le 19 déc. · Magasin › », qui ouvre le passage en caisse (0.6.16). */
+    paidLink: Pair<String, () -> Unit>? = null,
 ) {
     val product = snapshot.product(item.productId)
     val photo = product?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it.id, PhotoSlot.PHOTO) }
@@ -366,8 +395,20 @@ private fun ItemRow(
                 }
             }
         } else null,
-        supportingContent = if (detail.isNotEmpty()) {
-            { Text(detail) }
+        supportingContent = if (detail.isNotEmpty() || paidLink != null) {
+            {
+                Column {
+                    if (detail.isNotEmpty()) Text(detail)
+                    paidLink?.let { (text, open) ->
+                        Text(
+                            "$text ›",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.clickable(onClick = open).padding(vertical = 2.dp),
+                        )
+                    }
+                }
+            }
         } else null,
     ) {
         Text(

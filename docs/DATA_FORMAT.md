@@ -173,13 +173,15 @@ Un dossier de liste sans `_list.json` (par exemple pendant une synchronisation p
 | `checked` | booléen | non | Article pris, `false` si absent |
 | `checkedAt` | horodatage | non | Moment où l'article a été coché |
 | `notes` | chaîne | non | Précision (marque, taille…) |
-| `checkoutId` | UUID | non | Passage en caisse qui a emporté l'article (§ 4.7, depuis 0.6.15) ; posé avec `deletedAt` |
+| `checkoutId` | UUID | non | Passage en caisse où l'article a été payé (§ 4.7). Depuis 0.6.16, l'article reste dans la liste, coché ; en 0.6.15 il était posé avec `deletedAt` |
 
 Au moins un des champs `productId` ou `name` doit être présent. Si les deux le sont, `productId` sert au calcul des suggestions et `name` remplace le nom du produit à l'affichage.
 
 L'ordre d'affichage est celui de `createdAt`, articles cochés en dernier ; l'application peut regrouper par `category` du produit.
 
 **Cocher** un article pose `checked` et `checkedAt` : l'article est « dans le panier ». Depuis 0.6.15, cocher n'écrit plus rien dans l'historique : l'achat est noté au passage en caisse (§ 4.7). **Décocher** retire `checked` et `checkedAt` et, si une version précédente avait écrit un achat (§ 8.1) portant cet `itemId`, annule (§ 8.2) le dernier non annulé.
+
+**Déjà payé** (depuis 0.6.16) : un article coché dont `checkoutId` désigne un passage en caisse actif (§ 4.7) est affiché à part (« Déjà payé », avec un lien vers le passage). Il ne part pas au passage en caisse suivant et ne compte pas dans la quantité d'un produit dans la liste (« − qté + » de Parcourir). Si le passage est supprimé ou absent, l'article redevient un simple article coché (« dans le panier »). Décocher un article payé retire aussi `checkoutId` : il est de nouveau à acheter. « Refaire la liste » ne recopie pas `checkoutId`.
 
 **Quantité d'un produit dans une liste** (depuis 0.6.15) : somme des `quantity` (1 si absente) de ses articles actifs, cochés ou non ; 0 s'il n'y figure pas. Dans « Parcourir », **plus** l'augmente de 1 (en créant l'article s'il manque), **moins** la diminue de 1 sur l'article non coché s'il y en a un, sinon sur le premier ; un article qui tombe à zéro est supprimé (`deletedAt`).
 
@@ -223,7 +225,7 @@ Exemple :
 
 ### 4.7 Passage en caisse (`checkouts/<id>.json`, depuis 0.6.15)
 
-Les listes sont indépendantes des magasins (« courses du lundi », « courses du mois ») et peuvent se faire en plusieurs fois. **Passer en caisse** depuis une liste crée un passage en caisse avec les articles **cochés**, puis les retire de la liste (`deletedAt` et `checkoutId`, § 4.5) ; les articles non cochés restent, et l'on peut repasser en caisse plus tard. Le passage reste modifiable ensuite (magasin, total, articles ajoutés une fois rentré…) ; le supprimer pose `deletedAt`.
+Les listes sont indépendantes des magasins (« courses du lundi », « courses du mois ») et peuvent se faire en plusieurs fois. **Passer en caisse** depuis une liste crée un passage en caisse avec les articles **cochés** pas encore payés, puis leur pose `checkoutId` (§ 4.5) : depuis 0.6.16 ils restent dans la liste, cochés, notés « déjà payé » (en 0.6.15 ils en étaient retirés par `deletedAt`) ; les articles non cochés restent, et l'on peut repasser en caisse plus tard. Le passage reste modifiable ensuite (magasin, total, articles ajoutés une fois rentré…) ; le supprimer pose `deletedAt`.
 
 | Champ | Type | Obligatoire | Description |
 |---|---|---|---|

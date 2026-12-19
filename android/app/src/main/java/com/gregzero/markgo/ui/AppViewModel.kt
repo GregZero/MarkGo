@@ -73,7 +73,8 @@ sealed interface Screen {
     data class ProductEdit(val id: String?, val barcode: Barcode? = null, val addToList: String? = null, val check: Boolean = false) : Screen
     data class ListView(val id: String) : Screen
     /** Passage en caisse de l'historique, à consulter ou modifier (0.6.15). */
-    data class Checkout(val id: String) : Screen
+    /** Passage en caisse ; [listId] : ouvert depuis cette liste (lien « Payé »), où revient la flèche retour. */
+    data class Checkout(val id: String, val listId: String? = null) : Screen
     /** Conflits Syncthing, fichiers illisibles et listes incomplètes (0.6.0). */
     data object Problems : Screen
     /** Temps mesurés dans l'appli (0.6.3). */
@@ -220,7 +221,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.ProductDetail -> s.listId?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Products)
             Screen.Categories -> Screen.Cards
             Screen.Trash, Screen.Problems, Screen.Performance -> Screen.Cards
-            is Screen.Checkout -> Screen.Home(Tab.Lists)
+            is Screen.Checkout -> checkoutExit(s)
             is Screen.ProductEdit -> when {
                 s.id != null -> Screen.ProductDetail(s.id, s.addToList)
                 s.addToList != null -> Screen.ListView(s.addToList)
@@ -522,7 +523,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun stepInList(listId: String, product: Product, delta: Double) {
         val snapshot = (_state.value.folder as? FolderState.Ready)?.snapshot ?: return
         val folderItems = snapshot.lists[listId]?.items ?: return
-        val lines = snapshot.listItems(listId).filter { it.productId == product.id }
+        // Les lignes déjà payées (0.6.16) ne comptent pas : « + » ajoute une nouvelle ligne à acheter.
+        val lines = snapshot.listItems(listId).filter { it.productId == product.id && !snapshot.isPaid(it) }
         val now = Timestamps.now()
         val total = lines.sumOf { it.quantity ?: 1.0 } + delta
         when {
@@ -567,7 +569,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveCheckout(checkout: Checkout, original: Stored<Checkout>, ticket: String?) {
         val saved = checkout.copy(updatedAt = Timestamps.now())
         val ops = photoOps(MarkGoFolder.CHECKOUTS, checkout.id, mapOf(PhotoSlot.TICKET to ticket))
-        optimistic(Screen.Home(Tab.Lists), { s ->
+        optimistic(checkoutExit(), { s ->
             s.copy(checkouts = s.checkouts + (checkout.id to original.copy(value = saved)), photos = ops.applyTo(s.photos))
         }) {
             folder!!.saveCheckout(saved, original.raw)
@@ -579,10 +581,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteCheckout(original: Stored<Checkout>) {
         val now = Timestamps.now()
         val deleted = original.value.copy(deletedAt = now, updatedAt = now)
-        optimistic(Screen.Home(Tab.Lists), { s -> s.copy(checkouts = s.checkouts + (deleted.id to original.copy(value = deleted))) }) {
+        optimistic(checkoutExit(), { s -> s.copy(checkouts = s.checkouts + (deleted.id to original.copy(value = deleted))) }) {
             folder!!.saveCheckout(deleted, original.raw)
         }
     }
+
+    /** Écran où l'on revient en quittant un passage en caisse : la liste d'où il a été ouvert, sinon l'historique. */
+    private fun checkoutExit(s: Screen = _state.value.screen): Screen =
+        (s as? Screen.Checkout)?.listId?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Lists)
 
     /** Onglet Listes : sous-onglet Historique affiché (0.6.15). */
     fun setListsHistory(on: Boolean) = _state.update { it.copy(listsHistory = on) }
