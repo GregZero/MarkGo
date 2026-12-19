@@ -56,6 +56,22 @@
     <!-- Export -->
     <string name="export_zip">Exporter en zip MarkGo…</string>
     <string name="import_zip">Importer un zip MarkGo…</string>
+    <string name="import_zip_title">Importer un zip MarkGo</string>
+    <string name="import_zip_merge">Fusionner</string>
+    <string name="import_zip_merge_hint">Conseillé. Ajoute au dossier ce qui lui manque. Quand une fiche existe des deux côtés, la version modifiée le plus récemment est gardée. Rien n\'est supprimé.</string>
+    <string name="import_zip_replace">Remplacer</string>
+    <string name="import_zip_replace_confirm">Confirmer : remplacer</string>
+    <string name="import_zip_replace_hint">Le dossier prend le contenu du zip : ses fiches remplacent celles du dossier, et ce qui n\'est pas dans le zip part à la corbeille (récupérable). Sur tous les appareils synchronisés.</string>
+    <string name="import_zip_history">Dans les deux cas, l\'historique des achats est réuni, sans doublon.</string>
+    <string name="import_zip_unreadable">Fichier zip illisible.</string>
+    <plurals name="import_zip_written">
+        <item quantity="one">%1$d fichier ajouté ou mis à jour</item>
+        <item quantity="other">%1$d fichiers ajoutés ou mis à jour</item>
+    </plurals>
+    <plurals name="import_zip_deleted">
+        <item quantity="one">%1$d fiche mise à la corbeille</item>
+        <item quantity="other">%1$d fiches mises à la corbeille</item>
+    </plurals>
     <string name="menu_data">Données</string>
     <string name="menu_tools">Outils</string>
     <string name="menu_tools_count">Outils (%1$d à voir)</string>

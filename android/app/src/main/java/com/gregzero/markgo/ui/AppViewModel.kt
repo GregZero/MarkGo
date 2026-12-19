@@ -840,6 +840,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(info = app.getString(R.string.export_title) to app.resources.getQuantityString(R.plurals.export_done, n, n)) }
     }
 
+    /** Importe un zip MarkGo choisi par ACTION_OPEN_DOCUMENT (0.6.12) : fusionner ou remplacer. */
+    fun importZip(uri: Uri, mode: com.gregzero.markgo.core.FolderImport.Mode) = io {
+        val app = getApplication<Application>()
+        val result = app.contentResolver.openInputStream(uri)?.use { folder!!.importZip(it, mode) }
+            ?: throw IOException(app.getString(R.string.import_zip_unreadable))
+        loadNow()
+        val res = app.resources
+        val message = if (mode == com.gregzero.markgo.core.FolderImport.Mode.REPLACE) {
+            res.getQuantityString(R.plurals.import_zip_written, result.written, result.written) + "\n" +
+                res.getQuantityString(R.plurals.import_zip_deleted, result.deleted, result.deleted)
+        } else {
+            res.getQuantityString(R.plurals.import_zip_written, result.written, result.written)
+        }
+        _state.update { it.copy(info = app.getString(R.string.import_zip_title) to message) }
+    }
+
     fun clearInfo() = _state.update { it.copy(info = null) }
 
     fun clearError() = _state.update { it.copy(error = null) }

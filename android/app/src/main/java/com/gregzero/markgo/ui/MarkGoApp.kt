@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -117,6 +119,17 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
         if (uri != null) vm.exportZip(uri)
     }
+    // Importer un zip MarkGo (0.6.12) : le fichier choisi, puis Fusionner ou Remplacer.
+    var zipToImport by remember { mutableStateOf<Uri?>(null) }
+    val importZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) zipToImport = uri
+    }
+    zipToImport?.let { uri ->
+        ImportZipDialog(
+            onDismiss = { zipToImport = null },
+            onImport = { mode -> zipToImport = null; vm.importZip(uri, mode) },
+        )
+    }
     when (val screen = state.screen) {
         is Screen.Home -> HomeScreen(
             tab = screen.tab,
@@ -143,6 +156,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onAddToList = vm::addToList,
                 onOpenProblems = { vm.navigate(Screen.Problems) },
                 onExport = { exportLauncher.launch(FolderExport.fileName()) },
+                onImportZip = { importZipLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                 onOpenPerformance = { vm.navigate(Screen.Performance) },
                 photoSize = state.photoSize,
                 uiScale = state.uiScale,
@@ -403,4 +417,39 @@ private fun FolderScreen(message: String?, onPick: () -> Unit) {
 @Composable
 private fun Centered(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+}
+
+/** Choix explicite à l'import d'un zip MarkGo (0.6.12) ; « Remplacer » demande une confirmation. */
+@Composable
+private fun ImportZipDialog(onDismiss: () -> Unit, onImport: (com.gregzero.markgo.core.FolderImport.Mode) -> Unit) {
+    var armed by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(androidx.compose.ui.res.stringResource(R.string.import_zip_title)) },
+        text = {
+            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Text(androidx.compose.ui.res.stringResource(R.string.import_zip_merge), style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                Text(androidx.compose.ui.res.stringResource(R.string.import_zip_merge_hint), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                Text(androidx.compose.ui.res.stringResource(R.string.import_zip_replace), style = androidx.compose.material3.MaterialTheme.typography.titleSmall)
+                Text(androidx.compose.ui.res.stringResource(R.string.import_zip_replace_hint), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                Text(androidx.compose.ui.res.stringResource(R.string.import_zip_history), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onImport(com.gregzero.markgo.core.FolderImport.Mode.MERGE) }) {
+                Text(androidx.compose.ui.res.stringResource(R.string.import_zip_merge))
+            }
+        },
+        dismissButton = {
+            androidx.compose.foundation.layout.Row {
+                TextButton(onClick = onDismiss) { Text(androidx.compose.ui.res.stringResource(R.string.cancel)) }
+                TextButton(onClick = { if (armed) onImport(com.gregzero.markgo.core.FolderImport.Mode.REPLACE) else armed = true }) {
+                    Text(
+                        androidx.compose.ui.res.stringResource(if (armed) R.string.import_zip_replace_confirm else R.string.import_zip_replace),
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+    )
 }
