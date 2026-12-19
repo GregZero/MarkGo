@@ -498,6 +498,7 @@
     $("menu-trash").textContent = trash ? `Corbeille (${trash})` : "Corbeille";
     const issues = snapshot.conflicts.length + snapshot.problems.length + snapshot.ignoredListFolders.length;
     $("menu-problems").textContent = issues ? `Problèmes du dossier (${issues})` : "Problèmes du dossier";
+    $("menu-tools").textContent = issues ? `Outils (${issues} à voir)` : "Outils";
   }
 
   function renderBanners() {
@@ -2787,6 +2788,8 @@
       "div",
       { class: "editor" },
       dialogTitle("Réglages"),
+      // Plein écran (0.6.12, demande de Greg), en deux parties : Affichage et Application.
+      el("h2", { class: "part" }, "Affichage"),
       el("h3", {}, "Thème"),
       el("div", { class: "choices" }, modes),
       el(
@@ -2818,16 +2821,25 @@
       el("h3", {}, "Taille de l'interface"),
       el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
       el("div", { class: "choices" }, scales),
+      el("h2", { class: "part" }, "Application"),
+      el("h3", {}, "Dossier synchronisé"),
+      el("p", { class: "hint" }, `Dossier ouvert : « ${folder ? folder.name : ""} ». Il est relu quand vous revenez sur cet onglet ; « Actualiser » le relit tout de suite (après une synchronisation Syncthing, par exemple).`),
+      el(
+        "p",
+        { class: "buttons" },
+        el("button", { type: "button", onclick: () => ($("settings-dialog").close(), refresh()) }, "Actualiser"),
+        el("button", { type: "button", onclick: () => ($("settings-dialog").close(), pick()) }, "Changer de dossier"),
+      ),
       el("h3", {}, "Taille des photos"),
       el("p", { class: "hint" }, "Pour les nouvelles photos de ce navigateur (côté le plus long). Les icônes restent à 256 px."),
       el("div", { class: "choices" }, choices),
       readOnly
         ? null
         : el("p", {}, el("button", { type: "button", onclick: shrinkPhotos }, "Réduire les photos existantes")),
-      el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Terminé")),
+      
     );
-    $("edit-dialog").replaceChildren(box);
-    if (!$("edit-dialog").open) $("edit-dialog").showModal();
+    $("settings-dialog").replaceChildren(box);
+    if (!$("settings-dialog").open) $("settings-dialog").showModal();
   }
 
   /** Réduit les photos déjà enregistrées à la taille choisie ; seules celles qui gagnent au moins 10 % sont réécrites. */
@@ -2836,7 +2848,7 @@
       "Toutes les photos du dossier plus grandes que la taille choisie seront réduites et réenregistrées, sur tous les appareils synchronisés. Une photo réduite ne peut pas retrouver sa taille d'origine.",
     );
     if (!ok) return;
-    $("edit-dialog").close();
+    $("settings-dialog").close();
     toast("Réduction des photos en cours…");
     let count = 0;
     let gained = 0;

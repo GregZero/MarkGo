@@ -434,3 +434,19 @@ ul.categories .sub { color: var(--muted); font-size: var(--text-xs); }
 ul.categories .grow { flex: 1; min-width: 0; }
 ul.categories .menu summary, .list-view .menu summary { padding: 6px 8px; line-height: 0; }
 button.save { padding: 6px 18px; line-height: 0; }
+/* 0.6.12 : Réglages en plein écran, sous-menus du menu ⋮ */
+dialog.fullpage {
+  width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: none; border-radius: 0;
+  padding: 16px max(16px, calc(50% - 400px));
+}
+dialog.fullpage h2.part { color: var(--primary); font-size: var(--text-xl); margin: 24px 0 4px; }
+dialog.fullpage p.buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.menu-items .submenu { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.menu-items .submenu summary { list-style: none; cursor: pointer; padding: 8px 16px; border-radius: 8px; font-weight: 600; }
+.menu-items .submenu summary::-webkit-details-marker { display: none; }
+.menu-items .submenu summary::after { content: " ›"; color: var(--muted); }
+.menu-items .submenu[open] summary::after { content: " ⌄"; }
+.menu-items .submenu summary:hover { background: var(--bg); }
+.menu-items .submenu button { display: block; width: 100%; padding-left: 28px; }
+.input select, .editor select { background: var(--surface); border-color: var(--muted); }
+.menu-items .submenu summary { border: none; background: none; }

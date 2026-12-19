@@ -16,19 +16,28 @@
       <details class="menu" id="menu">
         <summary aria-label="Menu">⋮</summary>
         <div class="menu-items">
-          <button type="button" id="menu-import" class="edit-only">Importer depuis Loyalty Card…</button>
-          <button type="button" id="menu-demo-add" class="edit-only">Ajouter des données de démo</button>
-          <button type="button" id="menu-demo-remove" class="edit-only" hidden>Retirer les données de démo</button>
-          <button type="button" id="menu-history">Historique des achats</button>
-          <button type="button" id="menu-trash" class="edit-only">Corbeille</button>
-          <button type="button" id="menu-problems">Problèmes du dossier</button>
+          <!-- Menu réorganisé (0.6.12, demande de Greg) : l'usage courant, puis les sous-menus Données et Outils -->
           <button type="button" id="menu-settings">Réglages…</button>
           <button type="button" id="menu-categories">Catégories…</button>
-          <button type="button" id="menu-export">Exporter en zip…</button>
-          <button type="button" id="btn-change">Changer de dossier</button>
+          <button type="button" id="menu-trash" class="edit-only">Corbeille</button>
+          <button type="button" id="menu-history">Historique des achats</button>
+          <details class="submenu">
+            <summary>Données</summary>
+            <button type="button" id="menu-export">Exporter en zip MarkGo…</button>
+            <button type="button" id="menu-import-zip" class="edit-only">Importer un zip MarkGo…</button>
+            <button type="button" id="menu-import" class="edit-only">Importer depuis Loyalty Card…</button>
+            <button type="button" id="menu-demo-add" class="edit-only">Ajouter des données de démo</button>
+            <button type="button" id="menu-demo-remove" class="edit-only" hidden>Retirer les données de démo</button>
+          </details>
+          <details class="submenu">
+            <summary id="menu-tools">Outils</summary>
+            <button type="button" id="menu-problems">Problèmes du dossier</button>
+            <button type="button" id="btn-change">Changer de dossier</button>
+          </details>
         </div>
       </details>
       <input type="file" id="import-file" accept=".csv,text/csv,text/plain" hidden>
+      <input type="file" id="import-zip-file" accept=".zip,application/zip" hidden>
     </div>
   </header>
 
@@ -88,6 +97,7 @@
     <div id="card-detail"></div>
   </dialog>
   <dialog id="edit-dialog"></dialog>
+  <dialog id="settings-dialog" class="fullpage"></dialog>
   <dialog id="crop-dialog"></dialog>
   <dialog id="photo-dialog"></dialog>
   <dialog id="palette-dialog"></dialog>
