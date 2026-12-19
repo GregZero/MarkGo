@@ -1,0 +1,11 @@
+{
+  "id": "a3d11ae3-6e36-54e8-ab5a-594d6e47c147",
+  "kind": "aisle",
+  "name": "Crèmerie",
+  "order": 1,
+  "storeTypes": [
+    "Alimentation"
+  ],
+  "createdAt": "2026-12-19T09:00:00.000Z",
+  "updatedAt": "2026-12-19T09:00:00.000Z"
+}

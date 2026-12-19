@@ -1,0 +1,11 @@
+{
+  "id": "ede31052-cf62-5d08-a906-bdf4256c9ba2",
+  "kind": "aisle",
+  "name": "Fruits et légumes",
+  "order": 0,
+  "storeTypes": [
+    "Alimentation"
+  ],
+  "createdAt": "2026-12-19T09:00:00.000Z",
+  "updatedAt": "2026-12-19T09:00:00.000Z"
+}

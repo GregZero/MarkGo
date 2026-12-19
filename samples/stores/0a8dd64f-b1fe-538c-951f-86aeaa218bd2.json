@@ -4,6 +4,7 @@
   "address": "12 rue de la Gare, 51000 Châlons",
   "color": "#D32F2F",
   "notes": "Ouvert le dimanche matin",
+  "type": "Alimentation",
   "createdAt": "2026-10-01T08:00:00.000Z",
   "updatedAt": "2026-10-01T08:00:00.000Z"
 }

@@ -884,6 +884,73 @@
     return saveCategory(folder, create({ kind: AISLE, name: aisle, order: orders.length ? Math.max(...orders) + 1 : null, storeTypes: links.length ? links : null }));
   }
 
+  // --- Petits calculs d'affichage (mêmes règles que Display.kt et PhotoColors, 0.6.11) ---
+
+  /** « à l'instant », « il y a 5 min », « il y a 3 h », « hier », « il y a 4 jours »… ; `at` et `nowMs` en millisecondes. */
+  function ago(at, nowMs = Date.now()) {
+    const minutes = Math.max(0, Math.floor((nowMs - at) / 60000));
+    const days = Math.floor(minutes / 1440);
+    if (minutes < 1) return "à l'instant";
+    if (minutes < 60) return `il y a ${minutes} min`;
+    if (minutes < 1440) return `il y a ${Math.floor(minutes / 60)} h`;
+    if (days < 2) return "hier";
+    if (days < 14) return `il y a ${days} jours`;
+    if (days < 60) return `il y a ${Math.floor(days / 7)} semaines`;
+    if (days < 730) return `il y a ${Math.floor(days / 30)} mois`;
+    return `il y a ${Math.floor(days / 365)} ans`;
+  }
+
+  /** Numéro raccourci d'une carte : les 6 derniers caractères, précédés de « … » s'il est plus long. */
+  function shortNumber(value) {
+    const v = typeof value === "string" ? value.trim() : "";
+    if (!v) return null;
+    return v.length <= 8 ? v : "…" + v.slice(-6);
+  }
+
+  const hexRgb = (hex) => parseInt(hex.slice(1), 16);
+  /** Distance « redmean ». */
+  function colorDistance(a, b) {
+    const r1 = (a >> 16) & 255, g1 = (a >> 8) & 255, b1 = a & 255;
+    const r2 = (b >> 16) & 255, g2 = (b >> 8) & 255, b2 = b & 255;
+    const rm = (r1 + r2) >> 1;
+    const dr = r1 - r2, dg = g1 - g2, db = b1 - b2;
+    return (((512 + rm) * dr * dr) >> 8) + 4 * dg * dg + (((767 - rm) * db * db) >> 8);
+  }
+
+  /** Blanc ou noir, selon ce qui se lit le mieux sur `hex`. */
+  function contrastColor(hex) {
+    const c = hexRgb(hex);
+    const lum = 0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255);
+    return lum > 150 ? "#212121" : "#FFFFFF";
+  }
+
+  /**
+   * Couleurs d'une photo : chaque pixel (RGBA, comme ImageData.data) est rapproché de la couleur la plus proche de
+   * `palette`, puis classé par fréquence. Fond = la plus fréquente, contour = la suivante, lettre = la troisième
+   * (assez différente du fond) ou une couleur lisible. Renvoie null sans pixel opaque.
+   */
+  function photoColors(rgba, palette) {
+    const colors = palette.map(hexRgb);
+    const counts = new Array(colors.length).fill(0);
+    for (let i = 0; i + 3 < rgba.length; i += 4) {
+      if (rgba[i + 3] < 128) continue;
+      const c = (rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2];
+      let best = 0;
+      let bestD = Infinity;
+      colors.forEach((p, j) => {
+        const d = colorDistance(c, p);
+        if (d < bestD) ((bestD = d), (best = j));
+      });
+      counts[best]++;
+    }
+    const ranked = counts.map((n, i) => [n, i]).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(([, i]) => palette[i]);
+    if (!ranked.length) return null;
+    const background = ranked[0];
+    const outline = ranked[1] || contrastColor(background);
+    const letter = ranked.slice(2).find((c) => colorDistance(hexRgb(c), hexRgb(background)) > 20000) || contrastColor(background);
+    return { outline, letter, background, dominant: ranked.slice(0, 4) };
+  }
+
   /** Crée markgo.json dans un dossier vide. */
   async function initialize(folder) {
     await folder.writeText("markgo.json", JSON.stringify({ schemaVersion: SCHEMA_VERSION }, null, 2) + "\n");
@@ -956,6 +1023,10 @@
     writeCategoryOrder,
     createCategory,
     setAisleStoreTypes,
+    ago,
+    shortNumber,
+    contrastColor,
+    photoColors,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

@@ -80,6 +80,11 @@
       "newest": "original"
     }
   ],
+  "categories": {
+    "storeType": ["Alimentation", "Bricolage"],
+    "aisle": ["Fruits et légumes", "Crèmerie", "Boulangerie", "Entretien", "Épicerie"],
+    "linkedToAlimentation": ["Fruits et légumes", "Crèmerie"]
+  },
   "problems": [
     "stores/9d3c1a52-6f1e-5b7a-9c2d-4e8f0a1b2c3d.json"
   ],

@@ -76,6 +76,10 @@ test("samples/ correspond à expected.json", async (t) => {
   await t.test("produits", () => {
     assert.deepEqual(ids(core.active(s.products)), sorted(expected.products.active));
     assert.deepEqual(deleted(s.products), sorted(expected.products.deleted));
+    // Catégories (§ 4.6, 0.6.11) : rangées d'abord, puis les noms sans fichier par ordre alphabétique.
+    assert.deepEqual(core.categoryNames(s, core.STORE_TYPE), expected.categories.storeType);
+    assert.deepEqual(core.categoryNames(s, core.AISLE), expected.categories.aisle);
+    assert.deepEqual(core.aisles(s, "Alimentation").linked, expected.categories.linkedToAlimentation);
     // Photos à côté de leur objet ; le conflit Syncthing sur une photo est ignoré.
     assert.deepEqual([...s.photos].sort(), sorted(expected.photos));
   });
@@ -475,4 +479,67 @@ test("export zip : tout le dossier sauf les fichiers temporaires", async () => {
   assert.ok(names.some((n) => n.startsWith("MarkGo/history/")));
   assert.ok(!names.some((n) => n.endsWith(".tmp")));
   assert.match(core.exportFileName(new Date(2026, 11, 6)), /^MarkGo-2026-12-06\.zip$/);
+});
+
+test("catégories : ordre, rayons liés au type, renommer, fusionner, supprimer ; ouvertures de cartes", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-cat-"));
+  const folder = nodeFolder(dir);
+  await core.initialize(folder);
+  const deviceId = "0b0b0b0b-0000-4000-8000-000000000001";
+  await tools.addDemoData(folder, deviceId);
+  let s = await core.load(folder);
+  assert.deepEqual(core.categoryNames(s, core.STORE_TYPE), ["Alimentation", "Bricolage", "Boulangerie", "Santé", "Culture"]);
+  const { linked, others } = core.aisles(s, "Boulangerie");
+  assert.deepEqual(linked, ["Boulangerie"]);
+  assert.ok(others.includes("Fruits et légumes"));
+  const rank = core.aisleRank(s, "Boulangerie");
+  assert.ok(rank("Boulangerie") < rank("Fruits et légumes"));
+  assert.equal(rank(null), Number.MAX_SAFE_INTEGER);
+  const library = [...s.cards.values()].find((c) => c.name === "Médiathèque");
+  assert.equal(core.cardType(s, library), "Culture");
+  const h = await core.loadHistory(folder);
+  assert.equal(Math.max(...[...h.opens.values()].map((u) => u.count)), 7);
+
+  await core.renameCategory(folder, s, core.STORE_TYPE, "Santé", "Pharmacie");
+  s = await core.load(folder);
+  assert.ok(core.categoryNames(s, core.STORE_TYPE).includes("Pharmacie"));
+  assert.ok(core.active(s.cards).some((x) => x.type === "Pharmacie"));
+  await core.moveCategory(folder, s, core.STORE_TYPE, "Culture", -1);
+  s = await core.load(folder);
+  assert.deepEqual(core.categoryNames(s, core.STORE_TYPE).slice(-2), ["Culture", "Pharmacie"]);
+  await core.mergeCategory(folder, s, core.AISLE, "Crèmerie", "Épicerie");
+  s = await core.load(folder);
+  assert.ok(!core.categoryNames(s, core.AISLE).includes("Crèmerie"));
+  assert.ok(core.active(s.products).some((p) => p.name === "Lait demi-écrémé" && p.category === "Épicerie"));
+  await core.deleteCategory(folder, s, core.STORE_TYPE, "Bricolage");
+  s = await core.load(folder);
+  assert.ok(!core.categoryNames(s, core.STORE_TYPE).includes("Bricolage"));
+  assert.ok(!core.categoryList(s, core.AISLE).some((e) => e.storeTypes.includes("Bricolage")));
+
+  await core.appendHistory(folder, deviceId, { type: "open", cardId: library.id });
+  const h2 = await core.loadHistory(folder);
+  assert.equal(h2.opens.get(library.id).count, h.opens.get(library.id).count + 1);
+
+  await tools.removeDemoData(folder, s, deviceId);
+  s = await core.load(folder);
+  assert.equal(core.active(s.categories).length, 0);
+});
+
+test("affichage : temps écoulé, numéro raccourci, couleurs d'une photo", () => {
+  const now = Date.UTC(2026, 11, 19, 12);
+  assert.equal(core.ago(now - 30 * 1000, now), "à l'instant");
+  assert.equal(core.ago(now - 5 * 60000, now), "il y a 5 min");
+  assert.equal(core.ago(now - 3 * 3600000, now), "il y a 3 h");
+  assert.equal(core.ago(now - 30 * 3600000, now), "hier");
+  assert.equal(core.ago(now - 2 * 86400000, now), "il y a 2 jours");
+  assert.equal(core.ago(now - 20 * 86400000, now), "il y a 2 semaines");
+  assert.equal(core.ago(now - 90 * 86400000, now), "il y a 3 mois");
+  assert.equal(core.ago(now - 800 * 86400000, now), "il y a 2 ans");
+  assert.equal(core.shortNumber("12345678"), "12345678");
+  assert.equal(core.shortNumber("1234567890"), "…567890");
+  assert.equal(core.shortNumber("  "), null);
+  const px = (r, g, b, n) => Array.from({ length: n }, () => [r, g, b, 255]).flat();
+  const found = core.photoColors(new Uint8ClampedArray([...px(250, 250, 250, 10), ...px(200, 30, 30, 5), ...px(20, 20, 20, 2)]), ["#D32F2F", "#212121", "#FFFFFF"]);
+  assert.deepEqual(found, { outline: "#D32F2F", letter: "#212121", background: "#FFFFFF", dominant: ["#FFFFFF", "#D32F2F", "#212121"] });
+  assert.equal(core.photoColors(new Uint8ClampedArray([0, 0, 0, 0]), ["#FFFFFF"]), null);
 });

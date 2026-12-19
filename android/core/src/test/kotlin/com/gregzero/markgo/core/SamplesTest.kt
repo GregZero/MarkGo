@@ -49,6 +49,15 @@ class SamplesTest {
     }
 
     @Test
+    fun categories() {
+        // Ordre non trié : on compare tel quel (rangées d'abord, puis les noms sans fichier par ordre alphabétique).
+        fun names(key: String) = expected["categories"]!!.jsonObject[key]!!.jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(names("storeType"), Categories.names(snapshot, CategoryKind.STORE_TYPE))
+        assertEquals(names("aisle"), Categories.names(snapshot, CategoryKind.AISLE))
+        assertEquals(names("linkedToAlimentation"), Categories.aisles(snapshot, "Alimentation").first)
+    }
+
+    @Test
     fun photos() {
         // Les photos sont à côté de leur objet ; le conflit Syncthing sur une photo est ignoré.
         assertEquals(ids("photos"), snapshot.photos.sorted())

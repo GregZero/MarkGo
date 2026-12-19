@@ -26,7 +26,8 @@ Les mots **doit**, **ne doit pas** et **peut** ont leur sens habituel de spécif
 ├── products/<id>.photo.jpg        # sa photo
 ├── lists/<listId>/_list.json      # métadonnées d'une liste de courses
 ├── lists/<listId>/<itemId>.json   # article d'une liste
-└── history/<deviceId>.jsonl       # événements d'achat d'un appareil, ajout seul
+├── categories/<id>.json           # type de magasin ou rayon : nom, ordre, liens (depuis 0.6.11)
+└── history/<deviceId>.jsonl       # événements d'un appareil (achats, ouvertures de cartes), ajout seul
 ```
 
 ### 2.1 Noms de fichiers
@@ -105,6 +106,7 @@ Une carte de fidélité ou un compte client.
 | `iconText` | chaîne | non | Texte court affiché dans l'icône (6 caractères visibles au plus, un emoji compte pour un) ; absent : première lettre du nom, en majuscule (depuis 0.4.3) |
 | `notes` | chaîne | non | Notes libres |
 | `favorite` | booléen | non | Carte favorite, affichée en tête de liste |
+| `type` | chaîne | non | Type de magasin de la carte (§ 4.6), utilisé seulement si la carte n'a pas de magasin ; sinon la carte prend le `type` de son magasin (depuis 0.6.11) |
 
 Objet `account` :
 
@@ -127,6 +129,7 @@ Objet `account` :
 | `bgColor` | chaîne | non | Couleur de fond de l'icône, `#RRGGBB` ; absente : transparent (depuis 0.4.4) |
 | `iconText` | chaîne | non | Texte court affiché dans l'icône (6 caractères visibles au plus, un emoji compte pour un) ; absent : première lettre du nom, en majuscule (depuis 0.4.3) |
 | `notes` | chaîne | non | Notes libres (horaires, rayons…) |
+| `type` | chaîne | non | Type de magasin (§ 4.6), par son nom (ex. « Alimentation ») (depuis 0.6.11) |
 
 ### 4.3 Produit (`products/<id>.json`)
 
@@ -137,7 +140,7 @@ Catalogue des produits achetés régulièrement, affiché dans la section « Art
 | `name` | chaîne | oui | Nom du produit |
 | `brand` | chaîne | non | Marque (depuis 0.5.1) |
 | `barcode` | code-barres | non | Code-barres du produit (EAN le plus souvent) |
-| `category` | chaîne | non | Rayon ou catégorie, texte libre (ex. « Crèmerie ») |
+| `category` | chaîne | non | Rayon, par son nom (ex. « Crèmerie ») ; voir § 4.6 |
 | `defaultUnit` | chaîne | non | Unité proposée par défaut (ex. « kg », « paquet ») |
 | `storeId` | UUID | non | Magasin habituel (depuis 0.5.0) |
 | `notes` | chaîne | non | Notes libres |
@@ -176,6 +179,40 @@ L'ordre d'affichage est celui de `createdAt`, articles cochés en dernier ; l'ap
 
 **Refaire une liste** crée une nouvelle liste (même magasin) avec une copie décochée de chaque article actif, sous de nouveaux identifiants.
 
+### 4.6 Catégorie (`categories/<id>.json`, depuis 0.6.11)
+
+Deux familles de catégories : les **types de magasin** (portés par les magasins, et par les cartes sans magasin) et les **rayons** (portés par les produits). Les objets citent une catégorie **par son nom** (`type`, `category`) : un nom utilisé sans fichier de catégorie reste valable et s'affiche après les catégories rangées. Le fichier ne sert qu'à ranger (ordre), à relier un rayon à des types de magasin et à garder une catégorie encore inutilisée.
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `kind` | chaîne | oui | `"storeType"` (type de magasin) ou `"aisle"` (rayon) |
+| `name` | chaîne | oui | Nom affiché, celui que citent les objets |
+| `order` | nombre | non | Position dans sa famille, croissante ; absente : après les catégories rangées, par ordre alphabétique |
+| `storeTypes` | tableau de chaînes | non | Rayons seulement : types de magasin où l'on trouve ce rayon. Une liste rattachée à un magasin de ce type propose ces rayons en premier |
+
+Si deux fichiers actifs portent la même famille et le même nom (créés sur deux appareils), le plus récent (`updatedAt`) fait foi.
+
+Actions des applications (Réglages › Catégories) :
+
+- **Renommer** : réécrit le nom dans le fichier et dans tous les objets qui le citent (magasins, cartes, liens `storeTypes` des rayons, produits). Un nom déjà pris revient à fusionner.
+- **Fusionner** A dans B : les objets qui citent A citent B, les liens `storeTypes` de A s'ajoutent à ceux de B, puis le fichier de A reçoit `deletedAt`.
+- **Supprimer** : les objets qui la citent n'ont plus de catégorie, le fichier reçoit `deletedAt`.
+- **Ordonner** : réécrit `order` de chaque catégorie de la famille, en créant les fichiers manquants.
+
+Exemple :
+
+```json
+{
+  "id": "3f0c2a52-5c1e-4f0a-9d3e-2b7c1a9e8d41",
+  "kind": "aisle",
+  "name": "Boulangerie",
+  "order": 1,
+  "storeTypes": ["Alimentation", "Boulangerie"],
+  "createdAt": "2026-12-19T09:00:00Z",
+  "updatedAt": "2026-12-19T09:00:00Z"
+}
+```
+
 ## 5. Suppression logique
 
 Un objet n'est **jamais effacé** du dossier. Pour le supprimer, l'application pose `deletedAt` et met à jour `updatedAt`. Sans cela, un appareil resté hors ligne qui possède encore le fichier le recréerait à la synchronisation suivante.
@@ -186,7 +223,7 @@ Les objets supprimés sont masqués partout. Une référence vers un objet suppr
 
 Les objets supprimés forment la corbeille. **Restaurer** un objet retire `deletedAt` et met à jour `updatedAt`.
 
-**Vider la corbeille** (action explicite de l'utilisateur, depuis 0.4.3) efface pour de bon les fichiers des cartes, magasins et produits supprimés, avec leurs photos (`<id>.*.jpg`), le dossier entier des listes supprimées et, dans les autres listes, les fichiers des articles retirés (depuis 0.5.0). Syncthing propage ces effacements. Limite connue : un appareil resté hors ligne qui aurait modifié un de ces objets entre-temps le fera réapparaître ; il suffit alors de le supprimer à nouveau.
+**Vider la corbeille** (action explicite de l'utilisateur, depuis 0.4.3) efface pour de bon les fichiers des cartes, magasins et produits supprimés, avec leurs photos (`<id>.*.jpg`), le dossier entier des listes supprimées et, dans les autres listes, les fichiers des articles retirés (depuis 0.5.0), ainsi que les catégories supprimées (depuis 0.6.11, sans les compter dans la corbeille affichée). Syncthing propage ces effacements. Limite connue : un appareil resté hors ligne qui aurait modifié un de ces objets entre-temps le fera réapparaître ; il suffit alors de le supprimer à nouveau.
 
 ## 6. Écriture et conflits
 
@@ -288,6 +325,18 @@ Un lecteur ignore une ligne illisible (par exemple une dernière ligne incomplè
 | `type` | chaîne | oui | `"cancel"` |
 | `at` | horodatage | oui | Moment de l'annulation |
 | `ref` | UUID | oui | `id` de l'événement `purchase` annulé |
+
+### 8.3 Événement `open` (depuis 0.6.11)
+
+Écrit quand une carte est ouverte (fiche de la carte, ou carte du magasin affichée depuis une liste). Sert aux tris « Plus utilisées » (nombre d'ouvertures) et « Récentes » (dernière ouverture), calculés sur tous les fichiers d'historique. Une ouverture d'une carte supprimée est ignorée.
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `id` | UUID | oui | Identifiant de l'événement |
+| `type` | chaîne | oui | `"open"` |
+| `at` | horodatage | oui | Moment de l'ouverture |
+| `cardId` | UUID | oui | Carte ouverte |
+| `demo` | booléen | non | Ouverture des données de démonstration |
 
 ## 9. Suggestions (calcul local)
 

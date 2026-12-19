@@ -9,7 +9,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><img src="img/icon.svg" alt="" width="32" height="32"><span>MarkGo</span></div>
+    <div class="brand"><svg class="logo" viewBox="0 0 240 80" role="img" aria-label="MarkGo"><path class="logo-band" d="M14 2H226A12 12 0 0 1 238 14V27H2V14A12 12 0 0 1 14 2Z"/><path class="logo-line" d="M14 2H226A12 12 0 0 1 238 14V66A12 12 0 0 1 226 78H14A12 12 0 0 1 2 66V14A12 12 0 0 1 14 2ZM2 27H238"/><path class="logo-bars" d="M39.2 7h3.2v16h-3.2zM44 7h1.6v16h-1.6zM48.8 7h1.6v16h-1.6zM56.8 7h1.6v16h-1.6zM60 7h4.8v16h-4.8zM66.4 7h3.2v16h-3.2zM74.4 7h1.6v16h-1.6zM79.2 7h1.6v16h-1.6zM82.4 7h3.2v16h-3.2zM92 7h1.6v16h-1.6zM96.8 7h1.6v16h-1.6zM101.6 7h6.4v16h-6.4zM109.6 7h3.2v16h-3.2zM119.2 7h1.6v16h-1.6zM124 7h1.6v16h-1.6zM127.2 7h3.2v16h-3.2zM132 7h1.6v16h-1.6zM138.4 7h1.6v16h-1.6zM144.8 7h1.6v16h-1.6zM151.2 7h6.4v16h-6.4zM159.2 7h1.6v16h-1.6zM162.4 7h3.2v16h-3.2zM167.2 7h4.8v16h-4.8zM176.8 7h1.6v16h-1.6zM180 7h3.2v16h-3.2zM188 7h4.8v16h-4.8zM194.4 7h1.6v16h-1.6zM197.6 7h3.2v16h-3.2z"/><path class="logo-text" d="M43.95 67H50.86V54.46C50.86 52.29 50.68 47.72 50.61 43.89C51.6 48 52.79 52.31 53.48 54.46L57.68 67H63.44L67.58 54.46C68.28 52.23 69.51 47.72 70.47 43.56C70.39 47.49 70.21 52.25 70.21 54.46V67H77.15V37.9H66.39L62.73 49.23C62.15 51.22 61.25 55.4 60.59 58.88C59.9 55.4 59 51.22 58.4 49.23L54.69 37.9H43.95ZM87.77 67.39C90.8 67.39 92.91 66.18 94.1 63.93H94.28V67H100.68V52.18C100.68 47.49 96.41 44.89 90.98 44.89C85.51 44.89 82.07 47.45 81.21 51.18L87.38 51.98C87.75 50.61 89.02 49.73 90.92 49.73C92.77 49.73 93.89 50.59 93.89 52.1V52.18C93.89 53.52 92.4 53.8 88.71 54.11C84.3 54.48 80.59 56.1 80.59 60.95C80.59 65.26 83.57 67.39 87.77 67.39ZM89.84 62.88C88.2 62.88 87.03 62.1 87.03 60.63C87.03 59.19 88.16 58.33 90.18 58.04C91.45 57.84 93.16 57.55 93.95 57.14V59.23C93.95 61.38 92.13 62.88 89.84 62.88ZM105.2 67H112.01V55.09C112.01 52.47 113.87 50.71 116.39 50.71C117.21 50.71 118.44 50.85 119.08 51.06V45.12C118.52 44.99 117.79 44.89 117.15 44.89C114.75 44.89 112.83 46.28 112.05 49.15H111.82V45.16H105.2ZM121.99 67H128.81V60.38L130.25 58.66L135.57 67H143.44L135.33 54.7L143.12 45.16H135.37L129.12 53.05H128.81V37.9H121.99ZM159.02 67.39C166.48 67.39 171.84 62.74 171.84 54.97V51.14H159.36V56.2H165.18C165.1 59.36 162.93 61.34 159.08 61.34C154.69 61.34 152.11 58.07 152.11 52.41C152.11 46.79 154.82 43.56 159.06 43.56C161.93 43.56 163.89 44.99 164.55 47.39H171.52C170.8 41.59 165.62 37.51 158.95 37.51C151.19 37.51 145.06 43 145.06 52.51C145.06 61.71 150.7 67.39 159.02 67.39ZM185.94 67.41C192.75 67.41 196.89 62.88 196.89 56.16C196.89 49.42 192.75 44.89 185.94 44.89C179.1 44.89 174.96 49.42 174.96 56.16C174.96 62.88 179.1 67.41 185.94 67.41ZM185.94 62.2C183.32 62.2 181.91 59.75 181.91 56.12C181.91 52.47 183.32 50.11 185.94 50.11C188.55 50.11 189.96 52.47 189.96 56.12C189.96 59.75 188.55 62.2 185.94 62.2Z"/></svg><span class="brand-version" id="brand-version"></span></div>
     <div class="folder-name" id="folder-name"></div>
     <div class="actions" id="top-actions" hidden>
       <button type="button" id="btn-refresh">Actualiser</button>
@@ -23,6 +23,7 @@
           <button type="button" id="menu-trash" class="edit-only">Corbeille</button>
           <button type="button" id="menu-problems">Problèmes du dossier</button>
           <button type="button" id="menu-settings">Réglages…</button>
+          <button type="button" id="menu-categories">Catégories…</button>
           <button type="button" id="menu-export">Exporter en zip…</button>
           <button type="button" id="btn-change">Changer de dossier</button>
         </div>
@@ -62,7 +63,6 @@
       </nav>
       <div id="tab-cards" class="tab">
         <div class="toolbar">
-          <input type="search" id="card-search" placeholder="Rechercher une carte…" aria-label="Rechercher une carte">
           <button type="button" class="primary edit-only" id="btn-new-card">+ Nouvelle carte</button>
         </div>
         <div id="cards" class="grid"></div>
@@ -73,10 +73,8 @@
       </div>
       <div id="tab-products" class="tab" hidden>
         <div class="toolbar">
-          <input type="search" id="product-search" class="search" placeholder="Rechercher un article…" aria-label="Rechercher un article">
           <button type="button" class="primary edit-only" id="btn-new-product">+ Nouvel article</button>
         </div>
-        <div id="product-cats" class="chips"></div>
         <div id="products" class="rows"></div>
       </div>
       <div id="tab-lists" class="tab" hidden>
@@ -87,12 +85,12 @@
   </main>
 
   <dialog id="card-dialog">
-    <form method="dialog"><button class="close" aria-label="Fermer">×</button></form>
     <div id="card-detail"></div>
   </dialog>
   <dialog id="edit-dialog"></dialog>
   <dialog id="crop-dialog"></dialog>
   <dialog id="photo-dialog"></dialog>
+  <dialog id="palette-dialog"></dialog>
   <div id="fullscreen" class="fullscreen" hidden></div>
   <div id="toast" class="toast" role="status" hidden></div>
 

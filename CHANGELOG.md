@@ -4,6 +4,28 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.11] - 2026-12-19
+
+### Ajouté
+- **Catégories cohérentes** (menu ⋮ → Catégories…, aussi dans Réglages) : deux familles, les **types de magasin** (Alimentation, Bricolage…) et les **rayons** (Crèmerie, Épicerie…). Le type se choisit sur le magasin ; une carte prend le type de son magasin, une carte sans magasin a le sien. Chaque rayon peut être relié aux types de magasin où on le trouve. Dans l'écran Catégories : renommer, fusionner, monter/descendre, relier un rayon à des types, supprimer. Partout, le même menu déroulant avec « + Nouveau… ».
+- **Tris des cartes** (bouton d'affichage de l'onglet Cartes, à la place de « Groupes ») : **plus utilisées** (nombre d'ouvertures), **récentes** (« il y a 2 jours ») ou **par type de magasin**. Chaque ouverture d'une carte est notée dans l'historique de l'appareil, donc comptée sur tous les appareils.
+- **Fiche d'un magasin** : un appui sur un magasin affiche d'abord sa fiche (type, adresse, notes, cartes et listes rattachées) ; le **crayon** sert à le modifier.
+- **Fiche d'un article** : un appui sur un article affiche sa fiche (rayon, code-barres, magasin, nombre d'achats et dernier achat, « Ajouter à une liste ») ; le **crayon** sert à le modifier ; un appui sur la photo l'affiche en grand.
+- **Couleurs depuis une photo** : reprend les couleurs principales du recto de la carte (ou de l'icône du magasin, ou d'une photo choisie) pour remplir Contour, Lettre et Fond, toujours modifiables ensuite.
+- **Loupe** en haut de chaque onglet et de chaque liste : elle ouvre la recherche par nom et le filtre par type de magasin (cartes, magasins) ou par rayon (articles).
+- **Réglages → Cartes** : « Infos sous le nom » (rien, magasin, numéro raccourci, ou les deux) et **affichage compact**.
+- **Nouveau logo** : le mot MarkGo dans une carte de fidélité, avec un vrai code-barres (Code 128 lisible « MarkGo ») ; aux couleurs du thème dans l'en-tête, avec le numéro de version à côté. Il devient aussi l'icône de l'appli et de la page web.
+
+### Modifié
+- **Cartes** : par défaut, seul le nom est écrit (les infos sous le nom se règlent dans Réglages).
+- **Bouton retour** rond, plein, couleur d'accent, sur tous les écrans.
+- **Couleurs des icônes** plus claires et plus compactes : aperçu puis trois lignes nommées **Contour**, **Lettre**, **Fond** ; un appui ouvre la palette, avec « Aucune », « Comme le contour » ou « Transparent ».
+- **Liste de courses** : en haut, seulement le retour, l'**icône de la carte du magasin** (un appui l'affiche pour la caisse ; magasin rattaché ou reconnu dans le nom de la liste) et la loupe. Ajouter un article : bouton **+ flottant** en bas à droite, et juste au-dessus un bouton **scanner** (Android). Les options de la liste (modifier, refaire, archiver) passent dans le menu ⋮ à côté du titre. Les rayons suivent l'ordre choisi, ceux du type du magasin en premier, puis « Autres rayons ».
+- La recherche de l'onglet Articles n'est plus affichée en permanence : elle est derrière la loupe.
+
+### Format des données
+- Nouveau dossier `categories/` (§ 4.6), champ `type` sur les magasins et les cartes, événement `open` dans l'historique (§ 8.3). Version de schéma inchangée : les anciennes versions ignorent ces ajouts.
+
 ## [0.6.10] - 2026-12-18
 
 ### Ajouté

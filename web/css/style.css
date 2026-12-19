@@ -31,11 +31,13 @@
   color-scheme: dark;
   --bg: #121412; --surface: #1d211e; --text: #e6ebe7; --muted: #9aa69e; --line: #2f3631;
   --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9;
+  --logo-band: var(--primary); --logo-bars: var(--surface);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #121412; --surface: #1d211e; --text: #e6ebe7; --muted: #9aa69e; --line: #2f3631;
     --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9;
+    --logo-band: var(--primary); --logo-bars: var(--surface);
   }
   :root[data-black]:not([data-theme="light"]) { --bg: #000000; --surface: #0e0e0e; --line: #262626; }
 }
@@ -69,7 +71,15 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
   padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
 }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: var(--text-lg); }
+.brand { display: flex; align-items: flex-end; gap: 8px; font-weight: 700; font-size: var(--text-lg); }
+/* Logo MarkGo (0.6.11) : carte de fidélité en contour, vrai Code 128 « MarkGo » dans la bande, couleur d'accent.
+   Même hauteur que l'ancienne icône, pour ne pas agrandir l'en-tête. */
+.logo { height: 32px; width: 96px; display: block; }
+.logo .logo-line { fill: none; stroke: var(--primary); stroke-width: 4; }
+.logo .logo-band { fill: var(--logo-band, transparent); }
+.logo .logo-bars { fill: var(--logo-bars, var(--primary)); }
+.logo .logo-text { fill: var(--primary); }
+.brand-version { font-size: var(--text-xs); font-weight: 400; color: var(--muted); }
 .folder-name { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: flex; gap: 8px; }
 
@@ -369,3 +379,55 @@ select.filter {
 .accents .dot { width: 36px; height: 36px; border-radius: 50%; }
 .accents input:checked + .dot { outline: 3px solid var(--text); outline-offset: 2px; }
 .accents input:focus-visible + .dot { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+/* 0.6.11 : bouton retour rond, loupe, fiches, couleurs, catégories, bouton + flottant */
+button.back {
+  flex: none; width: 34px; height: 34px; padding: 0; border: none; border-radius: 50%;
+  background: var(--primary); color: var(--bg); display: inline-flex; align-items: center; justify-content: center;
+}
+button.back:hover { filter: brightness(1.1); }
+.dialog-title { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.dialog-title h2 { margin: 0; flex: 1; min-width: 0; }
+.dialog-title .title-actions { display: flex; gap: 6px; align-items: center; }
+.dialog-title .layout-toggle { margin-left: 0; }
+button.icon-button {
+  flex: none; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--muted);
+}
+button.icon-button:hover, button.icon-button.on { color: var(--primary); }
+button.icon-button.on { border-color: var(--primary); }
+button.icon-button:disabled { opacity: .35; cursor: default; }
+.search-panel { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: -4px 0 12px; }
+.search-panel .search { margin-bottom: 0; flex: 1; min-width: 200px; }
+.search-filter:empty { display: none; }
+.sort-chips { margin: 0 0 12px; }
+.entries.compact .tile { padding: 6px 10px; gap: 10px; }
+.entries.compact .grid { gap: 6px; }
+.color-lines { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin: 4px 0 6px; }
+button.color-line {
+  display: flex; align-items: center; gap: 12px; border: none; border-radius: 0; background: var(--surface);
+  padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line);
+}
+button.color-line:last-child { border-bottom: none; }
+button.color-line:hover { background: var(--bg); }
+.color-line .label { width: 70px; margin: 0; font-weight: 600; }
+.color-line .sub { color: var(--muted); font-size: var(--text-xs); }
+.swatch.small { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: var(--text-xs); }
+#palette-dialog { width: auto; max-width: calc(96vw / var(--zoom)); }
+.palette .swatches { display: grid; grid-template-columns: repeat(7, 34px); gap: 8px; margin-top: 12px; }
+.palette .swatch { width: 34px; height: 34px; }
+.list-head .grow { flex: 1; }
+button.list-card { border: none; background: none; padding: 2px; line-height: 0; }
+button.fab {
+  position: fixed; right: 24px; bottom: 24px; z-index: 5; width: 56px; height: 56px; padding: 0; border-radius: 16px;
+  background: var(--primary); color: var(--primary-text); border-color: var(--primary);
+  display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgb(0 0 0 / .25);
+}
+body.readonly button.fab { display: none; }
+.list-view { padding-bottom: 80px; }
+h3.other-aisles { color: var(--primary); border-top: 2px solid var(--line); padding-top: 10px; }
+ul.categories { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+ul.categories li { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px 6px 12px; }
+ul.categories .name { font-weight: 600; }
+ul.categories .sub { color: var(--muted); font-size: var(--text-xs); }
+ul.categories .grow { flex: 1; min-width: 0; }
+ul.categories .menu summary, .list-view .menu summary { padding: 6px 8px; line-height: 0; }
