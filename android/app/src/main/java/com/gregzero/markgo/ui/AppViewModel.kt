@@ -64,7 +64,8 @@ sealed interface Screen {
     /** Fiche d'un article (0.6.11) ; [listId] : ouverte depuis cette liste, où revenir. */
     data class ProductDetail(val id: String, val listId: String? = null) : Screen
     /** Réglages › Catégories : types de magasin et rayons (0.6.11). */
-    data object Categories : Screen
+    /** Catégories ; [from] : écran où revient la flèche retour (onglet Articles depuis 0.6.16). */
+    data class Categories(val from: Screen = Cards) : Screen
     data object Trash : Screen
     /**
      * Article du catalogue ; [id] nul : nouvel article, prérempli avec [barcode]. Après création, ajouté à la liste
@@ -221,7 +222,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             is Screen.StoreEdit -> s.id?.let { Screen.StoreDetail(it) } ?: Screen.Home(Tab.Stores)
             is Screen.StoreDetail -> Screen.Home(Tab.Stores)
             is Screen.ProductDetail -> s.listId?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Products)
-            Screen.Categories -> Screen.Cards
+            is Screen.Categories -> s.from
             Screen.Trash, Screen.Problems, Screen.Performance -> Screen.Cards
             is Screen.Checkout -> checkoutExit(s)
             is Screen.ProductEdit -> when {

@@ -162,6 +162,11 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    // Catégories (rayons, types de magasin) : étiquette à gauche de la loupe dans l'onglet Articles,
+                    // plus dans le menu ⋮ (0.6.16, demande de Greg).
+                    if (tab == Tab.Products) {
+                        IconButton(onClick = actions.onOpenCategories) { IconRes(R.drawable.ic_tag, stringResource(R.string.categories_menu)) }
+                    }
                     IconButton(onClick = { searching = !searching; if (!searching) { query = ""; filter = null } }) {
                         IconRes(R.drawable.ic_search, stringResource(R.string.search_open), if (searching) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified)
                     }
@@ -178,7 +183,6 @@ fun HomeScreen(
                             when (submenu) {
                                 null -> {
                                     DropdownMenuItem(text = { Text(stringResource(R.string.settings_menu)) }, onClick = { close(); settingsDialog = true })
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.categories_menu)) }, onClick = { close(); actions.onOpenCategories() })
                                     if (!readOnly) {
                                         val trash = snapshot.cards.values.count { it.value.isDeleted } +
                                             snapshot.stores.values.count { it.value.isDeleted } +
@@ -266,6 +270,7 @@ fun HomeScreen(
     ) { padding ->
         val resources = LocalContext.current.resources
         val checkoutLabel: (Int) -> String = { resources.getQuantityString(R.plurals.checkout_items, it, it) }
+        val ticketShort = stringResource(R.string.checkout_ticket_short)
         val labels = HomeLabels(
             demo = stringResource(R.string.demo_label),
             favorites = stringResource(R.string.group_favorites),
@@ -314,7 +319,7 @@ fun HomeScreen(
                         }
                         if (actions.listsHistory) {
                             checkoutHistory(
-                                snapshot, query, style("lists"), checkoutLabel, stringResource(R.string.checkout_ticket_short), labels.noStore,
+                                snapshot, query, style("lists"), checkoutLabel, ticketShort, labels.noStore,
                                 actions.onOpenCheckout,
                             )
                         }

@@ -171,14 +171,14 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onShrinkPhotos = vm::shrinkPhotos,
                 cardDisplay = state.cardDisplay,
                 onSetCardDisplay = vm::setCardDisplay,
-                onOpenCategories = { vm.navigate(Screen.Categories) },
+                onOpenCategories = { vm.navigate(Screen.Categories(state.screen)) },
             ),
             lists = sortedLists(snapshot, state.lastListId),
             lastListId = state.lastListId,
             loadPhoto = vm::loadPhoto,
             history = folder.history,
         )
-        Screen.Categories -> CategoriesScreen(snapshot, folder.readOnly, onBack = { vm.back() }, onEdit = vm::editCategories)
+        is Screen.Categories -> CategoriesScreen(snapshot, folder.readOnly, onBack = { vm.back() }, onEdit = vm::editCategories)
         is Screen.StoreDetail -> {
             val store = snapshot.store(screen.id)
             if (store == null) {
