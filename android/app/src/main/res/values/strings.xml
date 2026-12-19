@@ -276,6 +276,8 @@
     <string name="add_to_list_action">Ajouter à une liste</string>
     <string name="add_to_list_title">Ajouter « %1$s » à…</string>
     <string name="add_to_list_none">Aucune liste en cours. Créez-en une dans l’onglet Listes.</string>
+    <string name="add_to_list_new">+ Nouvelle liste…</string>
+    <string name="add_to_list_create">Créer et ajouter</string>
     <string name="add_to_list_last">dernière utilisée</string>
     <string name="added_to_list">« %1$s » ajouté à « %2$s »</string>
     <string name="off_lookup">Chercher sur Open Food Facts</string>

@@ -1967,7 +1967,25 @@
       "div",
       { class: "editor" },
       dialogTitle(`Ajouter « ${product.name} »`),
-      !lists.length && el("p", { class: "empty" }, "Aucune liste en cours. Créez-en une dans l'onglet Listes."),
+      // « + Nouvelle liste » (0.6.13, demande de Greg) : le nom seulement, la liste est créée et l'article y est ajouté.
+      (() => {
+        const name = el("input", { placeholder: "Nom de la nouvelle liste", "aria-label": "Nom de la nouvelle liste" });
+        const create = async () => {
+          const v = name.value.trim();
+          if (!v) return name.focus();
+          $("edit-dialog").close();
+          await write(async () => {
+            const list = await core.saveList(folder, core.create({ name: v }));
+            rememberList(list.id);
+            await core.save(folder, `lists/${list.id}`, core.create({ productId: product.id, unit: product.defaultUnit }));
+          });
+          toast(`« ${product.name} » ajouté à la nouvelle liste « ${v} ».`);
+        };
+        name.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), create()));
+        const form = el("div", { class: "new-list", hidden: true }, name, el("button", { type: "button", class: "primary", onclick: create }, "Créer et ajouter"));
+        const open = el("button", { type: "button", class: "link strong", onclick: () => ((open.hidden = true), (form.hidden = false), name.focus()) }, "+ Nouvelle liste…");
+        return [open, form];
+      })(),
       el(
         "div",
         { class: "rows" },

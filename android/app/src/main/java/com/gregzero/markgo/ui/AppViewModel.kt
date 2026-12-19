@@ -460,6 +460,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** « Ajouter à une liste » depuis l'onglet Articles ou la fiche d'un article. */
     fun addToList(listId: String, product: Product) {
+        // Nouvelle liste créée depuis « Ajouter à une liste » (0.6.13) : nom seulement, puis l'article y est ajouté.
+        if (listId.startsWith(NEW_LIST_PREFIX)) {
+            val name = listId.removePrefix(NEW_LIST_PREFIX).trim()
+            if (name.isEmpty()) return
+            io {
+                val now = Timestamps.now()
+                val list = ShoppingList(id = newId(), name = name, createdAt = now, updatedAt = now)
+                folder!!.saveList(list)
+                val item = ListItem(id = newId(), productId = product.id, unit = product.defaultUnit, createdAt = now, updatedAt = now)
+                folder!!.saveItem(list.id, item)
+                rememberList(list.id)
+                loadNow()
+                toast(getApplication<Application>().getString(R.string.added_to_list, product.name, name))
+            }
+            return
+        }
         rememberList(listId)
         addItem(listId, product, null, null)
         val list = (state.value.folder as? FolderState.Ready)?.snapshot?.list(listId)?.name ?: return

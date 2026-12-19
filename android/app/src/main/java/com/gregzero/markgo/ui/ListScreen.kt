@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -388,28 +389,60 @@ private fun QuickProductDialog(initial: String, categories: List<String>, onDism
 /** « Ajouter à une liste » : [lists] déjà triées, la dernière utilisée en premier. */
 @Composable
 fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    // « + Nouvelle liste » (0.6.13, demande de Greg) : un champ pour le nom seulement ; la liste est créée et l'article
+    // y est ajouté. Le choix revient à [onPick] sous la forme NEW_LIST_PREFIX + nom.
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var newName by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.add_to_list_title, product.name)) },
         text = {
-            Column {
-                if (lists.isEmpty()) Text(stringResource(R.string.add_to_list_none))
-                lists.forEach { l ->
-                    ListItem(
-                        modifier = Modifier.clickable { onPick(l.id) },
-                        leadingContent = { OutlineIcon(IconShape.List, l.name, null, height = 28.dp) },
-                        supportingContent = if (l.id == lastListId) {
-                            { Text(stringResource(R.string.add_to_list_last)) }
-                        } else null,
-                        headlineContent = { Text(l.name) },
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (creating) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text(stringResource(R.string.list_name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                } else {
+                    ListItem(
+                        modifier = Modifier.clickable { creating = true },
+                        headlineContent = {
+                            Text(
+                                stringResource(R.string.add_to_list_new),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                            )
+                        },
+                    )
+                    lists.forEach { l ->
+                        ListItem(
+                            modifier = Modifier.clickable { onPick(l.id) },
+                            leadingContent = { OutlineIcon(IconShape.List, l.name, null, height = 28.dp) },
+                            supportingContent = if (l.id == lastListId) {
+                                { Text(stringResource(R.string.add_to_list_last)) }
+                            } else null,
+                            headlineContent = { Text(l.name) },
+                        )
+                    }
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            if (creating) {
+                TextButton(onClick = { onPick(NEW_LIST_PREFIX + newName.trim()) }, enabled = newName.isNotBlank()) {
+                    Text(stringResource(R.string.add_to_list_create))
+                }
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+/** Préfixe du choix « nouvelle liste » renvoyé par [AddToListDialog]. */
+const val NEW_LIST_PREFIX = "\u0000new:"
 
 /** Modification d'un article de la liste : quantité, unité, précision ; retrait. */
 @Composable

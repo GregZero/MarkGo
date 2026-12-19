@@ -452,3 +452,6 @@ dialog.fullpage p.buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 .menu-items .submenu summary { border: none; background: none; }
 /* Menu ⋮ encadré sur un fond distinct (0.6.13, demande de Greg) */
 .menu-items { border-color: var(--muted); background: var(--bg); }
+button.link.strong { font-weight: 700; }
+.new-list { display: flex; gap: 8px; margin: 4px 0 10px; }
+.new-list input { flex: 1; font: inherit; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
