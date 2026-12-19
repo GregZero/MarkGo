@@ -219,31 +219,32 @@ const val LOGO_BARS = "110100100001011101100010010110000100100111101100001001011
  * sont de la couleur du fond, pour rester foncées sur clair (lisibles par un scanner).
  */
 @Composable
-fun MarkGoLogo(height: androidx.compose.ui.unit.Dp = 40.dp, modifier: Modifier = Modifier) {
-    // 0.6.13 (demande de Greg) : le dessin de l'icône en forme de carte, de la taille des icônes de cartes des listes.
-    val colors = MaterialTheme.colorScheme
+fun MarkGoLogo(height: androidx.compose.ui.unit.Dp = 48.dp, modifier: Modifier = Modifier) {
+    // 0.6.14 (aperçu validé par Greg) : carte en contour couleur d'accent sur fond transparent, vrai Code 128 « MarkGo »
+    // dans la bande haute, mot en gras dessous ; un tiers plus large que les icônes de cartes, dans la hauteur de la barre.
+    val accent = MaterialTheme.colorScheme.primary
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val bg = colors.primary
-    val ink = colors.onPrimary
-    androidx.compose.foundation.Canvas(modifier.size(height * 1.25f, height)) {
-        // Repère de 100 × 80, comme le SVG de la page web.
-        val k = size.height / 80f
-        drawRoundRect(bg, cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f * k))
+    androidx.compose.foundation.Canvas(modifier.size(height * (150f / 88f), height)) {
+        // Repère de 150 × 88, comme le SVG de la page web.
+        val k = size.height / 88f
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f * k)
         drawRoundRect(
-            ink,
-            topLeft = androidx.compose.ui.geometry.Offset(8f * k, 7f * k),
-            size = androidx.compose.ui.geometry.Size(84f * k, 17f * k),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * k),
+            accent,
+            topLeft = androidx.compose.ui.geometry.Offset(2f * k, 2f * k),
+            size = androidx.compose.ui.geometry.Size(146f * k, 84f * k),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f * k),
+            style = stroke,
         )
-        val module = 0.75f
-        val x0 = (100f - LOGO_BARS.length * module) / 2f
+        drawLine(accent, androidx.compose.ui.geometry.Offset(2f * k, 31f * k), androidx.compose.ui.geometry.Offset(148f * k, 31f * k), strokeWidth = 4f * k)
+        val module = 1.1f
+        val x0 = (150f - LOGO_BARS.length * module) / 2f
         LOGO_BARS.forEachIndexed { i, ch ->
-            if (ch == '1') drawRect(bg, androidx.compose.ui.geometry.Offset((x0 + i * module) * k, 9.5f * k), androidx.compose.ui.geometry.Size(module * k + 0.01f, 12f * k))
+            if (ch == '1') drawRect(accent, androidx.compose.ui.geometry.Offset((x0 + i * module) * k, 8f * k), androidx.compose.ui.geometry.Size(module * k + 0.01f, 17f * k))
         }
         val layout = measurer.measure(
             "MarkGo",
-            androidx.compose.ui.text.TextStyle(color = ink, fontWeight = FontWeight.ExtraBold, fontSize = (19f * k).toSp()),
+            androidx.compose.ui.text.TextStyle(color = accent, fontWeight = FontWeight.ExtraBold, fontSize = (31f * k).toSp()),
         )
-        drawText(layout, topLeft = androidx.compose.ui.geometry.Offset((size.width - layout.size.width) / 2f, 56f * k - layout.size.height / 2f))
+        drawText(layout, topLeft = androidx.compose.ui.geometry.Offset((size.width - layout.size.width) / 2f, 59f * k - layout.size.height / 2f))
     }
 }

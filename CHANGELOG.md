@@ -4,6 +4,11 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.14] - 2026-12-19
+
+### Modifié
+- **Logo de l'en-tête** (aperçu validé par Greg) : retour au dessin du matin, une carte en contour couleur d'accent sur fond transparent, le vrai code-barres Code 128 « MarkGo » dans la bande haute et « MarkGo » en gras dessous. Un tiers plus large que les icônes de cartes, sans agrandir la barre du haut. L'icône de l'appli ne change pas.
+
 ## [0.6.13] - 2026-12-19
 
 ### Ajouté

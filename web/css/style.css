@@ -67,16 +67,14 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
 
 .topbar {
   display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
-  padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
+  padding: 6px 16px; background: var(--surface); border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: var(--text-lg); }
-/* Logo MarkGo (0.6.13) : le dessin de l'icône de l'appli en forme de carte, de la taille des icônes de cartes, aux couleurs du thème (demande de Greg :
-   le logo large de 0.6.11 prenait trop de place). Même hauteur que la barre d'origine. */
-.logo { height: 40px; width: 50px; display: block; }
-.logo .logo-bg { fill: var(--primary); }
-.logo .logo-ink { fill: var(--primary-text); }
-.logo .logo-line { fill: none; stroke: var(--primary-text); stroke-width: 8; }
-.logo .logo-bars { fill: var(--primary); }
+/* Logo MarkGo (0.6.14, aperçu validé par Greg) : carte en contour couleur d'accent sur fond transparent, vrai Code 128 « MarkGo »
+   dans la bande haute, mot en gras dessous. Un tiers plus large que les icônes de cartes, dans la hauteur d'origine de la barre. */
+.logo { height: 44px; width: 75px; display: block; }
+.logo .logo-line { fill: none; stroke: var(--primary); stroke-width: 4; }
+.logo .logo-ink { fill: var(--primary); }
 .brand-version { font-size: var(--text-xs); font-weight: 400; color: var(--muted); }
 .folder-name { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: flex; gap: 8px; }
