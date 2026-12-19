@@ -2842,6 +2842,53 @@
     if (!$("settings-dialog").open) $("settings-dialog").showModal();
   }
 
+  /** Importer un zip MarkGo (0.6.12) : choix explicite entre fusionner et remplacer. */
+  function importZipDialog(file) {
+    let armed = false;
+    const run = async (mode) => {
+      $("edit-dialog").close();
+      await write(async () => {
+        const res = await core.importZip(folder, new Uint8Array(await file.arrayBuffer()), mode);
+        toast(
+          mode === "replace"
+            ? `Dossier remplacé par « ${file.name} » : ${plural(res.written, "fichier écrit", "fichiers écrits")}, ${plural(res.deleted, "fiche mise", "fiches mises")} à la corbeille.`
+            : `« ${file.name} » fusionné : ${plural(res.written, "fichier ajouté ou mis à jour", "fichiers ajoutés ou mis à jour")}.`,
+        );
+      });
+    };
+    const replaceBtn = el("button", { type: "button", class: "danger" }, "Remplacer");
+    replaceBtn.addEventListener("click", () => {
+      if (!armed) {
+        armed = true;
+        replaceBtn.textContent = "Confirmer : remplacer";
+        return;
+      }
+      run("replace");
+    });
+    fill(
+      $("edit-dialog"),
+      el(
+        "div",
+        { class: "editor" },
+        dialogTitle("Importer un zip MarkGo"),
+        el("p", {}, `Fichier : « ${file.name} ». Que faire de son contenu ?`),
+        el("h3", {}, "Fusionner (conseillé)"),
+        el("p", { class: "hint" }, "Ajoute au dossier ce qui lui manque. Quand une fiche existe des deux côtés, la version modifiée le plus récemment est gardée. Rien n'est supprimé."),
+        el("h3", {}, "Remplacer"),
+        el("p", { class: "hint" }, "Le dossier prend le contenu du zip : ses fiches remplacent celles du dossier, et ce qui n'est pas dans le zip part à la corbeille (récupérable). Sur tous les appareils synchronisés."),
+        el("p", { class: "hint" }, "Dans les deux cas, l'historique des achats est réuni, sans doublon."),
+        el(
+          "div",
+          { class: "dialog-actions" },
+          el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
+          replaceBtn,
+          el("button", { type: "button", class: "primary", onclick: () => run("merge") }, "Fusionner"),
+        ),
+      ),
+    );
+    $("edit-dialog").showModal();
+  }
+
   /** Réduit les photos déjà enregistrées à la taille choisie ; seules celles qui gagnent au moins 10 % sont réécrites. */
   async function shrinkPhotos() {
     const ok = window.confirm(
@@ -2906,6 +2953,12 @@
     if (file) await importLoyalty(file);
   });
   $("menu-trash").addEventListener("click", openTrash);
+  $("menu-import-zip").addEventListener("click", () => $("import-zip-file").click());
+  $("import-zip-file").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (file) importZipDialog(file);
+  });
   $("menu-problems").addEventListener("click", openProblems);
   $("menu-export").addEventListener("click", exportZip);
   $("menu-settings").addEventListener("click", openSettings);

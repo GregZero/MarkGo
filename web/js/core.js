@@ -712,6 +712,160 @@
     return `MarkGo-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.zip`;
   }
 
+  // --- Import d'un zip MarkGo (§ 12.1, depuis 0.6.12) ---
+
+  /** Lit un zip (stocké ou compressé « deflate ») : Map chemin → octets. */
+  async function unzip(bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    let end = -1;
+    for (let i = data.length - 22; i >= Math.max(0, data.length - 65557); i--) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        end = i;
+        break;
+      }
+    }
+    if (end < 0) throw new Error("Ce fichier n'est pas un zip lisible.");
+    const count = view.getUint16(end + 10, true);
+    let pos = view.getUint32(end + 16, true);
+    const files = new Map();
+    for (let n = 0; n < count; n++) {
+      if (view.getUint32(pos, true) !== 0x02014b50) throw new Error("Zip abîmé (répertoire central).");
+      const method = view.getUint16(pos + 10, true);
+      const size = view.getUint32(pos + 20, true);
+      const nameLen = view.getUint16(pos + 28, true);
+      const extraLen = view.getUint16(pos + 30, true);
+      const commentLen = view.getUint16(pos + 32, true);
+      const offset = view.getUint32(pos + 42, true);
+      const name = new TextDecoder().decode(data.subarray(pos + 46, pos + 46 + nameLen));
+      pos += 46 + nameLen + extraLen + commentLen;
+      if (name.endsWith("/")) continue;
+      const start = offset + 30 + view.getUint16(offset + 26, true) + view.getUint16(offset + 28, true);
+      const raw = data.subarray(start, start + size);
+      if (method === 0) files.set(name, raw.slice());
+      else if (method === 8) {
+        const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        files.set(name, new Uint8Array(await new Response(stream).arrayBuffer()));
+      } else throw new Error(`Zip non pris en charge (compression ${method}).`);
+    }
+    return files;
+  }
+
+  /**
+   * Importe un zip MarkGo dans le dossier (inverse de l'export). `mode` :
+   * - "merge" (fusionner) : ajoute ce qui manque ; une fiche présente des deux côtés garde la version au `updatedAt` le
+   *   plus récent ; une photo suit sa fiche ;
+   * - "replace" (remplacer) : chaque fiche du zip remplace celle du dossier (avec un `updatedAt` neuf, pour l'emporter
+   *   sur les autres appareils) ; les fiches du dossier absentes du zip passent à la corbeille (`deletedAt`).
+   * Dans les deux cas, les journaux d'historique sont réunis (événements par `id`), `markgo.json` du dossier est gardé,
+   * les fichiers temporaires et les copies de conflit sont ignorés. Renvoie { written, deleted }.
+   */
+  async function importZip(folder, zipBytes, mode) {
+    const files = await unzip(zipBytes);
+    const markers = [...files.keys()].filter((n) => n === "markgo.json" || n.endsWith("/markgo.json")).sort((a, b) => a.length - b.length);
+    if (!markers.length) throw new Error("Ce zip n'est pas un export MarkGo (markgo.json absent).");
+    const prefix = markers[0].slice(0, -"markgo.json".length);
+    let meta;
+    try {
+      meta = JSON.parse(new TextDecoder().decode(files.get(markers[0])));
+    } catch (e) {
+      throw new Error("markgo.json du zip illisible.");
+    }
+    if (!Number.isInteger(meta.schemaVersion) || meta.schemaVersion > SCHEMA_VERSION) {
+      throw new Error("Ce zip vient d'une version plus récente de MarkGo : mettez l'application à jour avant de l'importer.");
+    }
+    const decode = (b) => new TextDecoder().decode(b);
+    const stamp = now();
+    const inZip = new Set();
+    const taken = new Set(); // fiches écrites depuis le zip (« cards/<id> »), dont les photos suivent
+    const photos = [];
+    let written = 0;
+    for (const [name, bytes] of files) {
+      if (!name.startsWith(prefix)) continue;
+      const rel = name.slice(prefix.length);
+      if (!rel || rel === "markgo.json" || rel.endsWith(".tmp") || CONFLICT_RE.test(rel) || rel.split("/").some((s) => s === ".." || s === "")) continue;
+      if (JSON_PATH_RE.test(rel)) {
+        let obj;
+        try {
+          obj = JSON.parse(decode(bytes));
+        } catch (e) {
+          continue;
+        }
+        inZip.add(rel);
+        const localText = await folder.readText(rel);
+        let local = null;
+        try {
+          local = localText ? JSON.parse(localText) : null;
+        } catch (e) {
+          local = null;
+        }
+        if (mode === "replace") {
+          await folder.writeText(rel, encode({ ...obj, updatedAt: stamp }));
+        } else if (!local || time(obj.updatedAt) > time(local.updatedAt)) {
+          await folder.writeText(rel, encode(obj));
+        } else continue;
+        taken.add(rel.slice(0, -".json".length));
+        written++;
+      } else if (/^history\/[^/]+\.jsonl$/.test(rel)) {
+        const local = (await folder.readText(rel)) || "";
+        const ids = new Set();
+        for (const line of local.split("\n")) {
+          try {
+            if (line.trim()) ids.add(JSON.parse(line).id);
+          } catch (e) {
+            // ligne abîmée : gardée telle quelle
+          }
+        }
+        const added = decode(bytes).split("\n").filter((line) => {
+          try {
+            const ev = line.trim() && JSON.parse(line);
+            return ev && ev.id && !ids.has(ev.id);
+          } catch (e) {
+            return false;
+          }
+        });
+        if (added.length) {
+          await folder.writeText(rel, (local && !local.endsWith("\n") ? local + "\n" : local) + added.join("\n") + "\n");
+          written++;
+        }
+      } else if (rel.endsWith(".jpg")) photos.push([rel, bytes]);
+      else if (!(await folder.readBytes(rel))) {
+        await folder.writeBytes(rel, bytes);
+        written++;
+      }
+    }
+    // Photos : <dossier>/<id>.<emplacement>.jpg suit la fiche <dossier>/<id>.json.
+    for (const [rel, bytes] of photos) {
+      const slash = rel.lastIndexOf("/");
+      const owner = rel.slice(0, slash + 1) + rel.slice(slash + 1).split(".")[0];
+      if (taken.has(owner) || !(await folder.readBytes(rel))) {
+        await folder.writeBytes(rel, bytes);
+        written++;
+      }
+    }
+    let deleted = 0;
+    if (mode === "replace") {
+      const snapshot = await load(folder);
+      const drop = async (dir, obj) => {
+        if (isDeleted(obj) || inZip.has(`${dir}/${obj.id}.json`)) return;
+        await remove(folder, dir, obj);
+        deleted++;
+      };
+      for (const [dir, map] of [["cards", snapshot.cards], ["stores", snapshot.stores], ["products", snapshot.products], ["categories", snapshot.categories || new Map()]]) {
+        for (const obj of map.values()) await drop(dir, obj);
+      }
+      for (const [listId, entry] of snapshot.lists) {
+        const dir = `lists/${listId}`;
+        if (!isDeleted(entry.list) && !inZip.has(`${dir}/_list.json`)) {
+          await saveList(folder, { ...entry.list, deletedAt: now() });
+          deleted++;
+        }
+        for (const item of entry.items.values()) await drop(dir, item);
+      }
+    }
+    return { written, deleted };
+  }
+
   // --- Types de magasin et rayons (§ 4.6, depuis 0.6.11) ---
 
   const STORE_TYPE = "storeType";
@@ -1004,6 +1158,8 @@
     crc32,
     exportZip,
     exportFileName,
+    unzip,
+    importZip,
     addOpen,
     STORE_TYPE,
     AISLE,

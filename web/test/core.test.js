@@ -543,3 +543,41 @@ test("affichage : temps écoulé, numéro raccourci, couleurs d'une photo", () =
   assert.deepEqual(found, { outline: "#D32F2F", letter: "#212121", background: "#FFFFFF", dominant: ["#FFFFFF", "#D32F2F", "#212121"] });
   assert.equal(core.photoColors(new Uint8ClampedArray([0, 0, 0, 0]), ["#FFFFFF"]), null);
 });
+
+test("import zip : fusionner (le plus récent gagne) ou remplacer (le reste à la corbeille)", async () => {
+  const source = await copyOfSamples();
+  const { bytes } = await core.exportZip(nodeFolder(source));
+  const src = await core.load(nodeFolder(source));
+  const activeCards = core.active(src.cards).map((c) => c.id).sort();
+
+  // Dossier vide : tout arrive, photos et historique compris.
+  const emptyDir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-imp-"));
+  const empty = nodeFolder(emptyDir);
+  await core.initialize(empty);
+  await core.importZip(empty, bytes, "merge");
+  let s = await core.load(empty);
+  assert.deepEqual(core.active(s.cards).map((c) => c.id).sort(), activeCards);
+  assert.deepEqual([...s.photos].sort(), [...src.photos].sort());
+  assert.equal((await core.loadHistory(empty)).purchases.length, (await core.loadHistory(nodeFolder(source))).purchases.length);
+
+  // Fusion : une fiche locale plus récente est gardée ; une fiche locale en plus reste ; l'historique n'est pas doublé.
+  const card = core.active(s.cards)[0];
+  const newer = await core.save(empty, "cards", { ...card, name: "Renommée ici" });
+  const extra = await core.save(empty, "stores", core.create({ name: "Magasin local" }));
+  const purchasesBefore = (await core.loadHistory(empty)).purchases.length;
+  await core.importZip(empty, bytes, "merge");
+  s = await core.load(empty);
+  assert.equal(s.cards.get(card.id).name, "Renommée ici");
+  assert.equal(s.cards.get(card.id).updatedAt, newer.updatedAt);
+  assert.ok(!core.isDeleted(s.stores.get(extra.id)));
+  assert.equal((await core.loadHistory(empty)).purchases.length, purchasesBefore);
+
+  // Remplacer : le zip l'emporte, le magasin local part à la corbeille.
+  const res = await core.importZip(empty, bytes, "replace");
+  s = await core.load(empty);
+  assert.equal(s.cards.get(card.id).name, src.cards.get(card.id).name);
+  assert.ok(core.isDeleted(s.stores.get(extra.id)));
+  assert.ok(res.deleted >= 1);
+
+  await assert.rejects(core.importZip(empty, core.zip([{ name: "a.txt", bytes: new Uint8Array([1]) }]), "merge"), /markgo\.json absent/);
+});
