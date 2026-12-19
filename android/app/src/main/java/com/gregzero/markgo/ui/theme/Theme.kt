@@ -1,5 +1,6 @@
 package com.gregzero.markgo.ui.theme
 
+import androidx.compose.ui.unit.dp
 import android.app.Activity
 import android.os.Build
 import androidx.annotation.StringRes
@@ -109,5 +110,10 @@ fun MarkGoTheme(settings: ThemeSettings = ThemeSettings(), content: @Composable 
             }
         }
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    // Champs de saisie et listes déroulantes plus arrondis (0.6.12, demande de Greg) : extraSmall sert aux champs et aux menus.
+    MaterialTheme(
+        colorScheme = colors,
+        shapes = androidx.compose.material3.Shapes(extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)),
+        content = content,
+    )
 }
