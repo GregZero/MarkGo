@@ -466,8 +466,11 @@
     <string name="unsaved_text">Enregistrer les modifications avant de quitter ?</string>
     <string name="unsaved_leave">Quitter sans enregistrer</string>
     <string name="checkout_action_count">Passer en caisse (%1$d)</string>
-    <string name="list_paid">Déjà payé (%1$d)</string>
-    <string name="list_paid_on">Payé le %1$s</string>
+    <string name="list_paid">Déjà acheté (%1$d)</string>
+    <string name="list_paid_on">Acheté le %1$s</string>
+    <string name="list_unpaid_title">Remettre à acheter ?</string>
+    <string name="list_unpaid_text">« %1$s » a déjà été acheté. Le décocher le remet dans les articles à acheter.</string>
+    <string name="list_unpaid_ok">Remettre à acheter</string>
     <string name="checkout_title">Passer en caisse</string>
     <string name="checkout_nothing_checked">Aucun article coché : cochez ce qui est dans le panier. Vous pouvez quand même noter ce passage.</string>
     <string name="checkout_total">Total payé</string>

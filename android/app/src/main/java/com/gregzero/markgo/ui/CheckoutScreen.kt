@@ -59,7 +59,8 @@ import java.util.Locale
  * magasins : le magasin est demandé en caisse. Seuls les articles cochés partent dans l'historique ; les autres restent.
  */
 
-private val DAY_FORMAT = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.FRANCE)
+// Date et heure du passage (heure ajoutée en 0.6.17, demande de Greg).
+private val DAY_FORMAT = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH'h'mm", Locale.FRANCE)
 private val MONTH_FORMAT = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRANCE)
 
 /** Montant en euros : « 34,75 € ». */

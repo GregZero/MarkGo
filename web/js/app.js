@@ -169,6 +169,30 @@
     form.dirty = () => sign() !== start;
     return start;
   }
+  /** Petite confirmation dans la page (pas la fenêtre du navigateur) ; renvoie true si l'on confirme. */
+  function askConfirm(title, text, okLabel) {
+    return new Promise((resolve) => {
+      let dialog = $("leave-dialog");
+      if (!dialog) {
+        dialog = el("dialog", { id: "leave-dialog" });
+        document.body.append(dialog);
+      }
+      let answer = false;
+      const done = (ok) => () => ((answer = ok), dialog.close());
+      dialog.onclose = () => resolve(answer);
+      fill(
+        dialog,
+        el(
+          "div",
+          { class: "editor" },
+          el("h2", {}, title),
+          el("p", {}, text),
+          el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: done(false) }, "Annuler"), el("button", { type: "button", class: "primary", onclick: done(true) }, okLabel)),
+        ),
+      );
+      dialog.showModal();
+    });
+  }
   function leaveEditor(form, leave) {
     if (!form || readOnly || !form.dirty || !form.dirty()) return leave();
     let dialog = $("leave-dialog");
@@ -176,6 +200,7 @@
       dialog = el("dialog", { id: "leave-dialog" });
       document.body.append(dialog);
     }
+    dialog.onclose = null;
     const close = (then) => () => (dialog.close(), then && then());
     fill(
       dialog,
@@ -2312,13 +2337,22 @@
       const product = core.ref(snapshot.products, item.productId);
       return el(
         "li",
-        { class: item.checked ? "checked" : null },
+        // Barré seulement une fois acheté ; dans le panier, l'article reste lisible (0.6.17, demande de Greg).
+        { class: core.isPaid(snapshot, item) ? "checked" : null },
         el("input", {
           type: "checkbox",
           checked: item.checked === true,
           disabled: readOnly,
           "aria-label": "Pris",
-          onchange: (e) => write(() => core.setChecked(folder, deviceId, snapshot, history, listId, item, e.target.checked)),
+          onchange: async (e) => {
+            const checked = e.target.checked;
+            // Décocher un article déjà acheté le remet à acheter : petite confirmation (0.6.17, demande de Greg).
+            if (!checked && core.isPaid(snapshot, item) && !(await askConfirm("Remettre à acheter ?", `« ${core.itemName(snapshot, item)} » a déjà été acheté. Le décocher le remet dans les articles à acheter.`, "Remettre à acheter"))) {
+              e.target.checked = true;
+              return;
+            }
+            write(() => core.setChecked(folder, deviceId, snapshot, history, listId, item, checked));
+          },
         }),
         product && core.photo(snapshot, "products", product.id, "photo")
           ? el(
@@ -2344,7 +2378,7 @@
       const c = snapshot.checkouts.get(item.checkoutId);
       const st = core.ref(snapshot.stores, c.storeId);
       const day = new Date(c.at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
-      return el("button", { type: "button", class: "paid-link", onclick: () => openCheckout(c.id) }, [`Payé le ${day}`, st && st.name].filter(Boolean).join(" · ") + " ›");
+      return el("button", { type: "button", class: "paid-link", onclick: () => openCheckout(c.id) }, [`Acheté le ${day} à ${checkoutTime(c)}`, st && st.name].filter(Boolean).join(" · ") + " ›");
     };
     const suggestions = readOnly || meta.archived ? [] : core.suggestions(snapshot, history, Date.now(), listId).slice(0, 8);
     const card = listCard(meta);
@@ -2417,7 +2451,7 @@
         allItems.length > 0 && !items.length && el("p", { class: "empty" }, "Aucun article ne correspond."),
         [...groups].map(([c, group]) => [el("h3", { class: "group" }, c || "Autres"), el("ul", { class: "items" }, group.map(row))]),
         basket.length > 0 && [el("h3", { class: "group" }, `Dans le panier (${basketCount})`), el("ul", { class: "items" }, basket.map(row))],
-        paid.length > 0 && [el("h3", { class: "group" }, `Déjà payé (${paid.length})`), el("ul", { class: "items" }, paid.map(row))],
+        paid.length > 0 && [el("h3", { class: "group" }, `Déjà acheté (${paid.length})`), el("ul", { class: "items" }, paid.map(row))],
         // Bouton + flottant en bas à droite pour ajouter un article (0.6.11) ; le scan reste sur Android.
         !readOnly &&
           !meta.archived &&
@@ -2469,9 +2503,14 @@
     const n = Number(String(text || "").replace(/[€\s]/g, "").replace(",", "."));
     return String(text || "").trim() && Number.isFinite(n) && n >= 0 ? n : null;
   };
+  /** Heure d'un passage, « 18h42 » (0.6.17, demande de Greg). */
+  const checkoutTime = (c) => {
+    const d = new Date(c.at);
+    return `${String(d.getHours()).padStart(2, "0")}h${String(d.getMinutes()).padStart(2, "0")}`;
+  };
   const checkoutDay = (c) => {
     const d = new Date(c.at).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-    return d.charAt(0).toUpperCase() + d.slice(1);
+    return `${d.charAt(0).toUpperCase() + d.slice(1)}, ${checkoutTime(c)}`;
   };
 
   /**

@@ -96,7 +96,7 @@ class ListActions(
     val onCreateStore: ((String) -> String)? = null,
 )
 
-private val PAID_FORMAT = DateTimeFormatter.ofPattern("d MMM", Locale.FRANCE)
+private val PAID_FORMAT = DateTimeFormatter.ofPattern("d MMM 'à' HH'h'mm", Locale.FRANCE)
 
 /** Vert du bouton « Passer en caisse » (0.6.16, demande de Greg : un petit bouton vert), quel que soit le thème. */
 private val CHECKOUT_GREEN = androidx.compose.ui.graphics.Color(0xFF2E7D32)
@@ -149,6 +149,8 @@ fun ListScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var showCard by remember { mutableStateOf<com.gregzero.markgo.core.Card?>(null) }
     var checkingOut by rememberSaveable { mutableStateOf(false) }
+    // Article déjà acheté à décocher : confirmation (0.6.17, demande de Greg).
+    var uncheckPaid by rememberSaveable { mutableStateOf<String?>(null) }
 
     if (scanning) {
         ScanScreen(onResult = { scanning = false; actions.onScanned(it) }, onCancel = { scanning = false })
@@ -305,7 +307,8 @@ fun ListScreen(
                         text to { actions.onOpenCheckout(cc.id) }
                     }
                     ItemRow(
-                        snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it },
+                        snapshot, item, !readOnly, loadPhoto, onCheck = { if (it) actions.onCheck(item.id, true) else uncheckPaid = item.id },
+                        onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it },
                         paidLink = link,
                     )
                 }
@@ -360,6 +363,15 @@ fun ListScreen(
             editList = false
             actions.onSaveList(name, storeId)
         }
+    }
+    uncheckPaid?.let { id ->
+        AlertDialog(
+            onDismissRequest = { uncheckPaid = null },
+            title = { Text(stringResource(R.string.list_unpaid_title)) },
+            text = { Text(stringResource(R.string.list_unpaid_text, folder.items[id]?.value?.let { snapshot.itemName(it) } ?: "")) },
+            confirmButton = { TextButton(onClick = { uncheckPaid = null; actions.onCheck(id, false) }) { Text(stringResource(R.string.list_unpaid_ok)) } },
+            dismissButton = { TextButton(onClick = { uncheckPaid = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
     if (confirmDelete) {
         AlertDialog(
@@ -416,8 +428,9 @@ private fun ItemRow(
     ) {
         Text(
             snapshot.itemName(item),
-            textDecoration = if (item.checked) TextDecoration.LineThrough else null,
-            color = if (item.checked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            // Barré seulement une fois acheté ; dans le panier, l'article reste lisible (0.6.17, demande de Greg).
+            textDecoration = if (paidLink != null) TextDecoration.LineThrough else null,
+            color = if (paidLink != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         )
     }
     HorizontalDivider(Modifier.padding(start = 72.dp))
