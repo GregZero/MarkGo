@@ -532,7 +532,7 @@
   }
 
   async function lookupOpenFactsBase(host, value, fetchFn) {
-    const url = `https://${host}/api/v2/product/${value}.json?fields=product_name,product_name_fr,brands,image_front_url,image_url`;
+    const url = `https://${host}/api/v2/product/${value}.json?fields=product_name,product_name_fr,brands,image_front_url,image_url,nutriscore_grade,nova_group,additives_tags`;
     const res = await fetchFn(url);
     // L'API répond 404 quand le code est inconnu : ce n'est pas une panne.
     if (res.status === 404) return null;
@@ -544,10 +544,27 @@
     const brand = (p.brands || "").split(",")[0].trim();
     const imageUrl = p.image_front_url || p.image_url || null;
     if (!name && !brand && !imageUrl) return null;
-    return { name: name || null, brand: brand || null, imageUrl };
+    // Nutri-Score, NOVA et additifs (0.6.21, demande de Greg), affichés sur la fiche sans être enregistrés.
+    const grade = String(p.nutriscore_grade || "").toLowerCase();
+    const nova = Math.trunc(Number(p.nova_group));
+    return {
+      name: name || null,
+      brand: brand || null,
+      imageUrl,
+      nutriScore: /^[a-e]$/.test(grade) ? grade : null,
+      nova: nova >= 1 && nova <= 4 ? nova : null,
+      additives: (Array.isArray(p.additives_tags) ? p.additives_tags : []).map((t) => String(t).split(":").pop().toUpperCase()).filter(Boolean),
+    };
   }
 
-  const api = { lookupOpenFacts, OPEN_FACTS, parseCsv, acceptsLoyaltyCard, parseLoyaltyCard, importLoyaltyCard, argbToHex, ean, addDemoData, hasDemoData, removeDemoData };
+  /** Infos Open Food Facts seules (0.6.21), pour la fiche d'un article : null si inconnu. */
+  async function lookupFacts(code, fetchFn) {
+    const value = String(code || "").trim();
+    if (!/^\d{8,14}$/.test(value)) return null;
+    return lookupOpenFactsBase(OPEN_FACTS[0].host, value, fetchFn);
+  }
+
+  const api = { lookupOpenFacts, lookupFacts, OPEN_FACTS, parseCsv, acceptsLoyaltyCard, parseLoyaltyCard, importLoyaltyCard, argbToHex, ean, addDemoData, hasDemoData, removeDemoData };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MarkGoTools = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

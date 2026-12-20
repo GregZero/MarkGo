@@ -394,7 +394,10 @@ test("Open Facts : nom, marque et photo, ou null", async () => {
   // Seule la première base connaît le produit.
   const food = (body, ok, status) => async (url) => (url.includes("openfoodfacts") ? reply(body, ok, status)(url) : { ok: false, status: 404, json: async () => ({}) });
   const found = await tools.lookupOpenFacts("3000000000017", food({ status: 1, product: { product_name: "Choco", product_name_fr: "Pâte à tartiner", brands: "Marque A, Marque B", image_front_url: "https://images.example/x.jpg" } }));
-  assert.deepEqual(found, { name: "Pâte à tartiner", brand: "Marque A", imageUrl: "https://images.example/x.jpg", source: "Open Food Facts" });
+  assert.deepEqual(found, { name: "Pâte à tartiner", brand: "Marque A", imageUrl: "https://images.example/x.jpg", nutriScore: null, nova: null, additives: [], source: "Open Food Facts" });
+  // Nutri-Score, NOVA et additifs (0.6.21).
+  const facts = await tools.lookupFacts("3000000000017", food({ status: 1, product: { product_name: "Biscuits", nutriscore_grade: "D", nova_group: 4, additives_tags: ["en:e322", "en:e500ii"] } }));
+  assert.deepEqual([facts.nutriScore, facts.nova, facts.additives], ["d", 4, ["E322", "E500II"]]);
   assert.equal(await tools.lookupOpenFacts("3000000000017", food({ status: 0 })), null);
   assert.equal(await tools.lookupOpenFacts("3000000000017", food({}, false)), null);
   assert.equal(await tools.lookupOpenFacts("BP-0042", food({})), null);
@@ -409,7 +412,7 @@ test("Open Facts : un code inconnu de l'alimentaire est cherché dans les autres
     return { ok: false, status: 404, json: async () => ({ status: 0 }) };
   };
   const found = await tools.lookupOpenFacts("3000000000017", fetchFn);
-  assert.deepEqual(found, { name: "Croquettes", brand: "Chat", imageUrl: null, source: "Open Pet Food Facts" });
+  assert.deepEqual(found, { name: "Croquettes", brand: "Chat", imageUrl: null, nutriScore: null, nova: null, additives: [], source: "Open Pet Food Facts" });
   assert.deepEqual(asked, ["world.openfoodfacts.org", "world.openbeautyfacts.org", "world.openpetfoodfacts.org"]);
   // Toutes les bases en panne : l'erreur remonte.
   await assert.rejects(tools.lookupOpenFacts("3000000000017", async () => ({ ok: false, status: 503 })), /HTTP 503/);

@@ -4,6 +4,23 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.21] - 2026-12-20
+
+Retours de Greg sur la 0.6.20 (Android et web).
+
+### Modifié
+- Listes : le mode se choisit avec une case discrète à côté de la loupe (vide = Préparation, cochée = En course), à la place des deux puces.
+- Préparation : la liste à remplir, sans cases à cocher, sans passage en caisse ni ajout rapide. Dans l'écran du + (Parcourir), une petite icône sur la ligne « Filtrer » crée directement un article (fiche complète).
+- En course : « Passer en caisse (n) » flottant en bas, toujours visible, grisé tant que rien n'est coché ; l'ajout rapide n'a plus que son pictogramme. Android : le scan est dans la fenêtre d'ajout rapide, à côté de « Fiche complète… ».
+- Fiche courte d'un nouvel article depuis une liste : accès à « Fiche complète… » (Android).
+- Passer en caisse : une fois le magasin choisi, l'icône de sa carte de fidélité affiche le code ; on revient ensuite à la fenêtre, saisie gardée. La fenêtre ne se ferme plus en touchant à côté ; boutons ronds, croix rouge pour annuler et coche couleur d'accent pour valider.
+- Noms de catégories (titres des groupes) en couleur d'accent dans tous les onglets et les listes ; total du ticket et disquette d'un passage de l'historique en couleur d'accent.
+- Fiche magasin : « Listes en cours » montre aussi les listes qui ont des articles à acheter dont c'est le magasin habituel, avec leur nombre.
+
+### Ajouté
+- Fiche article : Nutri-Score, groupe NOVA et additifs d'Open Food Facts, lus en ligne d'après le code-barres (rien n'est enregistré dans le dossier).
+- Nouvel article : lien discret « Chercher plutôt dans Yuka » quand le code est inconnu d'Open Food Facts et de ses bases sœurs (Yuka n'a pas d'API publique : le code se scanne dans Yuka).
+
 ## [0.6.20] - 2026-12-20
 
 Retours de Greg sur la 0.6.19 (Android et web).

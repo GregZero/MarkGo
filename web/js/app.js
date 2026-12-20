@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.20";
+  const VERSION = "0.6.21";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -133,6 +133,11 @@
 
   /** Petites icônes Material (24 × 24) en couleur du texte. */
   const ICONS = {
+    // Mode de la liste (0.6.21) : case vide = Préparation, cochée = En course.
+    checkboxOn: "M19,3H5c-1.11,0 -2,0.9 -2,2v14c0,1.1 0.89,2 2,2h14c1.11,0 2,-0.9 2,-2V5c0,-1.1 -0.89,-2 -2,-2zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z",
+    checkboxOff: "M19,5v14H5V5h14m0,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2z",
+    close: "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z",
+    check: "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z",
     // Ajout rapide (0.6.20) : un plus et un bonhomme qui court, comme ic_quick_add sur Android.
     quickAdd: "M3,1h2v3h3v2h-3v3h-2v-3h-3v-2h3zM16.49,5.48c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12.89,19.38l1,-4.4 2.1,2v6h2v-7.5l-2.1,-2 0.6,-3c1.3,1.5 3.3,2.5 5.5,2.5v-2c-1.9,0 -3.5,-1 -4.3,-2.4l-1,-1.6c-0.4,-0.6 -1,-1 -1.7,-1 -0.3,0 -0.5,0.1 -0.8,0.1l-5.2,2.2v4.7h2v-3.4l1.8,-0.7 -1.6,8.1 -4.9,-1 -0.4,2 7,1.4z",
     // Icônes des onglets, les mêmes que la barre du bas de l'APK (0.6.18, demande de Greg).
@@ -1740,7 +1745,12 @@
     if (!store || core.isDeleted(store)) return;
     const dialog = $("edit-dialog");
     const cards = core.sortedCards(snapshot).filter((c) => c.storeId === id);
-    const lists = core.activeLists(snapshot).filter((l) => l.storeId === id);
+    // Listes en cours qui ont des articles à acheter dont le magasin habituel est celui-ci (0.6.21, demande de Greg : une
+    // liste n'est pas rattachée à un magasin), et celles rattachées à ce magasin.
+    const forStore = new Map(
+      core.activeLists(snapshot).map((l) => [l, core.listItems(snapshot, l.id).filter((i) => !i.checked && (core.ref(snapshot.products, i.productId) || {}).storeId === id).length]),
+    );
+    const lists = [...forStore].filter(([l, n]) => n > 0 || l.storeId === id).map(([l]) => l);
     const products = core.active(snapshot.products).filter((p) => p.storeId === id).length;
     const recent = core.activeCheckouts(snapshot).filter((c) => c.storeId === id).slice(0, 5);
     const close = () => dialog.close();
@@ -1762,7 +1772,10 @@
         field("Notes", store.notes),
         products > 0 && el("p", { class: "hint" }, plural(products, "article habituel", "articles habituels")),
         cards.length > 0 && [el("h3", {}, "Cartes"), el("div", { class: "rows" }, cards.map((c) => linkRow("card", c, c.name, null, () => (close(), openCard(c.id)))))],
-        lists.length > 0 && [el("h3", {}, "Listes"), el("div", { class: "rows" }, lists.map((l) => linkRow("list", l, l.name, listSubtitle(l), () => (close(), openList(l.id)))))],
+        lists.length > 0 && [
+          el("h3", {}, "Listes en cours"),
+          el("div", { class: "rows" }, lists.map((l) => linkRow("list", l, l.name, forStore.get(l) ? plural(forStore.get(l), "article à acheter ici", "articles à acheter ici") : listSubtitle(l), () => (close(), openList(l.id))))),
+        ],
         recent.length > 0 && [el("h3", {}, "Derniers achats"), el("div", { class: "rows" }, recent.map((c) => checkoutRow(c, () => openCheckout(c.id))))],
       ),
     );
@@ -1770,6 +1783,8 @@
   }
 
   /** Fiche d'un article : photo (agrandie au clic), rayon, code-barres, achats, « Ajouter à une liste » ; crayon pour modifier. */
+  /** Infos Open Food Facts déjà lues pendant cette session, par code-barres (0.6.21). */
+  const factsCache = new Map();
   function openProduct(id) {
     const p = snapshot.products.get(id);
     if (!p || core.isDeleted(p)) return;
@@ -1779,6 +1794,32 @@
     const photo = core.photo(snapshot, "products", p.id, "photo");
     const bought = core.purchases(snapshot, history).filter((e) => e.productId === id);
     const last = bought.reduce((m, e) => Math.max(m, Date.parse(e.at) || 0), 0);
+    // Nutri-Score, NOVA et additifs d'Open Food Facts, lus en ligne à l'ouverture (0.6.21, demande de Greg).
+    const factsBox = el("div", { class: "facts", hidden: true });
+    if (p.barcode && p.barcode.value) {
+      const code = p.barcode.value;
+      const shown = (f) => {
+        if (!f || (!f.nutriScore && !f.nova && !f.additives.length)) return;
+        factsBox.hidden = false;
+        factsBox.replaceChildren(
+          el("div", { class: "label" }, "Open Food Facts"),
+          el(
+            "div",
+            { class: "badges" },
+            f.nutriScore && el("span", { class: `badge nutri-${f.nutriScore}` }, `Nutri-Score ${f.nutriScore.toUpperCase()}`),
+            f.nova && el("span", { class: `badge nova-${f.nova}` }, `NOVA ${f.nova}`),
+          ),
+          f.additives.length > 0 && el("div", {}, `${plural(f.additives.length, "additif", "additifs")} : ${f.additives.join(", ")}`),
+          el("div", { class: "hint" }, "Source : Open Food Facts (base libre), selon le code-barres."),
+        );
+      };
+      if (factsCache.has(code)) shown(factsCache.get(code));
+      else
+        tools
+          .lookupFacts(code, fetch)
+          .then((f) => (f && factsCache.set(code, f), shown(f)))
+          .catch(() => {});
+    }
     fill(
       dialog,
       el(
@@ -1797,6 +1838,7 @@
         field("Unité par défaut", p.defaultUnit),
         field("Magasin habituel", store && store.name),
         field("Notes", p.notes),
+        factsBox,
         bought.length > 0 && el("p", { class: "hint" }, `Acheté ${plural(bought.length, "fois", "fois")}, dernier achat ${core.ago(last)}`),
         // Derniers achats (0.6.15) : date, magasin, quantité ; un clic ouvre le passage en caisse.
         bought.length > 0 && [
@@ -2084,7 +2126,15 @@
       "div",
       { class: "editor browse" },
       dialogTitle(listName ? `Ajouter à « ${listName} »` : "Parcourir les articles", null, switcher),
-      search,
+      // Petite icône sur la ligne « Filtrer » : créer directement un article, fiche complète (0.6.21, demande de Greg).
+      listId && !target
+        ? el(
+            "div",
+            { class: "filter-line" },
+            search,
+            el("button", { type: "button", class: "icon-button", title: "Nouvel article", "aria-label": "Nouvel article", onclick: () => editProduct(null, {}, (p) => addItem(listId, p, null, null)) }, svgIcon("plus")),
+          )
+        : search,
       createBtn,
       chips,
       rows,
@@ -2138,7 +2188,11 @@
       try {
         const found = await tools.lookupOpenFacts(code, fetch);
         if (!found) {
-          offStatus.textContent = "Produit inconnu d'Open Food, Beauty, Pet Food et Products Facts : complétez la fiche à la main.";
+          offStatus.replaceChildren(
+            "Produit inconnu d'Open Food, Beauty, Pet Food et Products Facts : complétez la fiche à la main. ",
+            // Lien discret vers Yuka (0.6.21, demande de Greg ; pas d'API publique, le code se scanne dans Yuka).
+            el("a", { href: "https://yuka.io/", target: "_blank", rel: "noopener" }, "Chercher plutôt dans Yuka"),
+          );
           return;
         }
         const setIfEmpty = (n, v) => {
@@ -2519,7 +2573,8 @@
         "li",
         // Barré seulement une fois acheté ; dans le panier, l'article reste lisible (0.6.17, demande de Greg).
         { class: core.isPaid(snapshot, item) ? "checked" : null },
-        el("input", {
+        // Cases à cocher seulement en course (0.6.21, demande de Greg).
+        shopping && el("input", {
           type: "checkbox",
           checked: item.checked === true,
           disabled: readOnly,
@@ -2600,7 +2655,6 @@
           { class: "list-head" },
           backButton(() => ((openListId = null), renderLists())),
           el("span", { class: "grow" }),
-          !readOnly && !meta.archived && basketCount > 0 && el("button", { type: "button", class: "checkout-btn", onclick: () => checkoutDialog(listId) }, `Passer en caisse (${basketCount})`),
           card &&
             el(
               "button",
@@ -2617,19 +2671,23 @@
               },
               icon("card", card, 30),
             ),
+          // Préparation / En course : une case discrète à côté de la loupe (0.6.21, demande de Greg) ; cochée = En course.
+          !meta.archived &&
+            el(
+              "button",
+              {
+                type: "button",
+                class: "icon-button mode-toggle" + (shopping ? " on" : ""),
+                title: shopping ? "Mode En course (cliquer pour revenir en Préparation)" : "Mode Préparation (cliquer pour passer En course)",
+                "aria-pressed": String(shopping),
+                onclick: () => (setShopping(listId, !shopping), renderLists()),
+              },
+              svgIcon(shopping ? "checkboxOn" : "checkboxOff"),
+            ),
           loupe,
           options,
         ),
         panel,
-        // Préparation / En course, propre à chaque liste (0.6.20, demande de Greg).
-        !meta.archived &&
-          el(
-            "div",
-            { class: "chips subtabs list-mode" },
-            [[false, "Préparation"], [true, "En course"]].map(([on, label]) =>
-              el("button", { type: "button", class: "chip" + (on === shopping ? " selected" : ""), onclick: () => (setShopping(listId, on), renderLists()) }, label),
-            ),
-          ),
         el(
           "div",
           { class: "detail-head" },
@@ -2657,8 +2715,12 @@
           el(
             "div",
             { class: "fabs" },
-            !shopping && el("button", { type: "button", class: "fab", title: "Ajouter un article", "aria-label": "Ajouter un article", onclick: () => browseCatalog(listId, { create: true }) }, svgIcon("plus", 28)),
-            el("button", { type: "button", class: "fab extended", onclick: () => quickAdd(listId) }, svgIcon("quickAdd", 24), "Ajout rapide"),
+            // En course (0.6.21, demande de Greg) : « Passer en caisse » toujours visible, grisé tant que rien n'est coché,
+            // et l'ajout rapide en pictogramme seul ; en préparation, le + pour parcourir le catalogue.
+            shopping && el("button", { type: "button", class: "fab extended checkout", disabled: basketCount === 0, onclick: () => checkoutDialog(listId) }, `Passer en caisse (${basketCount})`),
+            shopping
+              ? el("button", { type: "button", class: "fab", title: "Ajout rapide", "aria-label": "Ajout rapide", onclick: () => quickAdd(listId) }, svgIcon("quickAdd", 26))
+              : el("button", { type: "button", class: "fab", title: "Ajouter un article", "aria-label": "Ajouter un article", onclick: () => browseCatalog(listId, { create: true }) }, svgIcon("plus", 28)),
           ),
       ),
     );
@@ -2764,15 +2826,42 @@
     const taken = core.listItems(snapshot, listId).filter((i) => i.checked && !core.isPaid(snapshot, i));
     const photos = { ticket: null };
     const form = el("form", { method: "dialog", class: "editor" });
+    const store = storeField(proposedStore(listId, meta));
+    const cardBtn = el("button", { type: "button", class: "list-card", hidden: true });
     form.append(
       dialogTitle("Passer en caisse"),
       el("p", { class: "hint" }, taken.length ? `${plural(taken.length, "article", "articles")} : ${taken.map((i) => core.itemName(snapshot, i)).join(", ")}` : "Aucun article coché : cochez ce qui est dans le panier. Vous pouvez quand même noter ce passage."),
-      storeField(proposedStore(listId, meta)),
+      el("div", { class: "store-line" }, store, cardBtn),
       input("Total payé (€)", "total", "", { inputmode: "decimal", placeholder: "0,00" }),
       el("label", { class: "check" }, el("input", { type: "checkbox", name: "otherItems" }), " Le ticket contient aussi des articles hors liste"),
       photoSlot("Photo du ticket", null, (k) => (photos.ticket = k), 0, true, null, { ticket: true }),
-      el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"), el("button", { type: "submit", class: "primary" }, "Valider")),
+      // Boutons ronds (0.6.21, demande de Greg) : croix rouge pour annuler, coche couleur d'accent pour valider.
+      el(
+        "div",
+        { class: "dialog-actions round" },
+        el("button", { type: "button", class: "round-btn cancel", title: "Annuler", "aria-label": "Annuler", onclick: () => $("edit-dialog").close() }, svgIcon("close", 24)),
+        el("button", { type: "submit", class: "round-btn primary", title: "Valider", "aria-label": "Valider" }, svgIcon("check", 24)),
+      ),
     );
+    // Carte de fidélité du magasin choisi, pour la présenter en caisse ; on revient ensuite à cette fenêtre (0.6.21).
+    const select = store.querySelector("select");
+    const storeCard = () => core.sortedCards(snapshot).filter((c) => c.storeId && c.storeId === select.value).sort((a, b) => !!b.favorite - !!a.favorite)[0] || null;
+    const drawCard = () => {
+      const c = storeCard();
+      cardBtn.hidden = !c;
+      cardBtn.replaceChildren(...(c ? [icon("card", c, 30)] : []));
+      cardBtn.title = c ? `Afficher la carte ${c.name}` : "";
+    };
+    cardBtn.addEventListener("click", () => {
+      const c = storeCard();
+      if (!c) return;
+      recordOpen(c);
+      if (!c.barcode) return;
+      $("edit-dialog").close();
+      fullscreenBarcode(c, () => $("edit-dialog").showModal());
+    });
+    select.addEventListener("change", drawCard);
+    drawCard();
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const data = new FormData(form);
@@ -2923,7 +3012,8 @@
       dialogTitle(checkoutDay(c), null, !readOnly && saveButton({ type: "submit" })),
       c.listName && el("p", { class: "hint" }, `Liste : ${c.listName}`),
       storeField(state.storeId, state.newStore),
-      input("Total payé (€)", "total", state.total, { inputmode: "decimal", placeholder: "0,00" }),
+      // Total du ticket en couleur d'accent (0.6.21, demande de Greg).
+      Object.assign(input("Total payé (€)", "total", state.total, { inputmode: "decimal", placeholder: "0,00" }), { className: "input checkout-total" }),
       el("label", { class: "check" }, el("input", { type: "checkbox", name: "otherItems", checked: state.otherItems }), " Le ticket contient aussi des articles hors liste"),
       textarea("Notes", "notes", state.notes),
       photoSlot("Photo du ticket", state.photos.ticket, (k) => (state.photos.ticket = k), 0, true, null, { ticket: true }),

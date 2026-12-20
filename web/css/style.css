@@ -306,7 +306,8 @@ button.wide { width: 100%; }
 .chips.resolution { align-items: center; justify-content: center; }
 .chip.selected { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
 .row.tile.added { opacity: .6; }
-h3.group { font-size: var(--text-sm); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 4px; }
+/* Noms de catégories en couleur d'accent partout (0.6.21, demande de Greg). */
+h3.group { font-size: var(--text-sm); text-transform: uppercase; letter-spacing: .04em; color: var(--primary); margin: 16px 0 4px; }
 ul.items { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 ul.items li { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
 ul.items li:first-child { border-top: none; }
@@ -524,3 +525,21 @@ button.link.strong { font-weight: 700; }
 .loading-text { display: none; }
 .loading.full .loading-text { display: block; text-align: center; margin-top: calc(25vh / var(--zoom)); color: var(--muted); font-size: var(--text-lg); }
 .list-view.shopping .paid-link { display: none; } /* écran simplifié en course */
+
+/* 0.6.21 : mode de la liste, Passer en caisse flottant, boutons ronds, ligne Filtrer, Open Food Facts. */
+.mode-toggle.on { color: var(--primary); }
+button.fab.extended.checkout:disabled { background: var(--line); border-color: var(--line); color: var(--muted); box-shadow: none; cursor: default; }
+.dialog-actions.round { justify-content: space-between; }
+button.round-btn { width: 48px; height: 48px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+button.round-btn.cancel { color: #d32f2f; border: 2px solid #d32f2f; background: none; }
+.store-line { display: flex; align-items: flex-end; gap: 8px; }
+.store-line > label { flex: 1; }
+.filter-line { display: flex; align-items: center; gap: 8px; }
+.filter-line .search { flex: 1; margin-bottom: 0; }
+.facts { margin: 10px 0; }
+.facts .label { font-size: var(--text-xs); color: var(--muted); }
+.facts .badges { display: flex; gap: 8px; margin: 4px 0; }
+.facts .badge { color: #fff; border-radius: 6px; padding: 2px 8px; font-weight: 600; font-size: var(--text-sm); }
+.nutri-a { background: #038141; } .nutri-b { background: #85bb2f; } .nutri-c { background: #fecb02; color: #1b1f1c !important; } .nutri-d { background: #ee8100; } .nutri-e { background: #e63e11; }
+.nova-1 { background: #00aa00; } .nova-2 { background: #ffcc00; color: #1b1f1c !important; } .nova-3 { background: #ff6600; } .nova-4 { background: #ff0000; }
+.checkout-total input { color: var(--primary); font-weight: 700; }
