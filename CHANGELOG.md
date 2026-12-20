@@ -4,6 +4,23 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.20] - 2026-12-20
+
+Retours de Greg sur la 0.6.19 (Android et web).
+
+### Ajouté
+- Listes : chaque liste a deux modes, « Préparation » et « En course », choisis en haut de la liste (mémorisés sur cet appareil). En course : écran simplifié, articles par rayon, grosses cases, un appui sur la ligne coche l'article qui descend dans le panier jusqu'au passage en caisse ; pas de suggestions ni de modification des articles.
+- Listes : bouton « Ajout rapide » (un plus et un bonhomme qui court), dans les deux modes. On tape le nom, le rayon est prérempli à « À compléter » et modifiable ; l'article est créé dans le catalogue (ou repris s'il existe déjà sous ce nom) et ajouté à la liste. « Fiche complète… » ouvre Nouvel article avec ce qui est déjà saisi.
+- Page web : indicateur de lecture du dossier (barre animée sous l'en-tête et, au premier chargement, le nombre de fichiers lus).
+
+### Modifié
+- Réglages de l'onglet : plus de « Disposition », le bouton d'affichage de l'onglet suffit.
+- Liens vers l'extérieur (adresse d'un magasin, site web d'une carte) en bleu souligné ; la couleur d'accent reste pour la navigation dans l'appli.
+- Android : la barre du haut de l'écran principal est légèrement grisée, comme la barre d'onglets du bas.
+
+### Corrigé
+- Fiche article › Derniers achats : l'icône du magasin du passage en caisse s'affiche.
+
 ## [0.6.19] - 2026-12-20
 
 Retours de Greg sur la 0.6.18 (Android et web).

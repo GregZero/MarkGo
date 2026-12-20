@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.19";
+  const VERSION = "0.6.20";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -133,6 +133,8 @@
 
   /** Petites icônes Material (24 × 24) en couleur du texte. */
   const ICONS = {
+    // Ajout rapide (0.6.20) : un plus et un bonhomme qui court, comme ic_quick_add sur Android.
+    quickAdd: "M3,1h2v3h3v2h-3v3h-2v-3h-3v-2h3zM16.49,5.48c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12.89,19.38l1,-4.4 2.1,2v6h2v-7.5l-2.1,-2 0.6,-3c1.3,1.5 3.3,2.5 5.5,2.5v-2c-1.9,0 -3.5,-1 -4.3,-2.4l-1,-1.6c-0.4,-0.6 -1,-1 -1.7,-1 -0.3,0 -0.5,0.1 -0.8,0.1l-5.2,2.2v4.7h2v-3.4l1.8,-0.7 -1.6,8.1 -4.9,-1 -0.4,2 7,1.4z",
     // Icônes des onglets, les mêmes que la barre du bas de l'APK (0.6.18, demande de Greg).
     card: "M20,4H4c-1.11,0 -1.99,0.89 -1.99,2L2,18c0,1.11 0.89,2 2,2h16c1.11,0 2,-0.89 2,-2V6c0,-1.11 -0.89,-2 -2,-2zM20,18H4v-6h16v6zM20,8H4V6h16v2z",
     store: "M20,4H4v2h16V4zM21,14v-2l-1,-5H4l-1,5v2h1v6h10v-6h4v6h2v-6h1zM12,18H6v-4h6v4z",
@@ -2301,6 +2303,42 @@
     $("edit-dialog").showModal();
   }
 
+  /**
+   * Ajout rapide (0.6.20, demande de Greg) : le nom, le rayon prérempli « À compléter » et modifiable ; l'article est créé
+   * dans le catalogue (ou repris s'il y est déjà sous ce nom) et ajouté à la liste. « Fiche complète » ouvre Nouvel
+   * article avec ce qui est déjà saisi.
+   */
+  function quickAdd(listId) {
+    const form = el("form", { method: "dialog", class: "editor" });
+    const categoryField = categoryPicker(core.AISLE_TO_COMPLETE);
+    const read = () => {
+      const f = new FormData(form);
+      return { name: (f.get("name") || "").toString().trim(), category: categoryField.read(f) };
+    };
+    form.append(
+      dialogTitle("Ajout rapide", null, svgIcon("quickAdd", 24)),
+      input("Nom de l'article", "name", "", { required: true, autofocus: true }),
+      categoryField,
+      el(
+        "div",
+        { class: "dialog-actions" },
+        el("button", { type: "button", class: "link", onclick: () => editProduct(null, read(), (p) => addItem(listId, p, null, null)) }, "Fiche complète…"),
+        el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
+        el("button", { type: "submit", class: "primary" }, "Créer et ajouter"),
+      ),
+    );
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const { name, category } = read();
+      if (!name) return;
+      $("edit-dialog").close();
+      const known = core.sortedProducts(snapshot).find((p) => p.name.toLocaleLowerCase("fr") === name.toLocaleLowerCase("fr"));
+      await write(async () => addItem(listId, known || (await core.save(folder, "products", core.create({ name, category }))), null, null));
+    });
+    $("edit-dialog").replaceChildren(form);
+    $("edit-dialog").showModal();
+  }
+
   /** Fiche courte d'un nouvel article créé depuis une liste, puis ajouté à cette liste. */
   function quickProduct(listId, name, qty) {
     const form = el("form", { method: "dialog", class: "editor" });
@@ -2455,6 +2493,8 @@
       return matches(q, core.itemName(snapshot, i), p && p.brand, i.notes);
     });
     const todo = items.filter((i) => !i.checked);
+    // Mode En course (0.6.20, demande de Greg) : écran simplifié, grosses cases, un clic coche, seul l'ajout rapide.
+    const shopping = !meta.archived && shoppingLists().includes(listId);
     // Panier : cochés pas encore payés ; déjà payés : passés en caisse, restés cochés dans la liste (0.6.16).
     const basket = items.filter((i) => i.checked && !core.isPaid(snapshot, i));
     const paid = items.filter((i) => core.isPaid(snapshot, i));
@@ -2503,7 +2543,16 @@
           : null,
         el(
           "button",
-          { type: "button", class: "item-label", onclick: () => !readOnly && editItem(listId, item) },
+          {
+            type: "button",
+            class: "item-label",
+            // En course, un clic sur la ligne coche ou décoche (sauf un article déjà acheté) ; en préparation, il ouvre l'article.
+            onclick: (e) => {
+              if (readOnly) return;
+              if (!shopping) return editItem(listId, item);
+              if (!core.isPaid(snapshot, item)) write(() => core.setChecked(folder, deviceId, snapshot, history, listId, item, !item.checked));
+            },
+          },
           el("span", { class: "label" }, core.itemName(snapshot, item)),
           product && product.brand && el("span", { class: "qty" }, product.brand),
           quantity(item) && el("span", { class: "qty" }, quantity(item)),
@@ -2520,7 +2569,7 @@
       const day = new Date(c.at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
       return el("button", { type: "button", class: "paid-link", onclick: () => openCheckout(c.id) }, [`Acheté le ${day} à ${checkoutTime(c)}`, st && st.name].filter(Boolean).join(" · ") + " ›");
     };
-    const suggestions = readOnly || meta.archived ? [] : core.suggestions(snapshot, history, Date.now(), listId).slice(0, 8);
+    const suggestions = readOnly || meta.archived || shopping ? [] : core.suggestions(snapshot, history, Date.now(), listId).slice(0, 8);
     const card = listCard(meta);
     const panel = searchPanel("items", () => renderLists());
     panel.hidden = !st.open;
@@ -2572,6 +2621,15 @@
           options,
         ),
         panel,
+        // Préparation / En course, propre à chaque liste (0.6.20, demande de Greg).
+        !meta.archived &&
+          el(
+            "div",
+            { class: "chips subtabs list-mode" },
+            [[false, "Préparation"], [true, "En course"]].map(([on, label]) =>
+              el("button", { type: "button", class: "chip" + (on === shopping ? " selected" : ""), onclick: () => (setShopping(listId, on), renderLists()) }, label),
+            ),
+          ),
         el(
           "div",
           { class: "detail-head" },
@@ -2592,14 +2650,33 @@
         [...groups].map(([c, group]) => [el("h3", { class: "group" }, c || "Autres"), el("ul", { class: "items" }, group.map(row))]),
         basket.length > 0 && [el("h3", { class: "group" }, `Dans le panier (${basketCount})`), el("ul", { class: "items" }, basket.map(row))],
         paid.length > 0 && [el("h3", { class: "group" }, `Déjà acheté (${paid.length})`), el("ul", { class: "items" }, paid.map(row))],
-        // Bouton + flottant en bas à droite pour ajouter un article (0.6.11) ; le scan reste sur Android.
+        // Boutons flottants en bas à droite (le scan reste sur Android) : + pour parcourir le catalogue en préparation,
+        // et « Ajout rapide », bien visible, dans les deux modes (0.6.20, demande de Greg).
         !readOnly &&
           !meta.archived &&
-          el("button", { type: "button", class: "fab", title: "Ajouter un article", "aria-label": "Ajouter un article", onclick: () => browseCatalog(listId, { create: true }) }, svgIcon("plus", 28)),
+          el(
+            "div",
+            { class: "fabs" },
+            !shopping && el("button", { type: "button", class: "fab", title: "Ajouter un article", "aria-label": "Ajouter un article", onclick: () => browseCatalog(listId, { create: true }) }, svgIcon("plus", 28)),
+            el("button", { type: "button", class: "fab extended", onclick: () => quickAdd(listId) }, svgIcon("quickAdd", 24), "Ajout rapide"),
+          ),
       ),
     );
+    box.querySelector(".list-view").classList.toggle("shopping", shopping);
     if (st.open && document.activeElement !== panel.field) panel.field.focus();
   }
+
+  /** Listes en mode En course dans ce navigateur (0.6.20) ; les autres sont en Préparation. */
+  const shoppingLists = () => {
+    try {
+      const v = JSON.parse(localStorage.getItem("markgo.shoppingLists") || "[]");
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  };
+  const setShopping = (listId, on) =>
+    localStorage.setItem("markgo.shoppingLists", JSON.stringify([...shoppingLists().filter((id) => id !== listId), ...(on ? [listId] : [])]));
 
   /** Ajoute un article : produit du catalogue (quantité, unité par défaut) ou texte libre. */
   async function addItem(listId, product, name, qty) {

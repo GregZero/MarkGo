@@ -471,7 +471,18 @@ button.fab {
   display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgb(0 0 0 / .25);
 }
 body.readonly button.fab { display: none; }
-.list-view { padding-bottom: 80px; }
+/* Boutons flottants d'une liste (0.6.20) : + et « Ajout rapide » empilés en bas à droite. */
+.fabs { position: fixed; right: 24px; bottom: 24px; z-index: 5; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.fabs button.fab { position: static; }
+button.fab.extended { width: auto; padding: 0 18px 0 14px; gap: 8px; font-weight: 600; }
+body.mobile .fabs { right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); }
+body.mobile .fabs button.fab.extended { width: auto; }
+/* Mode En course (0.6.20) : grosses cases et texte plus grand, un clic sur la ligne coche. */
+.list-view.shopping ul.items input[type="checkbox"] { width: 30px; height: 30px; }
+.list-view.shopping ul.items .item-label .label { font-size: var(--text-lg); }
+.list-view.shopping ul.items li { padding-top: 6px; padding-bottom: 6px; }
+.list-mode { margin-top: 4px; }
+.list-view { padding-bottom: 150px; }
 h3.other-aisles { color: var(--primary); border-top: 2px solid var(--line); padding-top: 10px; }
 ul.categories { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 ul.categories li { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px 6px 12px; }
@@ -512,3 +523,4 @@ button.link.strong { font-weight: 700; }
 @keyframes loading-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 .loading-text { display: none; }
 .loading.full .loading-text { display: block; text-align: center; margin-top: calc(25vh / var(--zoom)); color: var(--muted); font-size: var(--text-lg); }
+.list-view.shopping .paid-link { display: none; } /* écran simplifié en course */
