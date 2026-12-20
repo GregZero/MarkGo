@@ -9,19 +9,30 @@
 
   /** Adapte un FileSystemDirectoryHandle à l'interface attendue par core.js. */
   function adapter(rootHandle) {
+    // Handles déjà obtenus (0.6.18) : sur Chrome Android chaque appel à l'API est lent, et relire un fichier
+    // reparcourait tout son chemin. Les fichiers vus par list() sont gardés ; un handle périmé (fichier effacé)
+    // lève NotFoundError, traité comme un fichier absent.
+    const dirs = new Map([["", rootHandle]]);
+    const files = new Map();
+
     async function dirHandle(path) {
-      let handle = rootHandle;
-      for (const part of path.split("/").filter(Boolean)) {
-        handle = await handle.getDirectoryHandle(part);
-      }
+      const key = path.split("/").filter(Boolean).join("/");
+      if (dirs.has(key)) return dirs.get(key);
+      const parts = key.split("/");
+      const name = parts.pop();
+      const handle = await (await dirHandle(parts.join("/"))).getDirectoryHandle(name);
+      dirs.set(key, handle);
       return handle;
     }
 
     async function fileHandle(path) {
+      if (files.has(path)) return files.get(path);
       const parts = path.split("/");
       const name = parts.pop();
       const dir = await dirHandle(parts.join("/"));
-      return dir.getFileHandle(name);
+      const handle = await dir.getFileHandle(name);
+      files.set(path, handle);
+      return handle;
     }
 
     async function write(handle, data) {
@@ -37,13 +48,18 @@
       async list(dir) {
         try {
           const handle = await dirHandle(dir);
+          const prefix = dir ? `${dir.split("/").filter(Boolean).join("/")}/` : "";
           const entries = [];
           for await (const [name, child] of handle.entries()) {
             entries.push({ name, isDirectory: child.kind === "directory" });
+            (child.kind === "directory" ? dirs : files).set(prefix + name, child);
           }
           return entries;
         } catch (e) {
-          if (missing(e)) return [];
+          if (missing(e)) {
+            dirs.delete(dir);
+            return [];
+          }
           throw e;
         }
       },
@@ -94,6 +110,7 @@
       async delete(path) {
         const parts = path.split("/");
         const name = parts.pop();
+        files.delete(path);
         try {
           await (await dirHandle(parts.join("/"))).removeEntry(name);
         } catch (e) {

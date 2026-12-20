@@ -4,6 +4,19 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.18] - 2026-12-20
+
+Retours de Greg sur la page web ouverte dans Chrome sur téléphone (page web seulement, l'APK ne change pas).
+
+### Ajouté
+- Réglages › Disposition : « Version ordinateur » ou « Version smartphone », ou automatique selon la largeur de l'écran (choix mémorisé dans ce navigateur).
+- Version smartphone : en-tête réduit, onglets Cartes, Magasins, Articles, Listes dans une barre en bas de l'écran comme l'appli, boutons plus petits.
+
+### Modifié
+- Les onglets portent les mêmes icônes que la barre du bas de l'appli.
+- L'en-tête (logo, dossier, menu ⋮) reste en haut pendant le défilement, sur une seule ligne ; en version ordinateur, les onglets restent juste dessous.
+- Chargement du dossier plus rapide, surtout sur Chrome Android : fichiers lus en parallèle, accès aux fichiers mémorisés, et plus de double lecture au retour de la fenêtre d'autorisation.
+
 ## [0.6.17] - 2026-12-20
 
 Retours de Greg sur la 0.6.16 (Android et web).

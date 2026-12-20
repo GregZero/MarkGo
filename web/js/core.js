@@ -96,9 +96,28 @@
   }
 
   /** Lit un dossier d'objets (`cards/`, `stores/`…) : un fichier `<uuid>.json` par objet. */
+  /**
+   * Applique `fn` à chaque élément, au plus `limit` à la fois, et renvoie les résultats dans l'ordre (0.6.18) :
+   * lire les fichiers en parallèle divise le temps de chargement, surtout sur Chrome Android.
+   */
+  async function mapLimit(items, limit, fn) {
+    const out = new Array(items.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i], i);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return out;
+  }
+  const PARALLEL_READS = 16;
+
   async function loadDir(folder, dir, requireName, conflicts, problems, skip, photos) {
     const result = new Map();
     const copies = [];
+    const toRead = [];
     for (const entry of await folder.list(dir)) {
       const name = entry.name;
       if (entry.isDirectory || name.startsWith(".") || name.endsWith(".tmp") || (skip && skip.has(name))) continue;
@@ -115,14 +134,18 @@
       if (!name.endsWith(".json")) continue;
       const id = name.slice(0, -5);
       if (!UUID_RE.test(id)) continue;
-      const obj = await readObject(folder, `${dir}/${name}`, requireName, problems);
-      if (!obj) continue;
+      toRead.push([id, name]);
+    }
+    const objects = await mapLimit(toRead, PARALLEL_READS, ([, name]) => readObject(folder, `${dir}/${name}`, requireName, problems));
+    toRead.forEach(([id, name], i) => {
+      const obj = objects[i];
+      if (!obj) return;
       if (obj.id !== id) {
         problems.push({ path: `${dir}/${name}`, message: "l'id ne correspond pas au nom du fichier" });
-        continue;
+        return;
       }
       result.set(id, obj);
-    }
+    });
     for (const [originalName, copyName] of copies) {
       const id = originalName.replace(/\.json$/, "");
       const original = result.get(id) || null;
@@ -140,16 +163,26 @@
     const conflicts = [];
     const problems = [];
     const photos = new Set(); // chemins, par exemple cards/<id>.front.jpg (§ 7)
-    const cards = await loadDir(folder, "cards", true, conflicts, problems, null, photos);
-    const stores = await loadDir(folder, "stores", true, conflicts, problems, null, photos);
-    const products = await loadDir(folder, "products", true, conflicts, problems, null, photos);
-    const categories = await loadDir(folder, "categories", true, conflicts, problems, null, null);
-    const checkouts = await loadDir(folder, "checkouts", false, conflicts, problems, null, photos);
+    // Dossiers lus en même temps (0.6.18) ; l'ordre des problèmes et conflits peut varier, sans effet sur les données.
+    const [cards, stores, products, categories, checkouts, listEntries] = await Promise.all([
+      loadDir(folder, "cards", true, conflicts, problems, null, photos),
+      loadDir(folder, "stores", true, conflicts, problems, null, photos),
+      loadDir(folder, "products", true, conflicts, problems, null, photos),
+      loadDir(folder, "categories", true, conflicts, problems, null, null),
+      loadDir(folder, "checkouts", false, conflicts, problems, null, photos),
+      folder.list("lists"),
+    ]);
 
     const lists = new Map();
     const ignoredListFolders = [];
-    for (const entry of await folder.list("lists")) {
-      if (!entry.isDirectory || !UUID_RE.test(entry.name)) continue;
+    const loaded = await mapLimit(listEntries.filter((e) => e.isDirectory && UUID_RE.test(e.name)), 4, (entry) => loadList(entry));
+    for (const [entry, result] of loaded) {
+      if (result === null) ignoredListFolders.push(entry.name);
+      else if (result) lists.set(entry.name, result);
+    }
+    return { cards, stores, products, categories, checkouts, lists, ignoredListFolders, photos, conflicts, problems };
+
+    async function loadList(entry) {
       const dir = `lists/${entry.name}`;
       let meta = await readObject(folder, `${dir}/_list.json`, true, problems);
       // Conflit sur `_list.json` lui-même : même règle que pour les autres objets (§ 6.3).
@@ -160,19 +193,14 @@
         if (n === "copy" && copy.id === entry.name) meta = copy;
         conflicts.push({ original: `${dir}/_list.json`, copy: `${dir}/${e.name}`, newest: n });
       }
-      if (!meta) {
-        ignoredListFolders.push(entry.name);
-        continue;
-      }
+      if (!meta) return [entry, null];
       if (meta.id !== entry.name) {
         problems.push({ path: `${dir}/_list.json`, message: "l'id ne correspond pas au nom du dossier" });
-        continue;
+        return [entry, false];
       }
       const items = await loadDir(folder, dir, false, conflicts, problems, new Set(["_list.json"]));
-      lists.set(entry.name, { list: meta, items });
+      return [entry, { list: meta, items }];
     }
-
-    return { cards, stores, products, categories, checkouts, lists, ignoredListFolders, photos, conflicts, problems };
   }
 
   const active = (map) => [...map.values()].filter((o) => !isDeleted(o));

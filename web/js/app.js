@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.17";
+  const VERSION = "0.6.18";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -43,6 +43,18 @@
     document.documentElement.style.setProperty("--zoom", String(factor));
   };
   applyUiScale();
+  /** Disposition (0.6.18, idée de Greg) : version ordinateur ou smartphone ; en automatique, d'après la largeur de la fenêtre. */
+  const LAYOUT_MODES = { auto: "Automatique (selon la largeur de l'écran)", desktop: "Version ordinateur", mobile: "Version smartphone" };
+  const layoutMode = () => (LAYOUT_MODES[localStorage.getItem("markgo.layoutMode")] ? localStorage.getItem("markgo.layoutMode") : "auto");
+  const narrowScreen = window.matchMedia("(max-width: 700px)");
+  const applyLayoutMode = () => {
+    const mode = layoutMode();
+    document.body.classList.toggle("mobile", mode === "mobile" || (mode === "auto" && narrowScreen.matches));
+  };
+  applyLayoutMode();
+  narrowScreen.addEventListener("change", applyLayoutMode);
+  // Hauteur de l'en-tête fixe, pour caler les onglets juste dessous en version ordinateur.
+  new ResizeObserver(() => document.documentElement.style.setProperty("--topbar-h", `${document.querySelector(".topbar").offsetHeight}px`)).observe(document.querySelector(".topbar"));
   /** Thème de ce navigateur (0.6.10), comme Réglages › Thème sur Android (sans les couleurs du fond d'écran). */
   const THEME_MODES = { auto: "Automatique (comme le système)", light: "Clair", dark: "Sombre" };
   const ACCENTS = { green: ["Vert", "#2e7d32"], blue: ["Bleu", "#1565c0"], orange: ["Orange", "#9a4a00"], violet: ["Violet", "#6750a4"] };
@@ -121,6 +133,11 @@
 
   /** Petites icônes Material (24 × 24) en couleur du texte. */
   const ICONS = {
+    // Icônes des onglets, les mêmes que la barre du bas de l'APK (0.6.18, demande de Greg).
+    card: "M20,4H4c-1.11,0 -1.99,0.89 -1.99,2L2,18c0,1.11 0.89,2 2,2h16c1.11,0 2,-0.89 2,-2V6c0,-1.11 -0.89,-2 -2,-2zM20,18H4v-6h16v6zM20,8H4V6h16v2z",
+    store: "M20,4H4v2h16V4zM21,14v-2l-1,-5H4l-1,5v2h1v6h10v-6h4v6h2v-6h1zM12,18H6v-4h6v4z",
+    product: "M18,6h-2c0,-2.21 -1.79,-4 -4,-4S8,3.79 8,6H6c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2zM12,4c1.1,0 2,0.9 2,2h-4c0,-1.1 0.9,-2 2,-2zM18,20H6V8h2v2c0,0.55 0.45,1 1,1s1,-0.45 1,-1V8h4v2c0,0.55 0.45,1 1,1s1,-0.45 1,-1V8h2v12z",
+    list: "M4,10.5c-0.83,0 -1.5,0.67 -1.5,1.5s0.67,1.5 1.5,1.5 1.5,-0.67 1.5,-1.5 -0.67,-1.5 -1.5,-1.5zM4,4.5c-0.83,0 -1.5,0.67 -1.5,1.5S3.17,7.5 4,7.5 5.5,6.83 5.5,6 4.83,4.5 4,4.5zM4,16.5c-0.83,0 -1.5,0.68 -1.5,1.5s0.68,1.5 1.5,1.5 1.5,-0.68 1.5,-1.5 -0.67,-1.5 -1.5,-1.5zM7,19h14v-2H7v2zM7,13h14v-2H7v2zM7,5v2h14V5H7z",
     search: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
     back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
     edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
@@ -574,12 +591,26 @@
     await refresh();
   }
 
-  async function refresh() {
-    snapshot = await core.load(folder);
-    history = await core.loadHistory(folder);
-    await prunePhotoUrls();
-    render();
-    show("content");
+  let refreshing = null;
+  let refreshAgain = false;
+  /** Relit le dossier. Un appel pendant une lecture en cours en relance une seule à la fin, au lieu de lire deux fois en parallèle (0.6.18). */
+  function refresh() {
+    if (refreshing) return ((refreshAgain = true), refreshing);
+    refreshing = (async () => {
+      try {
+        do {
+          refreshAgain = false;
+          // Fiches et journaux lus en même temps (0.6.18).
+          [snapshot, history] = await Promise.all([core.load(folder), core.loadHistory(folder)]);
+          await prunePhotoUrls();
+        } while (refreshAgain);
+        render();
+        show("content");
+      } finally {
+        refreshing = null;
+      }
+    })();
+    return refreshing;
   }
 
   /**
@@ -587,7 +618,7 @@
    * (effacées, modifiées par un autre appareil, retouchées) seront relues.
    */
   async function prunePhotoUrls() {
-    for (const [key, url] of [...photoUrls]) {
+    await Promise.all([...photoUrls].map(async ([key, url]) => {
       let keep;
       if (key.startsWith("pending:")) keep = pendingPhotos.has(key);
       else if (!snapshot.photos.has(key)) keep = false;
@@ -600,7 +631,7 @@
         photoUrls.delete(key);
         photoStamps.delete(key);
       }
-    }
+    }));
   }
 
   // --- Rendu ---
@@ -3218,6 +3249,14 @@
         ` ${s.label} : cartes ${s.card} px, articles ${s.product} px`,
       ),
     );
+    const layouts = Object.entries(LAYOUT_MODES).map(([name, label]) =>
+      el(
+        "label",
+        { class: "choice" },
+        el("input", { type: "radio", name: "layout-mode", checked: name === layoutMode(), onchange: () => (localStorage.setItem("markgo.layoutMode", name), applyLayoutMode()) }),
+        ` ${label}`,
+      ),
+    );
     const modes = Object.entries(THEME_MODES).map(([name, label]) =>
       el(
         "label",
@@ -3270,6 +3309,9 @@
         " Affichage compact (lignes plus serrées, petites icônes, dans tous les onglets)",
       ),
       el("p", {}, el("button", { type: "button", onclick: openCategories }, "Catégories…")),
+      el("h3", {}, "Disposition"),
+      el("p", { class: "hint" }, "Version smartphone : en-tête réduit, onglets en bas de l'écran, boutons plus petits."),
+      el("div", { class: "choices" }, layouts),
       el("h3", {}, "Taille de l'interface"),
       el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
       el("div", { class: "choices" }, scales),
@@ -3420,9 +3462,12 @@
   }
   document.addEventListener("visibilitychange", () => {
     // Syncthing a pu modifier le dossier pendant que l'onglet était caché.
-    if (document.visibilityState === "visible" && folder && !document.querySelector("dialog[open]")) refresh();
+    // Pas pendant une lecture en cours : sur Chrome Android, la fenêtre d'autorisation du dossier déclenche cet événement.
+    if (document.visibilityState === "visible" && folder && !refreshing && !document.querySelector("dialog[open]")) refresh();
   });
+  const TAB_ICONS = { cards: "card", stores: "store", products: "product", lists: "list" };
   for (const tab of document.querySelectorAll(".tabs button")) {
+    tab.prepend(svgIcon(TAB_ICONS[tab.dataset.tab], 22));
     tab.addEventListener("click", () => {
       for (const t of document.querySelectorAll(".tabs button")) t.setAttribute("aria-selected", String(t === tab));
       for (const name of ["cards", "stores", "products", "lists"]) $(`tab-${name}`).hidden = name !== tab.dataset.tab;
