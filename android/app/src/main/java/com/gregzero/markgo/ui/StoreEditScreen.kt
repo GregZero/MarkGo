@@ -88,14 +88,15 @@ fun StoreEditScreen(
 
     // Valeurs à l'ouverture, pour avertir en quittant sans enregistrer (0.6.16).
     val initialFields = remember { listOf<Any?>(name, address, notes, color, textColor, bgColor, iconText, type, iconPhoto) }
-    val back = leaveGuard(listOf<Any?>(name, address, notes, color, textColor, bgColor, iconText, type, iconPhoto) != initialFields, ::save, onBack)
+    val dirty = listOf<Any?>(name, address, notes, color, textColor, bgColor, iconText, type, iconPhoto) != initialFields
+    val back = leaveGuard(dirty, ::save, onBack)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (store == null) R.string.store_new_title else R.string.store_edit_title)) },
                 navigationIcon = {
-                    BackButton(back)
+                    BackButton(back, alert = dirty)
                 },
                 actions = {
                     if (original != null) {

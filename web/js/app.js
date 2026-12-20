@@ -167,6 +167,14 @@
     const sign = () => JSON.stringify([...new FormData(form)].map(([k, v]) => [k, typeof v === "string" ? v : v.name])) + extra();
     const start = initial == null ? sign() : initial;
     form.dirty = () => sign() !== start;
+    // Flèche retour rouge tant que la fiche a des modifications non enregistrées (0.6.17, demande de Greg).
+    const refresh = () => {
+      const back = form.querySelector(".dialog-title .back");
+      if (back) back.classList.toggle("alert", !readOnly && form.dirty());
+    };
+    for (const type of ["input", "change", "focusin"]) form.addEventListener(type, refresh);
+    form.addEventListener("click", () => setTimeout(refresh, 0));
+    refresh();
     return start;
   }
   /** Petite confirmation dans la page (pas la fenêtre du navigateur) ; renvoie true si l'on confirme. */
@@ -1332,6 +1340,7 @@
       const key = stagePhoto(ticket ? await prepareTicket(result.bitmap, result.crop, result.side || 800) : await preparePhoto(result.bitmap, side, result.crop));
       onChange(key);
       await paint(key);
+      preview.dispatchEvent(new Event("change", { bubbles: true })); // flèche retour rouge (0.6.17)
     };
     // Sans photo : choisir un fichier ; avec une photo : l'afficher en grand avec ses options.
     const retouch = async () => {
@@ -1345,7 +1354,7 @@
     };
     preview.addEventListener("click", () =>
       current
-        ? viewPhoto(current, label, [["Retoucher", retouch], ["Remplacer", () => fileInput.click()], ["Retirer", () => (onChange(null), paint(null))]])
+        ? viewPhoto(current, label, [["Retoucher", retouch], ["Remplacer", () => fileInput.click()], ["Retirer", () => (onChange(null), paint(null), preview.dispatchEvent(new Event("change", { bubbles: true })))]])
         : fileInput.click(),
     );
     fileInput.addEventListener("change", async () => {
@@ -1360,7 +1369,7 @@
     });
     // Retouche de la photo actuelle (0.5.4) : recadrer, pivoter ; le réenregistrement la réduit aussi.
     editBtn.addEventListener("click", retouch);
-    removeBtn.addEventListener("click", () => (onChange(null), paint(null)));
+    removeBtn.addEventListener("click", () => (onChange(null), paint(null), preview.dispatchEvent(new Event("change", { bubbles: true }))));
     paint(hash);
     const field = el("div", { class: "photo-field" }, el("div", { class: "label" }, label), preview, fileInput, el("div", { class: "photo-actions" }, editBtn, removeBtn));
     field.set = (key) => (onChange(key), paint(key));

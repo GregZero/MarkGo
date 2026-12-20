@@ -191,14 +191,15 @@ fun ProductEditScreen(
         )
         return
     }
-    val back = leaveGuard(listOf<Any?>(name, brand, barcodeValue, barcodeFormat, category, unit, storeId, notes, photoKey, color, textColor, bgColor) != initialFields, ::save, onBack)
+    val dirty = listOf<Any?>(name, brand, barcodeValue, barcodeFormat, category, unit, storeId, notes, photoKey, color, textColor, bgColor) != initialFields
+    val back = leaveGuard(dirty, ::save, onBack)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (product == null) R.string.product_new_title else R.string.product_edit_title)) },
                 navigationIcon = {
-                    BackButton(back)
+                    BackButton(back, alert = dirty)
                 },
                 actions = {
                     if (original != null) {

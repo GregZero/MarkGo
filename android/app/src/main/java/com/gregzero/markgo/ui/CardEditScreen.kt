@@ -151,14 +151,15 @@ fun CardEditScreen(
         )
         return
     }
-    val back = leaveGuard(listOf<Any?>(name, storeId, photoFront, photoBack, barcodeValue, barcodeFormat, cardNumber, url, notes, color, textColor, bgColor, iconText, iconPhoto, favorite, type) != initialFields, ::save, onBack)
+    val dirty = listOf<Any?>(name, storeId, photoFront, photoBack, barcodeValue, barcodeFormat, cardNumber, url, notes, color, textColor, bgColor, iconText, iconPhoto, favorite, type) != initialFields
+    val back = leaveGuard(dirty, ::save, onBack)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(if (card == null) R.string.edit_new_title else R.string.edit_title)) },
                 navigationIcon = {
-                    BackButton(back)
+                    BackButton(back, alert = dirty)
                 },
                 actions = { TextButton(onClick = ::save) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) } },
             )

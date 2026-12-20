@@ -402,6 +402,7 @@ button.back {
   background: var(--primary); color: var(--bg); display: inline-flex; align-items: center; justify-content: center;
 }
 button.back:hover { filter: brightness(1.1); }
+button.back.alert { background: #d32f2f; color: #fff; } /* fiche modifiée non enregistrée (0.6.17) */
 .dialog-title { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .dialog-title h2 { margin: 0; flex: 1; min-width: 0; }
 .dialog-title .title-actions { display: flex; gap: 6px; align-items: center; }

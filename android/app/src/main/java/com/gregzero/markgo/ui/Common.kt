@@ -190,17 +190,18 @@ fun FramedMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable an
  * couleur du fond, dans la place habituelle d'une icône de la barre du haut.
  */
 @Composable
-fun BackButton(onBack: () -> Unit) {
+fun BackButton(onBack: () -> Unit, alert: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     androidx.compose.material3.IconButton(onClick = onBack) {
+        // Rouge tant que la fiche a des modifications non enregistrées (0.6.17, demande de Greg).
         Box(
-            Modifier.size(34.dp).background(colors.primary, androidx.compose.foundation.shape.CircleShape),
+            Modifier.size(34.dp).background(if (alert) Color(0xFFD32F2F) else colors.primary, androidx.compose.foundation.shape.CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painterResource(R.drawable.ic_back),
                 androidx.compose.ui.res.stringResource(R.string.action_back),
-                tint = colors.background,
+                tint = if (alert) Color.White else colors.background,
                 modifier = Modifier.size(22.dp),
             )
         }
