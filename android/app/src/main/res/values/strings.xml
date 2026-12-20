@@ -16,6 +16,14 @@
 
     <!-- Bandeaux -->
     <string name="banner_read_only">Ce dossier a été créé par une version plus récente de MarkGo. Lecture seule : mettez l\'application à jour pour modifier.</string>
+    <plurals name="product_additives">
+        <item quantity="one">%d additif</item>
+        <item quantity="other">%d additifs</item>
+    </plurals>
+    <plurals name="store_list_items">
+        <item quantity="one">%d article à acheter ici</item>
+        <item quantity="other">%d articles à acheter ici</item>
+    </plurals>
     <plurals name="banner_conflicts">
         <item quantity="one">%d conflit de synchronisation détecté. Les fichiers de conflit sont conservés.</item>
         <item quantity="other">%d conflits de synchronisation détectés. Les fichiers de conflit sont conservés.</item>
@@ -281,6 +289,9 @@
     <string name="off_searching">Recherche dans Open Food Facts et ses bases sœurs…</string>
     <string name="off_found">Trouvé sur</string>
     <string name="off_unknown">Code inconnu d’Open Food, Beauty, Pet Food et Products Facts : complétez la fiche à la main.</string>
+    <string name="yuka_link">Chercher plutôt dans Yuka</string>
+    <string name="product_facts">Open Food Facts</string>
+    <string name="product_facts_source">Source : Open Food Facts (base libre), selon le code-barres.</string>
     <string name="off_unreachable">Open Food Facts injoignable</string>
     <string name="lens_search">Rechercher avec Google Lens</string>
     <string name="lens_missing">Google Lens n’est pas installé.</string>
@@ -325,8 +336,8 @@
     <string name="settings_photos">Photos</string>
     <string name="quick_add">Ajout rapide</string>
     <string name="quick_add_full">Fiche complète…</string>
-    <string name="list_mode_prepare">Préparation</string>
-    <string name="list_mode_shopping">En course</string>
+    <string name="list_mode_shopping_on">Mode En course (appuyer pour revenir en Préparation)</string>
+    <string name="list_mode_shopping_off">Mode Préparation (appuyer pour passer En course)</string>
     <string name="settings_display">Affichage</string>
     <string name="settings_title">Réglages généraux</string>
     <string name="theme_title">Thème</string>
@@ -449,7 +460,7 @@
     <string name="color_from_photo_done">Couleurs reprises de la photo : modifiables ci-dessus</string>
     <string name="color_pick_title">Couleur : %1$s</string>
     <string name="store_detail_cards">Cartes</string>
-    <string name="store_detail_lists">Listes</string>
+    <string name="store_detail_lists">Listes en cours</string>
     <plurals name="store_products">
         <item quantity="one">%1$d article habituel</item>
         <item quantity="other">%1$d articles habituels</item>

@@ -180,7 +180,7 @@ internal fun SectionHeader(title: String, count: String, expanded: Boolean, onTo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(if (expanded) "▾" else "▸", modifier = Modifier.padding(end = 8.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
             Text(count, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider()

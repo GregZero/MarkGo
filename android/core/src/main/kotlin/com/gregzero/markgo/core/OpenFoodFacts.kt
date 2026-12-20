@@ -5,12 +5,25 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
-/** Produit trouvé dans une base Open Facts ([source] : son nom), pour pré-remplir un article (0.5.1). */
-data class OffProduct(val name: String?, val brand: String?, val imageUrl: String?, val source: String = "Open Food Facts")
+/**
+ * Produit trouvé dans une base Open Facts ([source] : son nom), pour pré-remplir un article (0.5.1). Depuis 0.6.21 (demande
+ * de Greg), aussi le Nutri-Score (« a » à « e »), le groupe NOVA (1 à 4) et les additifs (« E330 »…), affichés sur la fiche
+ * de l'article sans être enregistrés dans le dossier.
+ */
+data class OffProduct(
+    val name: String?,
+    val brand: String?,
+    val imageUrl: String?,
+    val source: String = "Open Food Facts",
+    val nutriScore: String? = null,
+    val nova: Int? = null,
+    val additives: List<String> = emptyList(),
+)
 
 /** Recherche d'un code-barres dans Open Food Facts (base libre, sans compte). Même règle que web/js/tools.js. */
 object OpenFoodFacts {
     private val CODE_RE = Regex("^\\d{8,14}$")
+    private const val FIELDS = "product_name,product_name_fr,brands,image_front_url,image_url,nutriscore_grade,nova_group,additives_tags"
 
     /** Bases libres de la même famille, sans compte et avec la même API, interrogées dans cet ordre (0.5.3). */
     val BASES = listOf(
@@ -22,7 +35,7 @@ object OpenFoodFacts {
 
     /** Adresse de l'API de la base [host] pour [code], ou null si ce n'est pas un code de produit (EAN, UPC). */
     fun url(code: String, host: String = BASES[0].second): String? = code.trim().takeIf { CODE_RE.matches(it) }?.let {
-        "https://$host/api/v2/product/$it.json?fields=product_name,product_name_fr,brands,image_front_url,image_url"
+        "https://$host/api/v2/product/$it.json?fields=$FIELDS"
     }
 
     /**
@@ -56,6 +69,10 @@ object OpenFoodFacts {
         val brand = str("brands")?.split(',')?.first()?.trim()?.takeIf { it.isNotEmpty() }
         val image = str("image_front_url") ?: str("image_url")
         if (name == null && brand == null && image == null) return null
-        return OffProduct(name, brand, image)
+        val grade = str("nutriscore_grade")?.lowercase()?.takeIf { it.length == 1 && it[0] in 'a'..'e' }
+        val nova = (p["nova_group"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt()?.takeIf { it in 1..4 }
+        val additives = (p["additives_tags"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.substringAfter(':')?.uppercase()?.takeIf { a -> a.isNotEmpty() } }
+        return OffProduct(name, brand, image, nutriScore = grade, nova = nova, additives = additives)
     }
 }

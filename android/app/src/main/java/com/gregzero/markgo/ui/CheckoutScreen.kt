@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -88,14 +89,21 @@ fun CheckoutDialog(
     onAddTicket: PhotoInput,
     onDismiss: () -> Unit,
     onCreateStore: ((String) -> String)? = null,
+    /** Saisie en cours, gardée par l'écran de la liste pendant que la carte de fidélité est affichée (0.6.21). */
+    draft: CheckoutDraft = remember { CheckoutDraft(proposedStore(snapshot, listId, listStoreId)) },
+    /** Afficher la carte de fidélité du magasin choisi ; on revient ensuite à cette fenêtre (0.6.21, demande de Greg). */
+    onShowCard: ((com.gregzero.markgo.core.Card) -> Unit)? = null,
     onConfirm: (storeId: String?, total: Double?, otherItems: Boolean, ticket: String?) -> Unit,
 ) {
-    var storeId by rememberSaveable { mutableStateOf(proposedStore(snapshot, listId, listStoreId)) }
-    var total by rememberSaveable { mutableStateOf("") }
-    var otherItems by rememberSaveable { mutableStateOf(false) }
-    var ticket by rememberSaveable { mutableStateOf<String?>(null) }
+    var storeId by draft::storeId
+    var total by draft::total
+    var otherItems by draft::otherItems
+    var ticket by draft::ticket
+    val card = storeId?.let { s -> snapshot.activeCards().filter { it.storeId == s }.sortedBy { !it.favorite }.firstOrNull() }
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Ne se ferme plus en touchant à côté (0.6.21, demande de Greg) : seulement par la croix.
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
         title = { Text(stringResource(R.string.checkout_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -104,7 +112,18 @@ fun CheckoutDialog(
                     else pluralStringResource(R.plurals.checkout_items, taken.size, taken.size) + " : " + taken.joinToString(", "),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                StorePicker(stores, storeId, null, { storeId = it }, onCreateStore)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { StorePicker(stores, storeId, null, { storeId = it }, onCreateStore) }
+                    // Carte de fidélité du magasin choisi, pour la présenter en caisse.
+                    if (card != null && onShowCard != null) {
+                        IconButton(onClick = { onShowCard(card) }) {
+                            EntityIcon(
+                                IconShape.Card, card.name, card.color, card.textColor, card.iconText,
+                                snapshot.photo(MarkGoFolder.CARDS, card.id, Slot.ICON), loadPhoto, height = 28.dp, bgColor = card.bgColor,
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = total,
                     onValueChange = { total = it },
@@ -123,11 +142,31 @@ fun CheckoutDialog(
                 }
             }
         },
+        // Boutons ronds (0.6.21, demande de Greg) : croix rouge pour annuler, coche couleur d'accent pour valider.
         confirmButton = {
-            TextButton(onClick = { onConfirm(storeId, parseEuros(total), otherItems, ticket) }) { Text(stringResource(R.string.checkout_confirm)) }
+            androidx.compose.material3.FilledIconButton(onClick = { onConfirm(storeId, parseEuros(total), otherItems, ticket) }, modifier = Modifier.size(48.dp)) {
+                IconRes(R.drawable.ic_check, stringResource(R.string.checkout_confirm))
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = {
+            androidx.compose.material3.OutlinedIconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(48.dp),
+                border = androidx.compose.foundation.BorderStroke(2.dp, CANCEL_RED),
+            ) { IconRes(R.drawable.ic_close, stringResource(R.string.cancel), CANCEL_RED) }
+        },
     )
+}
+
+/** Rouge de la croix d'annulation (0.6.21), le même que la flèche retour d'une fiche modifiée. */
+private val CANCEL_RED = androidx.compose.ui.graphics.Color(0xFFD32F2F)
+
+/** Saisie de « Passer en caisse » (magasin, total, articles hors liste, ticket), gardée hors de la fenêtre (0.6.21). */
+class CheckoutDraft(storeId: String?) {
+    var storeId by mutableStateOf(storeId)
+    var total by mutableStateOf("")
+    var otherItems by mutableStateOf(false)
+    var ticket by mutableStateOf<String?>(null)
 }
 
 /**
@@ -285,7 +324,8 @@ fun CheckoutScreen(
                 navigationIcon = { BackButton(back, alert = dirty) },
                 actions = {
                     if (!readOnly) {
-                        IconButton(onClick = { save() }) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) }
+                        // Disquette en couleur d'accent (0.6.21, demande de Greg).
+                        IconButton(onClick = { save() }) { IconRes(R.drawable.ic_save, stringResource(R.string.save), MaterialTheme.colorScheme.primary) }
                         Box {
                             IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.list_options)) }
                             FramedMenu(expanded = menu, onDismiss = { menu = false }) {
@@ -312,6 +352,8 @@ fun CheckoutScreen(
                         suffix = { Text("€") },
                         singleLine = true,
                         readOnly = readOnly,
+                        // Total du ticket en couleur d'accent (0.6.21, demande de Greg).
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                     )

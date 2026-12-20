@@ -836,6 +836,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Nutri-Score, NOVA et additifs déjà lus par code-barres, pour cette session (0.6.21) ; rien n'est enregistré. */
+    private val facts = java.util.concurrent.ConcurrentHashMap<String, OffProduct>()
+
+    /** Infos Open Food Facts d'un article pour sa fiche (0.6.21) ; null si inconnu ou hors ligne. */
+    fun lookupFacts(code: String, onResult: (OffProduct?) -> Unit) {
+        facts[code]?.let { return onResult(it) }
+        viewModelScope.launch {
+            val found = withContext(Dispatchers.IO) {
+                runCatching {
+                    OpenFoodFacts.url(code)?.let { url -> httpGet(url, notFoundIsNull = true)?.toString(Charsets.UTF_8)?.let(OpenFoodFacts::parse) }
+                }.getOrNull()
+            }
+            if (found != null) facts[code] = found
+            onResult(found)
+        }
+    }
+
     private val versionName: String by lazy {
         val app = getApplication<Application>()
         runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"

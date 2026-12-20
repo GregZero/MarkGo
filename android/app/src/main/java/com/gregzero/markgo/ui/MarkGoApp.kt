@@ -216,6 +216,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onEdit = { vm.navigate(Screen.ProductEdit(product.id, addToList = screen.listId)) },
                     onAddToList = vm::addToList,
                     onOpenCheckout = { vm.navigate(Screen.Checkout(it)) },
+                    onLookupFacts = vm::lookupFacts,
                 )
             }
         }

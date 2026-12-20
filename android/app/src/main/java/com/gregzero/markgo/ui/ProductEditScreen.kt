@@ -8,6 +8,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +56,9 @@ import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.Stored
 import com.gregzero.markgo.core.Timestamps
 import com.gregzero.markgo.core.newId
+
+/** Appli Yuka sur Android. */
+private const val YUKA_PACKAGE = "io.yuka.android"
 
 /** Création ([original] nul, éventuellement avec un code-barres [preset]) ou modification d'un article du catalogue. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -275,6 +279,19 @@ fun ProductEditScreen(
             }
             offStatus?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // Introuvable dans les bases libres : lien discret vers Yuka (0.6.21, demande de Greg ; pas d'API publique, le
+            // code se scanne dans Yuka). Ouvre l'appli si elle est installée, sinon sa page sur le Play Store.
+            if (offStatus == stringResource(R.string.off_unknown)) {
+                Text(
+                    stringResource(R.string.yuka_link),
+                    style = externalLinkStyle().copy(fontSize = MaterialTheme.typography.bodySmall.fontSize),
+                    modifier = Modifier.clickable {
+                        val launch = context.packageManager.getLaunchIntentForPackage(YUKA_PACKAGE)
+                            ?: android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$YUKA_PACKAGE"))
+                        runCatching { context.startActivity(launch) }
+                    },
+                )
             }
             if (barcodeValue.isNotBlank()) {
                 Picker(

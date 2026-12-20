@@ -3,6 +3,7 @@ package com.gregzero.markgo.ui
 import androidx.compose.ui.graphics.luminance
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,7 +95,12 @@ fun StoreDetailScreen(
     val context = LocalContext.current
     val recent = snapshot.activeCheckouts().filter { it.storeId == store.id }.take(RECENT_PURCHASES)
     val cards = snapshot.activeCards().filter { it.storeId == store.id }.sortedWith(compareBy({ !it.favorite }, { it.name.lowercase() }))
-    val lists = snapshot.activeLists().filter { it.storeId == store.id }.sortedBy { it.name.lowercase() }
+    // Listes en cours qui ont des articles à acheter dont le magasin habituel est celui-ci (0.6.21, demande de Greg : une
+    // liste n'est pas rattachée à un magasin), avec leur nombre ; et celles rattachées à ce magasin.
+    val forStore = snapshot.activeLists().associateWith { l ->
+        snapshot.listItems(l.id).count { !it.checked && snapshot.product(it.productId)?.storeId == store.id }
+    }
+    val lists = forStore.filter { (l, n) -> n > 0 || l.storeId == store.id }.keys.sortedBy { it.name.lowercase() }
     val usual = snapshot.activeProducts().count { it.storeId == store.id }
     Scaffold(
         topBar = {
@@ -150,6 +156,7 @@ fun StoreDetailScreen(
                             modifier = Modifier.clickable { onOpenList(l.id) },
                             leadingContent = { OutlineIcon(IconShape.List, l.name, null, height = 32.dp) },
                             headlineContent = { Text(l.name) },
+                            supportingContent = forStore[l]?.takeIf { it > 0 }?.let { n -> { Text(pluralStringResource(R.plurals.store_list_items, n, n)) } },
                         )
                         HorizontalDivider()
                     }
@@ -163,6 +170,34 @@ fun StoreDetailScreen(
                 }
             }
         }
+    }
+}
+
+/** Couleurs officielles du Nutri-Score, de A à E. */
+private val NUTRI_COLORS = listOf(0xFF038141, 0xFF85BB2F, 0xFFFECB02, 0xFFEE8100, 0xFFE63E11)
+/** Couleurs du groupe NOVA, de 1 à 4. */
+private val NOVA_COLORS = listOf(0xFF00AA00, 0xFFFFCC00, 0xFFFF6600, 0xFFFF0000)
+
+/** Nutri-Score, NOVA et additifs d'Open Food Facts (0.6.21, demande de Greg), source citée. */
+@Composable
+private fun FactsRow(f: com.gregzero.markgo.core.OffProduct) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.product_facts), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            @Composable
+            fun badge(text: String, color: Long) = Text(
+                text,
+                color = androidx.compose.ui.graphics.Color.White,
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.background(androidx.compose.ui.graphics.Color(color), androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+            f.nutriScore?.let { badge("Nutri-Score " + it.uppercase(), NUTRI_COLORS["abcde".indexOf(it)]) }
+            f.nova?.let { badge("NOVA $it", NOVA_COLORS[it - 1]) }
+        }
+        if (f.additives.isNotEmpty()) {
+            Text(pluralStringResource(R.plurals.product_additives, f.additives.size, f.additives.size) + " : " + f.additives.joinToString(", "), style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(stringResource(R.string.product_facts_source), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -183,9 +218,13 @@ fun ProductDetailScreen(
     onEdit: () -> Unit,
     onAddToList: (String, Product) -> Unit,
     onOpenCheckout: (String) -> Unit = {},
+    /** Nutri-Score, NOVA et additifs d'Open Food Facts (0.6.21), lus en ligne à l'ouverture de la fiche. */
+    onLookupFacts: (String, (com.gregzero.markgo.core.OffProduct?) -> Unit) -> Unit = { _, _ -> },
 ) {
     var viewing by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf(false) }
+    var facts by remember(product.barcode?.value) { mutableStateOf<com.gregzero.markgo.core.OffProduct?>(null) }
+    androidx.compose.runtime.LaunchedEffect(product.barcode?.value) { product.barcode?.value?.let { code -> onLookupFacts(code) { facts = it } } }
     val photo = snapshot.photo(MarkGoFolder.PRODUCTS, product.id, PhotoSlot.PHOTO)
     val purchases = remember(snapshot, history, product.id) { Histories.purchases(snapshot, history).filter { it.productId == product.id } }
     Scaffold(
@@ -219,6 +258,7 @@ fun ProductDetailScreen(
             InfoField(stringResource(R.string.product_unit), product.defaultUnit)
             InfoField(stringResource(R.string.product_store), snapshot.store(product.storeId)?.name)
             InfoField(stringResource(R.string.product_notes), product.notes)
+            facts?.takeIf { it.nutriScore != null || it.nova != null || it.additives.isNotEmpty() }?.let { FactsRow(it) }
             if (purchases.isNotEmpty()) {
                 val times = pluralStringResource(R.plurals.times, purchases.size, purchases.size)
                 Text(

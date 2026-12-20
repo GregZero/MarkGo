@@ -206,6 +206,8 @@ internal fun BrowseDialog(
     onCreate: ((String) -> Unit)? = null,
     /** Type du magasin de la liste : ses rayons d'abord, les autres en dessous (0.6.11). */
     storeType: String? = null,
+    /** Petite icône sur la ligne « Filtrer » : créer directement un article, fiche complète (0.6.21). */
+    onNewProduct: (() -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
@@ -258,7 +260,12 @@ internal fun BrowseDialog(
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                SearchField(query, { query = it }, stringResource(R.string.browse_filter), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = if (onNewProduct != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SearchField(query, { query = it }, stringResource(R.string.browse_filter), Modifier.weight(1f))
+                    if (onNewProduct != null) {
+                        IconButton(onClick = onNewProduct) { IconRes(R.drawable.ic_add, stringResource(R.string.product_new_title)) }
+                    }
+                }
                 if (layout != BrowseLayout.SECTIONS) {
                     CategoryFilter(all, category, { category = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), linked + otherAisles)
                 }
@@ -452,7 +459,8 @@ internal fun GroupHeader(text: String, start: androidx.compose.ui.unit.Dp = 16.d
     Text(
         text.uppercase(java.util.Locale.FRANCE),
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // Noms de catégories en couleur d'accent partout (0.6.21, demande de Greg).
+        color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = start, top = 16.dp, bottom = 4.dp),
     )
 }
