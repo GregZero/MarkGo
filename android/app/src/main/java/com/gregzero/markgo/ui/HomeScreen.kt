@@ -29,6 +29,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -115,6 +116,9 @@ class HomeActions(
     val cardDisplay: CardDisplay = CardDisplay(),
     val onSetCardDisplay: (CardDisplay) -> Unit = {},
     val onOpenCategories: () -> Unit = {},
+    /** Magasins, articles, listes : infos sous le nom, compact (0.6.19). */
+    val tabDisplays: Map<LayoutScreen, TabDisplay> = emptyMap(),
+    val onSetTabDisplay: (LayoutScreen, TabDisplay) -> Unit = { _, _ -> },
     /** Importer un zip MarkGo (0.6.12). */
     val onImportZip: () -> Unit = {},
 )
@@ -139,6 +143,8 @@ fun HomeScreen(
     var submenu by remember { mutableStateOf<String?>(null) }
     var newList by rememberSaveable { mutableStateOf(false) }
     var settingsDialog by rememberSaveable { mutableStateOf(false) }
+    var tabSettings by rememberSaveable { mutableStateOf(false) }
+    var shrinkConfirm by remember { mutableStateOf(false) }
     // Recherche (0.6.11) : une loupe dans la barre du haut ouvre le champ et le filtre, dans chaque onglet.
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -182,6 +188,8 @@ fun HomeScreen(
                         FramedMenu(expanded = menu, onDismiss = close) {
                             when (submenu) {
                                 null -> {
+                                    // Réglages de l'onglet ouvert, puis réglages généraux (0.6.19, demande de Greg).
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.tab_settings_menu)) }, onClick = { close(); tabSettings = true })
                                     DropdownMenuItem(text = { Text(stringResource(R.string.settings_menu)) }, onClick = { close(); settingsDialog = true })
                                     if (!readOnly) {
                                         val trash = snapshot.cards.values.count { it.value.isDeleted } +
@@ -210,6 +218,8 @@ fun HomeScreen(
                                         DropdownMenuItem(text = { Text(stringResource(R.string.import_zip)) }, onClick = { close(); actions.onImportZip() })
                                         DropdownMenuItem(text = { Text(stringResource(R.string.import_loyalty)) }, onClick = { close(); actions.onImportLoyalty() })
                                     }
+                                    // Changer de dossier : ici plutôt que dans Outils et Réglages (0.6.19, demande de Greg).
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.folder_change)) }, onClick = { close(); actions.onChangeFolder() })
                                 }
                                 else -> {
                                     DropdownMenuItem(text = { Text("‹ " + stringResource(R.string.menu_tools), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }, onClick = { submenu = null })
@@ -226,8 +236,9 @@ fun HomeScreen(
                                         if (DemoData.hasActive(snapshot)) {
                                             DropdownMenuItem(text = { Text(stringResource(R.string.demo_remove)) }, onClick = { close(); actions.onRemoveDemo() })
                                         }
+                                        // Action sur le dossier, sortie des Réglages (0.6.19).
+                                        DropdownMenuItem(text = { Text(stringResource(R.string.photo_shrink)) }, onClick = { close(); shrinkConfirm = true })
                                     }
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.folder_change)) }, onClick = { close(); actions.onChangeFolder() })
                                 }
                             }
                         }
@@ -284,6 +295,7 @@ fun HomeScreen(
         )
         // Groupes ouverts par onglet (affichage Groupes).
         var open by remember { mutableStateOf(mapOf<String, Set<String>>()) }
+        fun display(scope: String) = actions.tabDisplays[LayoutScreen.valueOf(scope.uppercase())] ?: TabDisplay()
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             fun style(scope: String) = EntriesStyle(
                 layout = actions.layouts[LayoutScreen.valueOf(scope.uppercase())] ?: BrowseLayout.ROWS,
@@ -291,8 +303,8 @@ fun HomeScreen(
                 loadPhoto = loadPhoto,
                 open = open[scope].orEmpty(),
                 onToggle = { g -> val cur = open[scope].orEmpty(); open = open + (scope to (if (g in cur) cur - g else cur + g)) },
-                // Tous les onglets, pas seulement les cartes (0.6.17, demande de Greg).
-                compact = actions.cardDisplay.compact,
+                // Réglé pour chaque onglet (0.6.19, demande de Greg).
+                compact = if (scope == "cards") actions.cardDisplay.compact else display(scope).compact,
             )
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -301,8 +313,8 @@ fun HomeScreen(
                 item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { banners() } }
                 when (tab) {
                     Tab.Cards -> cards(snapshot, history, query, filter, actions.cardDisplay, actions.onSetCardDisplay, style("cards"), labels, actions.onOpenCard)
-                    Tab.Stores -> stores(snapshot, query, filter, style("stores"), labels, actions.onOpenStore)
-                    Tab.Products -> products(snapshot, query, filter, style("products"), labels, actions.onOpenProduct) { addToList = it }
+                    Tab.Stores -> stores(snapshot, query, filter, style("stores"), display("stores").info, labels, actions.onOpenStore)
+                    Tab.Products -> products(snapshot, query, filter, style("products"), display("products").info, labels, actions.onOpenProduct) { addToList = it }
                     Tab.Lists -> {
                         // Sous-onglets Listes / Historique (0.6.15, demande de Greg) : les 4 onglets du bas restent.
                         item(key = "subtabs") {
@@ -324,7 +336,7 @@ fun HomeScreen(
                                 actions.onOpenCheckout,
                             )
                         }
-                        else lists(snapshot, query, style("lists"), labels, actions.onOpenList)
+                        else lists(snapshot, query, style("lists"), display("lists").info, labels, actions.onOpenList)
                     }
                 }
             }
@@ -339,20 +351,35 @@ fun HomeScreen(
     }
     if (settingsDialog) {
         SettingsDialog(
-            cardDisplay = actions.cardDisplay,
-            onSetCardDisplay = actions.onSetCardDisplay,
-            onOpenCategories = { settingsDialog = false; actions.onOpenCategories() },
             theme = actions.theme,
             onSetTheme = actions.onSetTheme,
             uiScale = actions.uiScale,
             onSetUiScale = actions.onSetUiScale,
             photoSize = actions.photoSize,
-            readOnly = readOnly,
             onSetPhotoSize = actions.onSetPhotoSize,
-            onShrink = actions.onShrinkPhotos,
             onDismiss = { settingsDialog = false },
-            onChangeFolder = actions.onChangeFolder,
-            onRefresh = actions.onRefresh,
+        )
+    }
+    if (tabSettings) {
+        val screen = tab.layoutScreen
+        TabSettingsDialog(
+            tab = tab,
+            layout = actions.layouts[screen] ?: BrowseLayout.ROWS,
+            onSetLayout = { actions.onSetLayout(screen, it) },
+            cardDisplay = actions.cardDisplay,
+            onSetCardDisplay = actions.onSetCardDisplay,
+            display = actions.tabDisplays[screen] ?: TabDisplay(),
+            onSetDisplay = { actions.onSetTabDisplay(screen, it) },
+            onDismiss = { tabSettings = false },
+        )
+    }
+    if (shrinkConfirm) {
+        AlertDialog(
+            onDismissRequest = { shrinkConfirm = false },
+            title = { Text(stringResource(R.string.photo_shrink)) },
+            text = { Text(stringResource(R.string.photo_shrink_confirm)) },
+            confirmButton = { TextButton(onClick = { shrinkConfirm = false; actions.onShrinkPhotos() }) { Text(stringResource(R.string.photo_shrink_go)) } },
+            dismissButton = { TextButton(onClick = { shrinkConfirm = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
     if (newList) {
@@ -515,7 +542,7 @@ private class HomeLabels(
     val noType: String,
 )
 
-private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String?, style: EntriesStyle, labels: HomeLabels, onOpen: (String) -> Unit) {
+private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String?, style: EntriesStyle, info: Boolean, labels: HomeLabels, onOpen: (String) -> Unit) {
     val all = snapshot.activeStores()
     val stores = all.filter { matches(query, it.name, it.address, it.notes, it.type) && (type == null || (it.type ?: "") == type) }
         .sortedBy { it.name.lowercase() }
@@ -526,7 +553,8 @@ private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String
         return Entry(
             key = store.id,
             title = store.name,
-            subtitle = listOfNotNull(labels.demo.takeIf { store.demo }, store.type, store.address, count.takeIf { it > 0 }?.let(labels.cards))
+            // Nom seul possible (0.6.19) : la mention Démo reste.
+            subtitle = (listOfNotNull(labels.demo.takeIf { store.demo }) + if (info) listOfNotNull(store.type, store.address, count.takeIf { it > 0 }?.let(labels.cards)) else emptyList())
                 .joinToString(" · "),
             icon = { h ->
                 EntityIcon(IconShape.Store, store.name, store.color, store.textColor, store.iconText, snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON), style.loadPhoto, height = h, bgColor = store.bgColor)
@@ -554,6 +582,7 @@ private fun LazyListScope.products(
     /** Rayon choisi (0.5.3) : null = tous, "" = sans rayon. */
     category: String?,
     style: EntriesStyle,
+    info: Boolean,
     labels: HomeLabels,
     onOpen: (String) -> Unit,
     onLongPress: (Product) -> Unit,
@@ -568,7 +597,7 @@ private fun LazyListScope.products(
     fun entry(p: Product) = Entry(
         key = p.id,
         title = p.name,
-        subtitle = listOfNotNull(labels.demo.takeIf { p.demo }, p.brand, subtitle(p).ifEmpty { null }).joinToString(" · "),
+        subtitle = (listOfNotNull(labels.demo.takeIf { p.demo }) + if (info) listOfNotNull(p.brand, subtitle(p).ifEmpty { null }) else emptyList()).joinToString(" · "),
         icon = { h -> EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), style.loadPhoto, height = h, bgColor = p.bgColor) },
         photo = snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO),
         // Un appui ouvre la fiche de l'article (0.6.11) ; appui long : ajouter à une liste (0.5.1).
@@ -586,7 +615,7 @@ private fun LazyListScope.products(
 }
 
 /** Listes de courses en cours, puis les listes archivées (repliées). */
-private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: EntriesStyle, labels: HomeLabels, onOpen: (String) -> Unit) {
+private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: EntriesStyle, info: Boolean, labels: HomeLabels, onOpen: (String) -> Unit) {
     val active = snapshot.activeLists().filter { matches(query, it.name, snapshot.store(it.storeId)?.name) }.sortedBy { it.name.lowercase() }
     val archived = snapshot.archivedLists().sortedByDescending { it.updatedAt }
     if (active.isEmpty()) empty(R.string.lists_empty)
@@ -595,7 +624,7 @@ private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: Entrie
         return Entry(
             key = list.id,
             title = list.name,
-            subtitle = listOfNotNull(labels.demo.takeIf { list.demo }, snapshot.store(list.storeId)?.name, labels.progress(items.count { it.checked }, items.size))
+            subtitle = (listOfNotNull(labels.demo.takeIf { list.demo }) + if (info) listOfNotNull(snapshot.store(list.storeId)?.name, labels.progress(items.count { it.checked }, items.size)) else emptyList())
                 .joinToString(" · "),
             icon = { h -> OutlineIcon(IconShape.List, list.name, null, height = h) },
             onClick = { onOpen(list.id) },

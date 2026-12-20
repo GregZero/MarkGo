@@ -171,6 +171,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onShrinkPhotos = vm::shrinkPhotos,
                 cardDisplay = state.cardDisplay,
                 onSetCardDisplay = vm::setCardDisplay,
+                tabDisplays = state.tabDisplays,
+                onSetTabDisplay = vm::setTabDisplay,
                 onOpenCategories = { vm.navigate(Screen.Categories(state.screen)) },
             ),
             lists = sortedLists(snapshot, state.lastListId),

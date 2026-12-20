@@ -116,6 +116,8 @@ data class UiState(
     val theme: com.gregzero.markgo.ui.theme.ThemeSettings = com.gregzero.markgo.ui.theme.ThemeSettings(),
     /** Affichage des cartes sur cet appareil (0.6.11) : infos sous le nom, compact, tri. */
     val cardDisplay: CardDisplay = CardDisplay(),
+    /** Affichage des autres onglets (0.6.19) : infos sous le nom, compact, par onglet. */
+    val tabDisplays: Map<LayoutScreen, TabDisplay> = emptyMap(),
     /** Onglet Listes : sous-onglet Historique des courses (0.6.15), sinon les listes. */
     val listsHistory: Boolean = false,
 )
@@ -166,6 +168,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     compact = prefs.getBoolean(KEY_CARD_COMPACT, false),
                     sort = runCatching { CardSort.valueOf(prefs.getString(KEY_CARD_SORT, null)!!) }.getOrDefault(CardSort.USED),
                 ),
+                // Avant 0.6.19, « compact » était un réglage commun à tous les onglets : il sert de valeur par défaut.
+                tabDisplays = TAB_DISPLAY_SCREENS.associateWith { screen ->
+                    TabDisplay(
+                        info = prefs.getBoolean("info_${screen.key}", true),
+                        compact = prefs.getBoolean("compact_${screen.key}", prefs.getBoolean(KEY_CARD_COMPACT, false)),
+                    )
+                },
                 layouts = LayoutScreen.entries.associateWith { screen ->
                     val saved = prefs.getString(screen.key, null) ?: prefs.getString(LayoutScreen.BROWSE.key, null)
                     runCatching { BrowseLayout.valueOf(saved!!) }.getOrDefault(BrowseLayout.ROWS)
@@ -277,6 +286,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             putString(KEY_CARD_SORT, display.sort.name)
         }
         _state.update { it.copy(cardDisplay = display) }
+    }
+
+    fun setTabDisplay(screen: LayoutScreen, display: TabDisplay) {
+        prefs.edit {
+            putBoolean("info_${screen.key}", display.info)
+            putBoolean("compact_${screen.key}", display.compact)
+        }
+        _state.update { it.copy(tabDisplays = it.tabDisplays + (screen to display)) }
     }
 
     // --- Catégories (0.6.11) ---
@@ -1072,6 +1089,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_CARD_INFO = "cardInfo"
         const val KEY_CARD_COMPACT = "cardCompact"
         const val KEY_CARD_SORT = "cardSort"
+        /** Onglets réglés par TabDisplay (les cartes ont CardDisplay). */
+        val TAB_DISPLAY_SCREENS = listOf(LayoutScreen.STORES, LayoutScreen.PRODUCTS, LayoutScreen.LISTS)
         const val CARD_RATIO = 1.586f
         const val PENDING = "pending:"
         const val PERF_SAVE = "Enregistrement (arrière-plan)"

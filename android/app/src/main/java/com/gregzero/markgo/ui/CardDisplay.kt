@@ -17,6 +17,15 @@ enum class CardSort(val label: Int) {
     TYPE(R.string.sort_type),
 }
 
+/**
+ * Affichage des magasins, articles ou listes sur cet appareil (0.6.19, demande de Greg) : infos sous le nom ou nom seul,
+ * lignes compactes. Réglé dans ⋮ › Réglages de l'onglet, pour chaque onglet.
+ */
+data class TabDisplay(
+    val info: Boolean = true,
+    val compact: Boolean = false,
+)
+
 /** Affichage des cartes sur cet appareil : infos sous le nom, lignes compactes, tri. */
 data class CardDisplay(
     val info: CardInfo = CardInfo.NONE,

@@ -41,110 +41,112 @@ import com.gregzero.markgo.R
 import com.gregzero.markgo.media.PhotoSize
 
 /**
- * Réglages de cet appareil (0.6.10) : thème, taille de l'interface, taille des nouvelles photos et réduction des photos déjà
- * enregistrées. Rien n'est écrit dans le dossier synchronisé, sauf par « Réduire les photos existantes ».
+ * Réglages généraux de cet appareil (0.6.10, renommés en 0.6.19) : thème, taille de l'interface, taille des nouvelles
+ * photos. Rien n'est écrit dans le dossier synchronisé. Depuis 0.6.19 (demande de Greg), l'affichage de chaque onglet est
+ * dans ⋮ › Réglages de l'onglet, Changer de dossier dans ⋮ › Données, Réduire les photos existantes dans ⋮ › Outils.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsDialog(
-    cardDisplay: CardDisplay,
-    onSetCardDisplay: (CardDisplay) -> Unit,
-    onOpenCategories: () -> Unit,
     theme: ThemeSettings,
     onSetTheme: (ThemeSettings) -> Unit,
     uiScale: UiScale,
     onSetUiScale: (UiScale) -> Unit,
     photoSize: PhotoSize,
-    readOnly: Boolean,
     onSetPhotoSize: (PhotoSize) -> Unit,
-    onShrink: () -> Unit,
     onDismiss: () -> Unit,
-    onChangeFolder: () -> Unit = {},
-    onRefresh: () -> Unit = {},
 ) {
-    var confirm by remember { mutableStateOf(false) }
-    if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text(stringResource(R.string.photo_shrink)) },
-            text = { Text(stringResource(R.string.photo_shrink_confirm)) },
-            confirmButton = { TextButton(onClick = { confirm = false; onShrink(); onDismiss() }) { Text(stringResource(R.string.photo_shrink_go)) } },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
+    FullScreenSettings(stringResource(R.string.settings_title), onDismiss) {
+        Text(stringResource(R.string.settings_display), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        ThemeSection(theme, onSetTheme)
+        Text(
+            stringResource(R.string.ui_scale_title),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(top = 16.dp),
         )
-        return
+        Text(stringResource(R.string.ui_scale_hint), style = MaterialTheme.typography.bodySmall)
+        UiScale.entries.forEach { scale ->
+            Choice(stringResource(scale.label), scale == uiScale) { onSetUiScale(scale) }
+        }
+        Text(
+            stringResource(R.string.settings_photos),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 24.dp),
+        )
+        Text(stringResource(R.string.photo_size_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        Text(stringResource(R.string.photo_size_hint), style = MaterialTheme.typography.bodySmall)
+        PhotoSize.entries.forEach { size ->
+            Choice(stringResource(sizeLabel(size), size.cardSide, size.productSide), size == photoSize) { onSetPhotoSize(size) }
+        }
     }
-    // Plein écran avec le bouton retour (0.6.12, demande de Greg), en deux parties : Affichage et Application.
+}
+
+/**
+ * ⋮ › Réglages de l'onglet (0.6.19, demande de Greg) : tout l'affichage propre à l'onglet ouvert, réglé séparément pour
+ * chaque onglet : disposition, infos sous le nom (ou nom seul), lignes compactes.
+ */
+@Composable
+fun TabSettingsDialog(
+    tab: Tab,
+    layout: BrowseLayout,
+    onSetLayout: (BrowseLayout) -> Unit,
+    cardDisplay: CardDisplay,
+    onSetCardDisplay: (CardDisplay) -> Unit,
+    display: TabDisplay,
+    onSetDisplay: (TabDisplay) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    FullScreenSettings(stringResource(R.string.tab_settings_title, stringResource(tab.label)), onDismiss) {
+        Text(stringResource(R.string.tab_settings_layout), style = MaterialTheme.typography.titleSmall)
+        BrowseLayout.entries.forEach { l ->
+            val label = if (l == BrowseLayout.SECTIONS && tab == Tab.Cards) R.string.layout_sorted else layoutLabel(l)
+            Choice(stringResource(label), l == layout) { onSetLayout(l) }
+        }
+        Text(stringResource(R.string.card_info_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
+        if (tab == Tab.Cards) {
+            CardInfo.entries.forEach { info ->
+                Choice(stringResource(info.label), info == cardDisplay.info) { onSetCardDisplay(cardDisplay.copy(info = info)) }
+            }
+        } else {
+            Choice(stringResource(R.string.tab_info_name_only), !display.info) { onSetDisplay(display.copy(info = false)) }
+            Choice(stringResource(tabInfoLabel(tab)), display.info) { onSetDisplay(display.copy(info = true)) }
+        }
+        val compact = if (tab == Tab.Cards) cardDisplay.compact else display.compact
+        SwitchRow(stringResource(R.string.card_compact), stringResource(R.string.card_compact_hint), compact) {
+            if (tab == Tab.Cards) onSetCardDisplay(cardDisplay.copy(compact = it)) else onSetDisplay(display.copy(compact = it))
+        }
+    }
+}
+
+private fun tabInfoLabel(tab: Tab) = when (tab) {
+    Tab.Stores -> R.string.tab_info_stores
+    Tab.Products -> R.string.tab_info_products
+    else -> R.string.tab_info_lists
+}
+
+/** Écran de réglages plein écran avec le bouton retour (0.6.12, demande de Greg). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun FullScreenSettings(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
     ) {
-      androidx.compose.material3.Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        topBar = {
-            androidx.compose.material3.TopAppBar(
-                navigationIcon = { BackButton(onDismiss) },
-                title = { Text(stringResource(R.string.settings_title)) },
-            )
-        },
-      ) { padding ->
+        androidx.compose.material3.Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                androidx.compose.material3.TopAppBar(
+                    navigationIcon = { BackButton(onDismiss) },
+                    title = { Text(title) },
+                )
+            },
+        ) { padding ->
             Column(
                 Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(stringResource(R.string.settings_display), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                ThemeSection(theme, onSetTheme)
-                // Cartes (0.6.11) : par défaut seul le nom ; infos au choix, lignes compactes.
-                Text(stringResource(R.string.cards_section), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
-                Dropdown(
-                    stringResource(R.string.card_info_title),
-                    cardDisplay.info,
-                    CardInfo.entries.map { it to stringResource(it.label) },
-                    { onSetCardDisplay(cardDisplay.copy(info = it)) },
-                    Modifier.fillMaxWidth().padding(top = 4.dp),
-                )
-                SwitchRow(stringResource(R.string.card_compact), stringResource(R.string.card_compact_hint), cardDisplay.compact) {
-                    onSetCardDisplay(cardDisplay.copy(compact = it))
-                }
-                OutlinedButton(onClick = onOpenCategories, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Text(stringResource(R.string.categories_menu))
-                }
-                Text(
-                    stringResource(R.string.ui_scale_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                Text(stringResource(R.string.ui_scale_hint), style = MaterialTheme.typography.bodySmall)
-                UiScale.entries.forEach { scale ->
-                    Choice(stringResource(scale.label), scale == uiScale) { onSetUiScale(scale) }
-                }
-                Text(
-                    stringResource(R.string.settings_app),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 24.dp),
-                )
-                Text(stringResource(R.string.settings_folder), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                Text(stringResource(R.string.settings_folder_hint), style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    OutlinedButton(onClick = { onDismiss(); onRefresh() }) { Text(stringResource(R.string.action_refresh)) }
-                    OutlinedButton(onClick = { onDismiss(); onChangeFolder() }) { Text(stringResource(R.string.folder_change)) }
-                }
-                Text(
-                    stringResource(R.string.photo_size_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                Text(stringResource(R.string.photo_size_hint), style = MaterialTheme.typography.bodySmall)
-                PhotoSize.entries.forEach { size ->
-                    Choice(stringResource(sizeLabel(size), size.cardSide, size.productSide), size == photoSize) { onSetPhotoSize(size) }
-                }
-                if (!readOnly) {
-                    OutlinedButton(onClick = { confirm = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        Text(stringResource(R.string.photo_shrink))
-                    }
-                }
-            }
-      }
+            ) { content() }
+        }
     }
 }
 
