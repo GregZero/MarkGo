@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.16";
+  const VERSION = "0.6.17";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -710,7 +710,7 @@
   /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
   const SEPARATOR = "\u0000separator";
 
-  function renderEntries(box, scope, groups, { headers = false, expandAll = false, unit = ["élément", "éléments"], layout: forced = null, compact = false } = {}) {
+  function renderEntries(box, scope, groups, { headers = false, expandAll = false, unit = ["élément", "éléments"], layout: forced = null, compact = cardCompact() } = {}) {
     const layout = forced || layoutName(scope.split("-")[0]);
     box.className = `entries layout-${layout}${compact ? " compact" : ""}`;
     box.replaceChildren();
@@ -3153,6 +3153,8 @@
             entries.map((e, i) => {
               const sub = [plural(used.get(e.name) || 0, "élément", "éléments"), kind === core.AISLE && e.storeTypes.length ? e.storeTypes.join(", ") : null].filter(Boolean).join(" · ");
               const go = (action) => () => openCategories({ action, kind, name: e.name });
+              // Rayon « À compléter » protégé (0.6.17, demande de Greg) : ni renommé, ni fusionné, ni supprimé.
+              const locked = kind === core.AISLE && e.name === core.AISLE_TO_COMPLETE;
               const menu = el(
                 "details",
                 { class: "menu edit-only" },
@@ -3160,10 +3162,10 @@
                 el(
                   "div",
                   { class: "menu-items" },
-                  el("button", { type: "button", onclick: go("rename") }, "Renommer"),
-                  entries.length > 1 && el("button", { type: "button", onclick: go("merge") }, "Fusionner avec…"),
+                  !locked && el("button", { type: "button", onclick: go("rename") }, "Renommer"),
+                  !locked && entries.length > 1 && el("button", { type: "button", onclick: go("merge") }, "Fusionner avec…"),
                   kind === core.AISLE && el("button", { type: "button", onclick: go("links") }, "Types de magasin…"),
-                  el("button", { type: "button", onclick: go("delete") }, "Supprimer"),
+                  !locked && el("button", { type: "button", onclick: go("delete") }, "Supprimer"),
                 ),
               );
               return el(
@@ -3263,8 +3265,9 @@
       el(
         "label",
         { class: "check" },
-        el("input", { type: "checkbox", checked: cardCompact(), onchange: (e) => (localStorage.setItem("markgo.cardCompact", e.target.checked ? "1" : "0"), renderCards()) }),
-        " Affichage compact (lignes plus serrées, petites icônes)",
+        el("input", { type: "checkbox", checked: cardCompact(), onchange: (e) => (localStorage.setItem("markgo.cardCompact", e.target.checked ? "1" : "0"), render()) }),
+        // Tous les onglets, pas seulement les cartes (0.6.17, demande de Greg).
+        " Affichage compact (lignes plus serrées, petites icônes, dans tous les onglets)",
       ),
       el("p", {}, el("button", { type: "button", onclick: openCategories }, "Catégories…")),
       el("h3", {}, "Taille de l'interface"),

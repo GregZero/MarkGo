@@ -26,3 +26,7 @@ jobs:
         run: |
           v="$(tr -d '[:space:]' < VERSION)"
           grep -q "const VERSION = \"$v\";" web/js/app.js || { echo "::error::web/js/app.js n'est pas en version $v"; exit 1; }
+          # Adresses des scripts et de la feuille de style suffixées par la version (0.6.17) : un navigateur ne mélange
+          # pas l'index d'une version avec les scripts en cache de la précédente.
+          n="$(grep -o '?v=[0-9.]*"' web/index.html | sort -u)"
+          [ "$n" = "?v=$v\"" ] || { echo "::error::web/index.html : les ?v= doivent tous valoir $v (trouvé : $n)"; exit 1; }

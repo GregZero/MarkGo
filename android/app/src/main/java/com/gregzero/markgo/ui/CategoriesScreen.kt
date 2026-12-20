@@ -199,17 +199,21 @@ private fun LazyListScope.section(
                 Box {
                     IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.action_more)) }
                     FramedMenu(expanded = menu, onDismiss = { menu = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.category_rename)) }, onClick = { menu = false; onDialog(CategoryDialog.Rename(e)) })
-                        if (entries.size > 1) {
+                        // Rayon « À compléter » protégé (0.6.17, demande de Greg) : ni renommé, ni fusionné, ni supprimé.
+                        val locked = kind == CategoryKind.AISLE && e.name == com.gregzero.markgo.core.AISLE_TO_COMPLETE
+                        if (!locked) DropdownMenuItem(text = { Text(stringResource(R.string.category_rename)) }, onClick = { menu = false; onDialog(CategoryDialog.Rename(e)) })
+                        if (entries.size > 1 && !locked) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.category_merge)) }, onClick = { menu = false; onDialog(CategoryDialog.Merge(e)) })
                         }
                         if (kind == CategoryKind.AISLE) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.category_links)) }, onClick = { menu = false; onDialog(CategoryDialog.Links(e)) })
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
-                            onClick = { menu = false; onDialog(CategoryDialog.Delete(e)) },
-                        )
+                        if (!locked) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) },
+                                onClick = { menu = false; onDialog(CategoryDialog.Delete(e)) },
+                            )
+                        }
                     }
                 }
             }

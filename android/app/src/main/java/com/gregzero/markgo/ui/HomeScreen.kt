@@ -291,7 +291,8 @@ fun HomeScreen(
                 loadPhoto = loadPhoto,
                 open = open[scope].orEmpty(),
                 onToggle = { g -> val cur = open[scope].orEmpty(); open = open + (scope to (if (g in cur) cur - g else cur + g)) },
-                compact = scope == "cards" && actions.cardDisplay.compact,
+                // Tous les onglets, pas seulement les cartes (0.6.17, demande de Greg).
+                compact = actions.cardDisplay.compact,
             )
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),

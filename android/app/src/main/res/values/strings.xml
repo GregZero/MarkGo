@@ -403,7 +403,7 @@
     <string name="card_info_number">Numéro raccourci</string>
     <string name="card_info_both">Magasin et numéro</string>
     <string name="card_compact">Affichage compact</string>
-    <string name="card_compact_hint">Lignes plus serrées, petites icônes</string>
+    <string name="card_compact_hint">Lignes plus serrées, petites icônes, dans tous les onglets</string>
     <string name="sort_used">Plus utilisées</string>
     <string name="sort_recent">Récentes</string>
     <string name="sort_type">Par type de magasin</string>

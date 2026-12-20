@@ -4,6 +4,21 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.17] - 2026-12-20
+
+Retours de Greg sur la 0.6.16 (Android et web).
+
+### Modifié
+- Liste : la section « Déjà payé » s'appelle « Déjà acheté », avec le lien « Acheté le … à …h… · magasin ». Seuls les articles déjà achetés sont barrés ; ceux du panier restent lisibles. Décocher un article déjà acheté demande une confirmation avant de le remettre à acheter.
+- Historique des courses : l'heure du passage s'affiche avec la date.
+- Fiche modifiée et pas encore enregistrée (carte, magasin, article, passage en caisse) : la flèche retour ronde passe en rouge.
+- Photo affichée en grand : les boutons (Retoucher, Reprendre, Remplacer, Retirer) passent sur deux lignes au lieu de défiler.
+- Catégories : le rayon « À compléter » ne peut plus être renommé, fusionné ni supprimé.
+- Réglages › Affichage compact : s'applique à tous les onglets (magasins, articles, listes, historique), plus seulement aux cartes.
+
+### Corrigé
+- Page web : les adresses des scripts et de la feuille de style portent le numéro de version, pour qu'un navigateur ne mélange plus la nouvelle page avec les anciens scripts en cache (page vide jusqu'au Ctrl+F5).
+
 ## [0.6.16] - 2026-12-19
 
 Retours de Greg sur la 0.6.15 (Android et web).
