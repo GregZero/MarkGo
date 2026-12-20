@@ -107,14 +107,21 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
 .version dt { font-weight: 600; }
 .version dd { margin: 0; word-break: break-word; }
 
-/* Onglets avec les icônes de l'APK (0.6.18) ; en version ordinateur, fixés sous l'en-tête. */
+/* Onglets avec les icônes de l'APK (0.6.18) ; depuis 0.6.19 (demande de Greg), même barre que la version smartphone
+   (icône au-dessus du nom, sans compteur), fixée sous l'en-tête en version ordinateur. */
 .tabs {
-  display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 0;
-  position: sticky; top: var(--topbar-h, 57px); z-index: 15; background: var(--bg);
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 0 0 12px; padding: 6px 4px; border-radius: var(--radius);
+  position: sticky; top: var(--topbar-h, 57px); z-index: 15; background: var(--surface); border: 1px solid var(--line);
 }
-.tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; }
-.tabs button[aria-selected="true"] { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
-.tabs .tab-count { opacity: .8; }
+.tabs button {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 2px; border: none; background: none;
+  border-radius: 0; color: var(--muted); font-size: var(--text-xs); min-width: 0;
+}
+.tabs button svg { box-sizing: content-box; padding: 3px 18px; border-radius: 999px; }
+.tabs button:hover svg { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; }
+.tabs button[aria-selected="true"] svg { background: color-mix(in srgb, var(--primary) 28%, transparent); color: var(--primary); }
+.tabs .tab-count { display: none; }
 
 /* Version smartphone (0.6.18) : en-tête réduit, barre d'onglets en bas comme l'APK, boutons plus petits. */
 body.mobile .topbar { gap: 10px; padding: 4px 10px; }
@@ -123,19 +130,13 @@ body.mobile .brand { font-size: var(--text-md, 1rem); }
 body.mobile main { padding: 10px 10px calc(76px + env(safe-area-inset-bottom)); }
 body.mobile .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 20; margin: 0;
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 0;
-  padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border: none; border-top: 1px solid var(--line); border-radius: 0;
 }
-body.mobile .tabs button {
-  flex-direction: column; gap: 2px; padding: 0 2px; border: none; background: none; border-radius: 0;
-  color: var(--muted); font-size: var(--text-xs); min-width: 0;
-}
-body.mobile .tabs button svg { box-sizing: content-box; padding: 3px 18px; border-radius: 999px; }
-body.mobile .tabs button[aria-selected="true"] { background: none; color: var(--text); font-weight: 600; }
-body.mobile .tabs button[aria-selected="true"] svg { background: color-mix(in srgb, var(--primary) 28%, transparent); color: var(--primary); }
-body.mobile .tabs .tab-count { display: none; }
 :where(body.mobile) button { padding: 6px 12px; } /* sans écraser les boutons spéciaux (icônes, fab…) */
 body.mobile .toolbar { gap: 8px; margin-bottom: 10px; }
+/* Boutons « + Nouvelle carte », « + Nouveau magasin »… plus petits (0.6.19, demande de Greg), à la hauteur des icônes. */
+body.mobile .toolbar button.primary { height: 34px; padding: 0 12px; font-size: var(--text-sm); }
+body.mobile .toolbar button.icon-button, body.mobile .layout-toggle { width: 34px; height: 34px; }
 body.mobile button.fab { right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }
 body.mobile .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 

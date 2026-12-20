@@ -155,6 +155,9 @@
 
   const saveHandle = (handle) => idb("readwrite", (s) => s.put(handle, "folder"));
   const savedHandle = () => idb("readonly", (s) => s.get("folder")).catch(() => null);
+  /** Copie locale des fichiers lus au dernier chargement (0.6.19), pour afficher tout de suite au lancement suivant. */
+  const saveCache = (data) => idb("readwrite", (s) => s.put(data, "cache"));
+  const savedCache = () => idb("readonly", (s) => s.get("cache")).catch(() => null);
 
   /** Ouvre le sélecteur de dossier, en lecture et écriture. */
   async function pick() {
@@ -170,5 +173,5 @@
     return (await handle.requestPermission(opts)) === "granted";
   }
 
-  root.MarkGoFolder = { supported, adapter, pick, reopen, savedHandle };
+  root.MarkGoFolder = { supported, adapter, pick, reopen, savedHandle, saveCache, savedCache };
 })(globalThis);

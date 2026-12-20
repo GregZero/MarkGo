@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.18";
+  const VERSION = "0.6.19";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -264,6 +264,21 @@
   const CARD_SORTS = { used: "Plus utilisées", recent: "Récentes", type: "Par type de magasin" };
   const cardInfo = () => (CARD_INFOS[localStorage.getItem("markgo.cardInfo")] ? localStorage.getItem("markgo.cardInfo") : "none");
   const cardCompact = () => localStorage.getItem("markgo.cardCompact") === "1";
+  /** Onglet d'une zone d'affichage (« lists-checkouts » → « lists ») ; null pour Parcourir et les autres. */
+  const tabOf = (scope) => ["cards", "stores", "products", "lists"].find((t) => scope === t || scope.startsWith(`${t}-`)) || null;
+  /**
+   * Réglages de l'onglet (0.6.19, demande de Greg) : compact et infos sous le nom, pour chaque onglet. Avant, « compact »
+   * était commun à tous les onglets : il sert de valeur par défaut.
+   */
+  const tabCompact = (scope) => {
+    const tab = tabOf(scope);
+    if (!tab || tab === "cards") return cardCompact();
+    const v = localStorage.getItem(`markgo.compact.${tab}`);
+    return v === null ? cardCompact() : v === "1";
+  };
+  const tabInfo = (tab) => localStorage.getItem(`markgo.info.${tab}`) !== "0";
+  /** Sous-titre d'une entrée : infos, ou seulement la mention Démo en « nom seul ». */
+  const entrySub = (tab, obj, full) => (tabInfo(tab) ? full : obj.demo ? "Démo" : "");
   const cardSort = () => (CARD_SORTS[localStorage.getItem("markgo.cardSort")] ? localStorage.getItem("markgo.cardSort") : "used");
 
   // Icônes en contour (0.4.2), même dessin qu'Android (Icons.kt) : repère de 80 de haut, trait de 4.
@@ -588,7 +603,59 @@
     readOnly = status.readOnly;
     document.body.classList.toggle("readonly", readOnly);
     $("folder-name").textContent = adapter.name;
-    await refresh();
+    // Lancement rapide (0.6.19) : sur Chrome Android, lire tout le dossier prend une vingtaine de secondes. La copie
+    // locale du dernier chargement s'affiche tout de suite, puis le dossier est relu en arrière-plan et la remplace.
+    const cached = await fsa.savedCache();
+    if (cached && cached.name === adapter.name) {
+      try {
+        const memory = cachedFolder(cached);
+        [snapshot, history] = await Promise.all([core.load(memory), core.loadHistory(memory)]);
+        render();
+        show("content");
+        $("folder-name").textContent = `${adapter.name} · mise à jour…`;
+      } catch (e) {
+        console.warn("Copie locale illisible", e);
+      }
+    }
+    try {
+      await refresh();
+    } finally {
+      $("folder-name").textContent = adapter.name;
+    }
+  }
+
+  /**
+   * Enregistre les listes de dossiers et les fichiers texte lus par [adapter] pendant un chargement, pour la copie
+   * locale (0.6.19). Écritures, photos : celles du vrai dossier.
+   */
+  function recordingFolder(adapter) {
+    const lists = new Map();
+    const texts = new Map();
+    const rec = Object.create(adapter);
+    rec.list = async (dir) => {
+      const entries = await adapter.list(dir);
+      lists.set(dir, entries);
+      return entries;
+    };
+    rec.readText = async (path) => {
+      const text = await adapter.readText(path);
+      if (text !== null) texts.set(path, text);
+      return text;
+    };
+    rec.cache = () => ({ name: adapter.name, lists, texts });
+    return rec;
+  }
+
+  /** Dossier en lecture seule tiré de la copie locale ; les photos viennent du vrai dossier. */
+  function cachedFolder(cache) {
+    const real = folder;
+    return {
+      name: cache.name,
+      list: async (dir) => cache.lists.get(dir) || [],
+      readText: async (path) => (cache.texts.has(path) ? cache.texts.get(path) : null),
+      readBytes: (path) => real.readBytes(path),
+      readBlob: (path) => real.readBlob(path),
+    };
   }
 
   let refreshing = null;
@@ -601,7 +668,9 @@
         do {
           refreshAgain = false;
           // Fiches et journaux lus en même temps (0.6.18).
-          [snapshot, history] = await Promise.all([core.load(folder), core.loadHistory(folder)]);
+          const rec = recordingFolder(folder);
+          [snapshot, history] = await Promise.all([core.load(rec), core.loadHistory(rec)]);
+          fsa.saveCache(rec.cache()).catch((e) => console.warn("Copie locale non enregistrée", e));
           await prunePhotoUrls();
         } while (refreshAgain);
         render();
@@ -719,6 +788,7 @@
       };
     };
     draw();
+    button.refresh = draw;
     return button;
   }
   const layoutKey = (screen) => (screen === "browse" ? "markgo.browseLayout" : `markgo.layout.${screen}`);
@@ -741,7 +811,7 @@
   /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
   const SEPARATOR = "\u0000separator";
 
-  function renderEntries(box, scope, groups, { headers = false, expandAll = false, unit = ["élément", "éléments"], layout: forced = null, compact = cardCompact() } = {}) {
+  function renderEntries(box, scope, groups, { headers = false, expandAll = false, unit = ["élément", "éléments"], layout: forced = null, compact = tabCompact(scope) } = {}) {
     const layout = forced || layoutName(scope.split("-")[0]);
     box.className = `entries layout-${layout}${compact ? " compact" : ""}`;
     box.replaceChildren();
@@ -1545,7 +1615,7 @@
         kind: "store",
         obj: s,
         title: s.name,
-        sub: [s.demo && "Démo", s.type, s.address, n ? plural(n, "carte", "cartes") : null].filter(Boolean).join(" · "),
+        sub: entrySub("stores", s, [s.demo && "Démo", s.type, s.address, n ? plural(n, "carte", "cartes") : null].filter(Boolean).join(" · ")),
         photo: core.photo(snapshot, "stores", s.id, "icon"),
         // Un appui ouvre d'abord la fiche ; la modification passe par le crayon (0.6.11).
         onclick: () => openStore(s.id),
@@ -1818,7 +1888,7 @@
       kind: "product",
       obj: p,
       title: p.name,
-      sub: productSubtitle(p),
+      sub: entrySub("products", p, productSubtitle(p)),
       photo: core.photo(snapshot, "products", p.id, "photo"),
       // Un appui ouvre la fiche ; la modification passe par le crayon (0.6.11).
       onclick: () => openProduct(p.id),
@@ -2321,7 +2391,7 @@
       kind: "list",
       obj: meta,
       title: meta.name,
-      sub: listSubtitle(meta),
+      sub: entrySub("lists", meta, listSubtitle(meta)),
       onclick: () => openList(meta.id),
     });
     // Groupes : par magasin, « Sans magasin » à la fin.
@@ -3277,8 +3347,8 @@
     const box = el(
       "div",
       { class: "editor" },
-      dialogTitle("Réglages"),
-      // Plein écran (0.6.12, demande de Greg), en deux parties : Affichage et Application.
+      dialogTitle("Réglages généraux"),
+      // Plein écran (0.6.12, demande de Greg) ; l'affichage de chaque onglet est dans « Réglages de l'onglet » (0.6.19).
       el("h2", { class: "part" }, "Affichage"),
       el("h3", {}, "Thème"),
       el("div", { class: "choices" }, modes),
@@ -3290,47 +3360,63 @@
       ),
       el("h3", {}, "Couleur d'accent"),
       el("div", { class: "accents" }, accents),
-      el("h3", {}, "Cartes"),
-      el(
-        "label",
-        { class: "input" },
-        el("span", {}, "Infos sous le nom"),
-        el(
-          "select",
-          { onchange: (e) => (localStorage.setItem("markgo.cardInfo", e.target.value), renderCards()) },
-          Object.entries(CARD_INFOS).map(([k, label]) => el("option", { value: k, selected: k === cardInfo() }, label)),
-        ),
-      ),
-      el(
-        "label",
-        { class: "check" },
-        el("input", { type: "checkbox", checked: cardCompact(), onchange: (e) => (localStorage.setItem("markgo.cardCompact", e.target.checked ? "1" : "0"), render()) }),
-        // Tous les onglets, pas seulement les cartes (0.6.17, demande de Greg).
-        " Affichage compact (lignes plus serrées, petites icônes, dans tous les onglets)",
-      ),
-      el("p", {}, el("button", { type: "button", onclick: openCategories }, "Catégories…")),
-      el("h3", {}, "Disposition"),
-      el("p", { class: "hint" }, "Version smartphone : en-tête réduit, onglets en bas de l'écran, boutons plus petits."),
-      el("div", { class: "choices" }, layouts),
       el("h3", {}, "Taille de l'interface"),
       el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
       el("div", { class: "choices" }, scales),
-      el("h2", { class: "part" }, "Application"),
-      el("h3", {}, "Dossier synchronisé"),
-      el("p", { class: "hint" }, `Dossier ouvert : « ${folder ? folder.name : ""} ». Il est relu quand vous revenez sur cet onglet ; « Actualiser » le relit tout de suite (après une synchronisation Syncthing, par exemple).`),
-      el(
-        "p",
-        { class: "buttons" },
-        el("button", { type: "button", onclick: () => ($("settings-dialog").close(), refresh()) }, "Actualiser"),
-        el("button", { type: "button", onclick: () => ($("settings-dialog").close(), pick()) }, "Changer de dossier"),
-      ),
+      // Réglages propres à la page web, bien séparés (0.6.19, demande de Greg).
+      el("h2", { class: "part" }, "Page web"),
+      el("h3", {}, "Disposition"),
+      el("p", { class: "hint" }, "Version smartphone : en-tête réduit, onglets en bas de l'écran, boutons plus petits. Ce réglage n'existe que sur la page web."),
+      el("div", { class: "choices" }, layouts),
+      el("h2", { class: "part" }, "Photos"),
       el("h3", {}, "Taille des photos"),
       el("p", { class: "hint" }, "Pour les nouvelles photos de ce navigateur (côté le plus long). Les icônes restent à 256 px."),
       el("div", { class: "choices" }, choices),
-      readOnly
-        ? null
-        : el("p", {}, el("button", { type: "button", onclick: shrinkPhotos }, "Réduire les photos existantes")),
-      
+    );
+    $("settings-dialog").replaceChildren(box);
+    if (!$("settings-dialog").open) $("settings-dialog").showModal();
+  }
+
+  /**
+   * ⋮ › Réglages de l'onglet (0.6.19, demande de Greg) : tout l'affichage propre à l'onglet ouvert, réglé séparément pour
+   * chaque onglet : disposition, infos sous le nom (ou nom seul), lignes compactes. Comme sur Android.
+   */
+  const TAB_NAMES = { cards: "Cartes", stores: "Magasins", products: "Articles", lists: "Listes" };
+  const TAB_INFOS = { stores: "Type, adresse et nombre de cartes", products: "Marque, rayon, magasin et code-barres", lists: "Magasin et articles pris" };
+  function openTabSettings() {
+    const tab = document.querySelector('.tabs button[aria-selected="true"]').dataset.tab;
+    const changed = () => {
+      for (const b of document.querySelectorAll(".layout-toggle")) b.refresh && b.refresh();
+      render();
+    };
+    const radios = (name, options, current, onPick) =>
+      el(
+        "div",
+        { class: "choices" },
+        options.map(([value, label]) =>
+          el("label", { class: "choice" }, el("input", { type: "radio", name, checked: value === current, onchange: () => (onPick(value), changed()) }), ` ${label}`),
+        ),
+      );
+    const layouts = LAYOUTS.map(([k, l]) => [k, tab === "cards" && k === "sections" ? "Tris" : l]);
+    const info =
+      tab === "cards"
+        ? radios("tab-info", Object.entries(CARD_INFOS), cardInfo(), (v) => localStorage.setItem("markgo.cardInfo", v))
+        : radios("tab-info", [["0", "Nom seul"], ["1", TAB_INFOS[tab]]], tabInfo(tab) ? "1" : "0", (v) => localStorage.setItem(`markgo.info.${tab}`, v));
+    const compactKey = tab === "cards" ? "markgo.cardCompact" : `markgo.compact.${tab}`;
+    const box = el(
+      "div",
+      { class: "editor" },
+      dialogTitle(`Réglages : ${TAB_NAMES[tab]}`),
+      el("h3", {}, "Disposition"),
+      radios("tab-layout", layouts, layoutName(tab), (v) => localStorage.setItem(layoutKey(tab), v)),
+      el("h3", {}, "Infos sous le nom"),
+      info,
+      el(
+        "label",
+        { class: "check" },
+        el("input", { type: "checkbox", checked: tabCompact(tab), onchange: (e) => (localStorage.setItem(compactKey, e.target.checked ? "1" : "0"), changed()) }),
+        " Affichage compact (lignes plus serrées, petites icônes)",
+      ),
     );
     $("settings-dialog").replaceChildren(box);
     if (!$("settings-dialog").open) $("settings-dialog").showModal();
@@ -3455,6 +3541,8 @@
   $("menu-problems").addEventListener("click", openProblems);
   $("menu-export").addEventListener("click", exportZip);
   $("menu-settings").addEventListener("click", openSettings);
+  $("menu-tab-settings").addEventListener("click", openTabSettings);
+  $("menu-shrink").addEventListener("click", shrinkPhotos);
   $("menu-demo-add").addEventListener("click", () => write(() => tools.addDemoData(folder, deviceId)));
   $("menu-demo-remove").addEventListener("click", () => write(() => tools.removeDemoData(folder, snapshot, deviceId)));
   for (const item of document.querySelectorAll("#menu button")) {

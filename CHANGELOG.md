@@ -4,6 +4,20 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.19] - 2026-12-20
+
+Retours de Greg sur la 0.6.18 (Android et web).
+
+### Ajouté
+- Menu ⋮ › « Réglages de l'onglet » : la disposition (Lignes, Grille, Groupes ou Tris), les infos sous le nom et l'affichage compact se règlent séparément pour chaque onglet. Magasins, articles et listes peuvent n'afficher que le nom, comme les cartes.
+- Page web : au lancement, la copie locale du dernier chargement s'affiche tout de suite (« mise à jour… » à côté du nom du dossier), pendant que le dossier est relu en arrière-plan. Utile surtout sur Chrome Android, où la lecture complète prend une vingtaine de secondes.
+
+### Modifié
+- « Réglages… » devient « Réglages généraux » : thème, taille de l'interface, taille des photos, et sur la page web une section « Page web » (disposition ordinateur ou smartphone). L'affichage des cartes, les catégories et le dossier n'y sont plus.
+- « Changer de dossier » passe dans ⋮ › Données ; « Réduire les photos existantes » passe dans ⋮ › Outils.
+- Page web : en version ordinateur aussi, les onglets ont le style de la version smartphone (icône au-dessus du nom, sans compteur), dans une barre fixée sous l'en-tête.
+- Page web, version smartphone : boutons « + Nouvelle carte », « + Nouveau magasin », « + Nouvel article »… plus petits.
+
 ## [0.6.18] - 2026-12-20
 
 Retours de Greg sur la page web ouverte dans Chrome sur téléphone (page web seulement, l'APK ne change pas).
