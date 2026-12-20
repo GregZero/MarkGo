@@ -267,6 +267,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 ProductEditScreen(
                     original = stored,
                     preset = screen.barcode,
+                    presetName = screen.name,
+                    presetCategory = screen.category,
                     stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
                     categories = Categories.names(snapshot, CategoryKind.AISLE),
                     photo = screen.id?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it, PhotoSlot.PHOTO) },
@@ -308,6 +310,9 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         onShowCard = { vm.recordOpen(it.id) },
                         onAddToCatalogue = { vm.addToCatalogue(id, it) },
                         onCreateProduct = { name, brand, category, qty -> vm.createProductAndAdd(id, name, brand, category, qty) },
+                        onFullProduct = { name, category -> vm.navigate(Screen.ProductEdit(null, null, id, name = name, category = category)) },
+                        shopping = id in state.shoppingLists,
+                        onSetShopping = { vm.setShopping(id, it) },
                         onScanned = { vm.scanInList(id, it) },
                         onSaveList = { name, storeId -> vm.saveList(name, storeId, listFolder.list) },
                         onArchive = { vm.setArchived(listFolder.list, it) },

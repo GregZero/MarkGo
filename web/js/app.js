@@ -573,6 +573,7 @@
   }
 
   function startError(message) {
+    if ($("content").hidden) show("start");
     const p = $("start-error");
     p.textContent = message;
     p.hidden = false;
@@ -580,6 +581,16 @@
 
   /** Point d'entrée commun, aussi utilisé par les tests de la page avec un dossier simulé. */
   async function useFolder(adapter) {
+    $("start").hidden = true;
+    setLoading(true);
+    try {
+      await openFolder(adapter);
+    } finally {
+      if (!refreshing) setLoading(false);
+    }
+  }
+
+  async function openFolder(adapter) {
     let status = await core.folderStatus(adapter);
     if (status.kind === "empty") {
       await core.initialize(adapter);
@@ -613,6 +624,7 @@
         render();
         show("content");
         $("folder-name").textContent = `${adapter.name} · mise à jour…`;
+        setLoading(true);
       } catch (e) {
         console.warn("Copie locale illisible", e);
       }
@@ -640,10 +652,25 @@
     rec.readText = async (path) => {
       const text = await adapter.readText(path);
       if (text !== null) texts.set(path, text);
+      loadingProgress(texts.size);
       return text;
     };
     rec.cache = () => ({ name: adapter.name, lists, texts });
     return rec;
+  }
+
+  /**
+   * Indicateur de lecture du dossier (0.6.20, demande de Greg) : barre animée sous l'en-tête ; tant que rien n'est
+   * affiché (premier chargement, sans copie locale), aussi le nombre de fichiers lus au milieu de l'écran.
+   */
+  function setLoading(on) {
+    $("loading").hidden = !on;
+    $("loading").classList.toggle("full", on && $("content").hidden);
+    if (on) loadingProgress(0);
+  }
+  function loadingProgress(n) {
+    if ($("loading").hidden) return;
+    $("loading-text").textContent = n ? `Lecture du dossier… ${plural(n, "fichier lu", "fichiers lus")}` : "Lecture du dossier…";
   }
 
   /** Dossier en lecture seule tiré de la copie locale ; les photos viennent du vrai dossier. */
@@ -664,6 +691,7 @@
   function refresh() {
     if (refreshing) return ((refreshAgain = true), refreshing);
     refreshing = (async () => {
+      setLoading(true);
       try {
         do {
           refreshAgain = false;
@@ -677,6 +705,7 @@
         show("content");
       } finally {
         refreshing = null;
+        setLoading(false);
       }
     })();
     return refreshing;
@@ -1778,7 +1807,8 @@
               const day = new Date(e.at).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
               const sub = [st && st.name, e.quantity != null && String(e.quantity).replace(".", ",")].filter(Boolean).join(" · ");
               return e.checkoutId
-                ? linkRow("product", p, day.charAt(0).toUpperCase() + day.slice(1), sub, () => openCheckout(e.checkoutId))
+                ? // Icône du magasin du passage (0.6.20, elle manquait).
+                  linkRow("store", st || { name: "?" }, day.charAt(0).toUpperCase() + day.slice(1), sub, () => openCheckout(e.checkoutId))
                 : el("div", { class: "row tile" }, el("div", { class: "info" }, el("div", { class: "name" }, day), sub && el("div", { class: "sub" }, sub)));
             }),
           ),
@@ -3397,7 +3427,6 @@
           el("label", { class: "choice" }, el("input", { type: "radio", name, checked: value === current, onchange: () => (onPick(value), changed()) }), ` ${label}`),
         ),
       );
-    const layouts = LAYOUTS.map(([k, l]) => [k, tab === "cards" && k === "sections" ? "Tris" : l]);
     const info =
       tab === "cards"
         ? radios("tab-info", Object.entries(CARD_INFOS), cardInfo(), (v) => localStorage.setItem("markgo.cardInfo", v))
@@ -3407,8 +3436,7 @@
       "div",
       { class: "editor" },
       dialogTitle(`Réglages : ${TAB_NAMES[tab]}`),
-      el("h3", {}, "Disposition"),
-      radios("tab-layout", layouts, layoutName(tab), (v) => localStorage.setItem(layoutKey(tab), v)),
+      // Plus de « Disposition » (0.6.20, demande de Greg) : le bouton d'affichage de l'onglet suffit.
       el("h3", {}, "Infos sous le nom"),
       info,
       el(

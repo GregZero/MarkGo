@@ -9,6 +9,7 @@
   --primary-text: #ffffff;
   --warn-bg: #fdecea;
   --warn-text: #8a1c12;
+  --link: #1a0dab; /* liens vers l'extérieur (0.6.20) */
   --radius: 12px;
   /* Échelle de texte commune (0.6.7), alignée sur Android : petit, secondaire, normal, titre, grand titre */
   --text-xs: 12px;
@@ -30,12 +31,12 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #121412; --surface: #1d211e; --text: #e6ebe7; --muted: #9aa69e; --line: #2f3631;
-  --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9;
+  --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9; --link: #8ab4f8;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #121412; --surface: #1d211e; --text: #e6ebe7; --muted: #9aa69e; --line: #2f3631;
-    --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9;
+    --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9; --link: #8ab4f8;
     }
   :root[data-black]:not([data-theme="light"]) { --bg: #000000; --surface: #0e0e0e; --line: #262626; }
 }
@@ -193,6 +194,8 @@ dialog .close { position: absolute; top: 10px; right: 10px; border: none; font-s
 .field { margin: 10px 0; }
 .field .label { font-size: var(--text-xs); color: var(--muted); }
 .field .value { white-space: pre-wrap; word-break: break-word; }
+/* Liens vers l'extérieur (adresse, site web) : bleu souligné comme une page web (0.6.20, demande de Greg). */
+a[target="_blank"] { color: var(--link); text-decoration: underline; }
 .photos { display: flex; gap: 10px; margin-top: 12px; }
 .photos img { width: 48%; border-radius: 8px; border: 1px solid var(--line); }
 
@@ -498,3 +501,14 @@ dialog.fullpage p.buttons { display: flex; gap: 8px; flex-wrap: wrap; }
 button.link.strong { font-weight: 700; }
 .new-list { display: flex; gap: 8px; margin: 4px 0 10px; }
 .new-list input { flex: 1; font: inherit; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+
+/* Lecture du dossier (0.6.20) : barre animée sous l'en-tête ; au premier chargement, texte au milieu de l'écran. */
+.loading { position: fixed; left: 0; right: 0; top: var(--topbar-h, 57px); z-index: 25; pointer-events: none; }
+.loading-bar { height: 4px; overflow: hidden; background: color-mix(in srgb, var(--primary) 20%, transparent); }
+.loading-bar::before {
+  content: ""; display: block; height: 100%; width: 35%; background: var(--primary);
+  animation: loading-slide 1.2s ease-in-out infinite;
+}
+@keyframes loading-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.loading-text { display: none; }
+.loading.full .loading-text { display: block; text-align: center; margin-top: calc(25vh / var(--zoom)); color: var(--muted); font-size: var(--text-lg); }

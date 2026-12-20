@@ -84,13 +84,11 @@ fun SettingsDialog(
 
 /**
  * ⋮ › Réglages de l'onglet (0.6.19, demande de Greg) : tout l'affichage propre à l'onglet ouvert, réglé séparément pour
- * chaque onglet : disposition, infos sous le nom (ou nom seul), lignes compactes.
+ * chaque onglet : infos sous le nom (ou nom seul), lignes compactes.
  */
 @Composable
 fun TabSettingsDialog(
     tab: Tab,
-    layout: BrowseLayout,
-    onSetLayout: (BrowseLayout) -> Unit,
     cardDisplay: CardDisplay,
     onSetCardDisplay: (CardDisplay) -> Unit,
     display: TabDisplay,
@@ -98,12 +96,8 @@ fun TabSettingsDialog(
     onDismiss: () -> Unit,
 ) {
     FullScreenSettings(stringResource(R.string.tab_settings_title, stringResource(tab.label)), onDismiss) {
-        Text(stringResource(R.string.tab_settings_layout), style = MaterialTheme.typography.titleSmall)
-        BrowseLayout.entries.forEach { l ->
-            val label = if (l == BrowseLayout.SECTIONS && tab == Tab.Cards) R.string.layout_sorted else layoutLabel(l)
-            Choice(stringResource(label), l == layout) { onSetLayout(l) }
-        }
-        Text(stringResource(R.string.card_info_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
+        // Plus de « Disposition » (0.6.20, demande de Greg) : le bouton d'affichage de l'onglet suffit.
+        Text(stringResource(R.string.card_info_title), style = MaterialTheme.typography.titleSmall)
         if (tab == Tab.Cards) {
             CardInfo.entries.forEach { info ->
                 Choice(stringResource(info.label), info == cardDisplay.info) { onSetCardDisplay(cardDisplay.copy(info = info)) }

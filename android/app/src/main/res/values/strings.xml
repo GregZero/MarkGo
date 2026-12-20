@@ -318,12 +318,15 @@
     <string name="settings_menu">Réglages généraux…</string>
     <string name="tab_settings_menu">Réglages de l\'onglet…</string>
     <string name="tab_settings_title">Réglages : %1$s</string>
-    <string name="tab_settings_layout">Disposition</string>
     <string name="tab_info_name_only">Nom seul</string>
     <string name="tab_info_stores">Type, adresse et nombre de cartes</string>
     <string name="tab_info_products">Marque, rayon, magasin et code-barres</string>
     <string name="tab_info_lists">Magasin et articles pris</string>
     <string name="settings_photos">Photos</string>
+    <string name="quick_add">Ajout rapide</string>
+    <string name="quick_add_full">Fiche complète…</string>
+    <string name="list_mode_prepare">Préparation</string>
+    <string name="list_mode_shopping">En course</string>
     <string name="settings_display">Affichage</string>
     <string name="settings_title">Réglages généraux</string>
     <string name="theme_title">Thème</string>

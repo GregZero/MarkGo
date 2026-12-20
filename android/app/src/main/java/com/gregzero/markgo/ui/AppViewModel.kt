@@ -71,7 +71,15 @@ sealed interface Screen {
      * Article du catalogue ; [id] nul : nouvel article, prérempli avec [barcode]. Après création, ajouté à la liste
      * [addToList], coché si [check] (scan en magasin).
      */
-    data class ProductEdit(val id: String?, val barcode: Barcode? = null, val addToList: String? = null, val check: Boolean = false) : Screen
+    /** [name], [category] : préremplis depuis l'ajout rapide d'une liste (« Fiche complète », 0.6.20). */
+    data class ProductEdit(
+        val id: String?,
+        val barcode: Barcode? = null,
+        val addToList: String? = null,
+        val check: Boolean = false,
+        val name: String? = null,
+        val category: String? = null,
+    ) : Screen
     data class ListView(val id: String) : Screen
     /** Passage en caisse de l'historique, à consulter ou modifier (0.6.15). */
     /** Passage en caisse ; [listId] : ouvert depuis cette liste (lien « Payé »), où revient la flèche retour. */
@@ -118,6 +126,8 @@ data class UiState(
     val cardDisplay: CardDisplay = CardDisplay(),
     /** Affichage des autres onglets (0.6.19) : infos sous le nom, compact, par onglet. */
     val tabDisplays: Map<LayoutScreen, TabDisplay> = emptyMap(),
+    /** Listes en mode « En course » sur cet appareil (0.6.20) ; les autres sont en « Préparation ». */
+    val shoppingLists: Set<String> = emptySet(),
     /** Onglet Listes : sous-onglet Historique des courses (0.6.15), sinon les listes. */
     val listsHistory: Boolean = false,
 )
@@ -168,6 +178,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     compact = prefs.getBoolean(KEY_CARD_COMPACT, false),
                     sort = runCatching { CardSort.valueOf(prefs.getString(KEY_CARD_SORT, null)!!) }.getOrDefault(CardSort.USED),
                 ),
+                shoppingLists = prefs.getStringSet(KEY_SHOPPING_LISTS, null)?.toSet().orEmpty(),
                 // Avant 0.6.19, « compact » était un réglage commun à tous les onglets : il sert de valeur par défaut.
                 tabDisplays = TAB_DISPLAY_SCREENS.associateWith { screen ->
                     TabDisplay(
@@ -286,6 +297,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             putString(KEY_CARD_SORT, display.sort.name)
         }
         _state.update { it.copy(cardDisplay = display) }
+    }
+
+    /** Mode d'une liste sur cet appareil (0.6.20, demande de Greg) : En course ou Préparation. */
+    fun setShopping(listId: String, on: Boolean) {
+        val lists = _state.value.shoppingLists.let { if (on) it + listId else it - listId }
+        prefs.edit { putStringSet(KEY_SHOPPING_LISTS, lists) }
+        _state.update { it.copy(shoppingLists = lists) }
     }
 
     fun setTabDisplay(screen: LayoutScreen, display: TabDisplay) {
@@ -1089,6 +1107,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_CARD_INFO = "cardInfo"
         const val KEY_CARD_COMPACT = "cardCompact"
         const val KEY_CARD_SORT = "cardSort"
+        const val KEY_SHOPPING_LISTS = "shoppingLists"
         /** Onglets réglés par TabDisplay (les cartes ont CardDisplay). */
         val TAB_DISPLAY_SCREENS = listOf(LayoutScreen.STORES, LayoutScreen.PRODUCTS, LayoutScreen.LISTS)
         const val CARD_RATIO = 1.586f

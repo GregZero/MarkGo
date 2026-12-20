@@ -1,5 +1,6 @@
 package com.gregzero.markgo.ui
 
+import androidx.compose.ui.graphics.luminance
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -57,11 +58,24 @@ internal fun InfoField(label: String, value: String?, onClick: (() -> Unit)? = n
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (onClick != null) {
-            Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onClick))
+            Text(value, style = externalLinkStyle(), modifier = Modifier.clickable(onClick = onClick))
         } else {
             SelectionContainer { Text(value, style = MaterialTheme.typography.bodyLarge) }
         }
     }
+}
+
+/**
+ * Lien vers l'extérieur de l'appli (adresse, site web) : bleu souligné comme un lien de page web (0.6.20, demande de
+ * Greg). La couleur d'accent reste pour la navigation dans l'appli.
+ */
+@Composable
+internal fun externalLinkStyle(): androidx.compose.ui.text.TextStyle {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return MaterialTheme.typography.bodyLarge.copy(
+        color = if (dark) androidx.compose.ui.graphics.Color(0xFF8AB4F8) else androidx.compose.ui.graphics.Color(0xFF1A0DAB),
+        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -217,8 +231,20 @@ fun ProductDetailScreen(
                     GroupHeader(stringResource(R.string.recent_purchases), start = 0.dp)
                     val format = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM yyyy", java.util.Locale.FRANCE)
                     purchases.asReversed().take(RECENT_PURCHASES).forEach { p ->
+                        // Icône du magasin du passage (0.6.20, elle manquait).
+                        val store = snapshot.store(p.storeId)
                         ListItem(
                             modifier = p.checkoutId?.let { id -> Modifier.clickable { onOpenCheckout(id) } } ?: Modifier,
+                            leadingContent = {
+                                if (store != null) {
+                                    EntityIcon(
+                                        IconShape.Store, store.name, store.color, store.textColor, store.iconText,
+                                        snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON), loadPhoto, height = 36.dp, bgColor = store.bgColor,
+                                    )
+                                } else {
+                                    OutlineIcon(IconShape.Store, "?", null, height = 36.dp)
+                                }
+                            },
                             headlineContent = { Text(format.format(p.at.atZone(java.time.ZoneId.systemDefault())).replaceFirstChar { it.uppercase() }) },
                             supportingContent = listOfNotNull(snapshot.store(p.storeId)?.name, quantityText(p.quantity, null))
                                 .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },

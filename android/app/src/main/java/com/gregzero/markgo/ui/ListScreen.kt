@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -94,6 +95,11 @@ class ListActions(
     val onOpenCheckout: (String) -> Unit = {},
     /** « + Nouveau magasin… » dans « Passer en caisse » (0.6.16) : crée le magasin, renvoie son id. */
     val onCreateStore: ((String) -> String)? = null,
+    /** Ajout rapide › Fiche complète (0.6.20) : nouvel article prérempli (nom, rayon), ajouté à la liste. */
+    val onFullProduct: (String, String?) -> Unit = { _, _ -> },
+    /** Mode « En course » de cette liste sur cet appareil (0.6.20), sinon « Préparation ». */
+    val shopping: Boolean = false,
+    val onSetShopping: (Boolean) -> Unit = {},
 )
 
 private val PAID_FORMAT = DateTimeFormatter.ofPattern("d MMM 'à' HH'h'mm", Locale.FRANCE)
@@ -151,6 +157,9 @@ fun ListScreen(
     var checkingOut by rememberSaveable { mutableStateOf(false) }
     // Article déjà acheté à décocher : confirmation (0.6.17, demande de Greg).
     var uncheckPaid by rememberSaveable { mutableStateOf<String?>(null) }
+    var quickAdd by rememberSaveable { mutableStateOf(false) }
+    // Mode En course (0.6.20, demande de Greg) : écran simplifié, grosses cases, un appui coche, seul l'ajout rapide.
+    val shopping = actions.shopping && !list.archived
 
     if (scanning) {
         ScanScreen(onResult = { scanning = false; actions.onScanned(it) }, onCancel = { scanning = false })
@@ -176,8 +185,8 @@ fun ListScreen(
     val shownBasket = basket.filter(::visible)
     val shownPaid = paid.filter(::visible)
     // Calculées une fois par relecture du dossier, pas à chaque recomposition (saisie, menus…).
-    val suggestions = remember(snapshot, history, list.id, editable) {
-        if (editable) Histories.suggestions(snapshot, history, Instant.now(), list.id).take(8) else emptyList()
+    val suggestions = remember(snapshot, history, list.id, editable, shopping) {
+        if (editable && !shopping) Histories.suggestions(snapshot, history, Instant.now(), list.id).take(8) else emptyList()
     }
 
     Scaffold(
@@ -238,12 +247,20 @@ fun ListScreen(
         floatingActionButton = {
             if (editable) {
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    androidx.compose.material3.FloatingActionButton(onClick = { scanning = true }) {
-                        IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan))
+                    if (!shopping) {
+                        androidx.compose.material3.FloatingActionButton(onClick = { scanning = true }) {
+                            IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan))
+                        }
+                        androidx.compose.material3.FloatingActionButton(onClick = { adding = true }) {
+                            IconRes(R.drawable.ic_add, stringResource(R.string.list_add_product))
+                        }
                     }
-                    androidx.compose.material3.FloatingActionButton(onClick = { adding = true }) {
-                        IconRes(R.drawable.ic_add, stringResource(R.string.list_add_product))
-                    }
+                    // Ajout rapide (0.6.20, demande de Greg) : bien visible, avec son nom ; seul bouton en mode En course.
+                    androidx.compose.material3.ExtendedFloatingActionButton(
+                        onClick = { quickAdd = true },
+                        icon = { IconRes(R.drawable.ic_quick_add, null) },
+                        text = { Text(stringResource(R.string.quick_add)) },
+                    )
                 }
             }
         },
@@ -256,6 +273,13 @@ fun ListScreen(
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 SearchField(query, { query = it }, stringResource(R.string.search_items), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focus))
                 androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+            }
+            // Préparation / En course, propre à chaque liste (0.6.20, demande de Greg).
+            if (!list.archived) item(key = "mode") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    androidx.compose.material3.FilterChip(selected = !shopping, onClick = { actions.onSetShopping(false) }, label = { Text(stringResource(R.string.list_mode_prepare)) })
+                    androidx.compose.material3.FilterChip(selected = shopping, onClick = { actions.onSetShopping(true) }, label = { Text(stringResource(R.string.list_mode_shopping)) })
+                }
             }
             item {
                 val archived = if (list.archived) stringResource(R.string.list_archived_label) else null
@@ -289,13 +313,23 @@ fun ListScreen(
             groups.forEach { (category, group) ->
                 item(key = "g:$category") { GroupHeader(category.ifEmpty { stringResource(R.string.list_other) }) }
                 items(group, key = { it.id }) { item ->
-                    ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it })
+                    ItemRow(
+                        snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
+                        // En course, un appui sur la ligne coche ou décoche ; en préparation, il ouvre l'article.
+                        onClick = { if (!readOnly) { if (shopping) actions.onCheck(item.id, !item.checked) else editing = item.id } },
+                        onPhoto = { viewing = it }, large = shopping,
+                    )
                 }
             }
             if (shownBasket.isNotEmpty()) {
                 item(key = "done") { GroupHeader(stringResource(R.string.list_basket, basket.size)) }
                 items(shownBasket, key = { it.id }) { item ->
-                    ItemRow(snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) }, onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it })
+                    ItemRow(
+                        snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
+                        // En course, un appui sur la ligne coche ou décoche ; en préparation, il ouvre l'article.
+                        onClick = { if (!readOnly) { if (shopping) actions.onCheck(item.id, !item.checked) else editing = item.id } },
+                        onPhoto = { viewing = it }, large = shopping,
+                    )
                 }
             }
             if (shownPaid.isNotEmpty()) {
@@ -308,8 +342,8 @@ fun ListScreen(
                     }
                     ItemRow(
                         snapshot, item, !readOnly, loadPhoto, onCheck = { if (it) actions.onCheck(item.id, true) else uncheckPaid = item.id },
-                        onClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it },
-                        paidLink = link,
+                        onClick = { if (!readOnly && !shopping) editing = item.id }, onPhoto = { viewing = it },
+                        paidLink = link, large = shopping,
                     )
                 }
             }
@@ -335,6 +369,18 @@ fun ListScreen(
                 }
             },
         )
+    }
+    if (quickAdd && editable) {
+        QuickAddDialog(
+            com.gregzero.markgo.core.Categories.names(snapshot, com.gregzero.markgo.core.CategoryKind.AISLE),
+            onDismiss = { quickAdd = false },
+            onFull = { name, category -> quickAdd = false; actions.onFullProduct(name, category) },
+        ) { name, category ->
+            quickAdd = false
+            // Article déjà au catalogue sous ce nom : on l'ajoute plutôt que d'en créer un double.
+            val known = snapshot.activeProducts().firstOrNull { it.name.equals(name, ignoreCase = true) }
+            if (known != null) actions.onAdd(known, null, null) else actions.onCreateProduct(name, null, category, null)
+        }
     }
     creating?.let { name ->
         val categories = com.gregzero.markgo.core.Categories.names(snapshot, com.gregzero.markgo.core.CategoryKind.AISLE)
@@ -396,13 +442,20 @@ private fun ItemRow(
     onPhoto: (Pair<String, String>) -> Unit,
     /** Article déjà payé : « Payé le 19 déc. · Magasin › », qui ouvre le passage en caisse (0.6.16). */
     paidLink: Pair<String, () -> Unit>? = null,
+    /** Mode En course (0.6.20) : grosse case et texte plus grand. */
+    large: Boolean = false,
 ) {
     val product = snapshot.product(item.productId)
     val photo = product?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it.id, PhotoSlot.PHOTO) }
     val detail = listOfNotNull(product?.brand, quantityText(item.quantity, item.unit), item.notes).joinToString(" · ")
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
-        leadingContent = { Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled) },
+        leadingContent = {
+            Checkbox(
+                checked = item.checked, onCheckedChange = onCheck, enabled = enabled,
+                modifier = if (large) Modifier.scale(1.5f).padding(4.dp) else Modifier,
+            )
+        },
         trailingContent = if (photo != null && product != null) {
             {
                 Box(Modifier.clickable { onPhoto(photo to product.name) }.padding(4.dp)) {
@@ -428,12 +481,45 @@ private fun ItemRow(
     ) {
         Text(
             snapshot.itemName(item),
+            style = if (large) MaterialTheme.typography.titleLarge else androidx.compose.ui.text.TextStyle.Default,
             // Barré seulement une fois acheté ; dans le panier, l'article reste lisible (0.6.17, demande de Greg).
             textDecoration = if (paidLink != null) TextDecoration.LineThrough else null,
             color = if (paidLink != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         )
     }
     HorizontalDivider(Modifier.padding(start = 72.dp))
+}
+
+/**
+ * Ajout rapide (0.6.20, demande de Greg) : le nom, le rayon prérempli « À compléter » et modifiable ; l'article est créé
+ * dans le catalogue et ajouté à la liste. « Fiche complète » ouvre Nouvel article avec ce qui est déjà saisi.
+ */
+@Composable
+private fun QuickAddDialog(categories: List<String>, onDismiss: () -> Unit, onFull: (String, String?) -> Unit, onAdd: (String, String?) -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf(com.gregzero.markgo.core.AISLE_TO_COMPLETE) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { IconRes(R.drawable.ic_quick_add, null) },
+        title = { Text(stringResource(R.string.quick_add)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.product_name)) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+                CategoryPicker(category, (categories + com.gregzero.markgo.core.AISLE_TO_COMPLETE).distinct()) { category = it }
+                TextButton(onClick = { onFull(name.trim(), category.clean()) }) { Text(stringResource(R.string.quick_add_full)) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAdd(name.trim(), category.clean()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.list_create_and_add)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
 /** Fiche courte d'un nouvel article, créé depuis une liste. */

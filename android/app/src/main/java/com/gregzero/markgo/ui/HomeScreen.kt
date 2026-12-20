@@ -1,5 +1,6 @@
 package com.gregzero.markgo.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -153,8 +154,10 @@ fun HomeScreen(
 
     Scaffold(
         topBar = {
-          Column {
+          // Barre du haut légèrement grisée, comme la barre d'onglets du bas (0.6.20, demande de Greg).
+          Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
             TopAppBar(
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 title = {
                     // Logo (0.6.11) à la place du titre, sans agrandir la barre ; version en petit à droite.
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,8 +367,6 @@ fun HomeScreen(
         val screen = tab.layoutScreen
         TabSettingsDialog(
             tab = tab,
-            layout = actions.layouts[screen] ?: BrowseLayout.ROWS,
-            onSetLayout = { actions.onSetLayout(screen, it) },
             cardDisplay = actions.cardDisplay,
             onSetCardDisplay = actions.onSetCardDisplay,
             display = actions.tabDisplays[screen] ?: TabDisplay(),

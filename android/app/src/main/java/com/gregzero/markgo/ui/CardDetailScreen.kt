@@ -113,8 +113,7 @@ fun CardDetailScreen(
                     Text(stringResource(R.string.card_url), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         url,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = externalLinkStyle(),
                         modifier = Modifier.clickable { runCatching { uriHandler.openUri(if ("://" in url) url else "https://$url") } },
                     )
                 }

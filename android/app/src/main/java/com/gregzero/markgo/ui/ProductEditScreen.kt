@@ -78,17 +78,20 @@ fun ProductEditScreen(
     onLookup: (String, (OffProduct?, String?, String?) -> Unit) -> Unit = { _, _ -> },
     photoBytes: suspend (String) -> ByteArray? = { null },
     onExtractColors: ((PhotoSource, (com.gregzero.markgo.core.PhotoColors.Result?) -> Unit) -> Unit)? = null,
+    /** Nom et rayon préremplis d'un nouvel article (ajout rapide › Fiche complète, 0.6.20). */
+    presetName: String? = null,
+    presetCategory: String? = null,
 ) {
     val product = original?.value
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var name by rememberSaveable { mutableStateOf(product?.name ?: "") }
+    var name by rememberSaveable { mutableStateOf(product?.name ?: presetName ?: "") }
     var brand by rememberSaveable { mutableStateOf(product?.brand ?: "") }
     var offStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var addToList by rememberSaveable { mutableStateOf(false) }
     var barcodeValue by rememberSaveable { mutableStateOf(product?.barcode?.value ?: preset?.value ?: "") }
     var barcodeFormat by rememberSaveable { mutableStateOf(product?.barcode?.format ?: preset?.format ?: "EAN_13") }
-    var category by rememberSaveable { mutableStateOf(product?.category ?: "") }
+    var category by rememberSaveable { mutableStateOf(product?.category ?: presetCategory ?: "") }
     var unit by rememberSaveable { mutableStateOf(product?.defaultUnit ?: "") }
     var storeId by rememberSaveable { mutableStateOf(product?.storeId) }
     var notes by rememberSaveable { mutableStateOf(product?.notes ?: "") }
