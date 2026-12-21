@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -104,13 +103,16 @@ fun CheckoutDialog(
         onDismissRequest = onDismiss,
         // Ne se ferme plus en touchant à côté (0.6.21, demande de Greg) : seulement par la croix.
         properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
-        title = { Text(stringResource(R.string.checkout_title)) },
+        // Titre centré, puis seulement le nombre d'articles (0.6.22, demande de Greg).
+        title = { Text(stringResource(R.string.checkout_title), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (taken.isEmpty()) stringResource(R.string.checkout_nothing_checked)
-                    else pluralStringResource(R.plurals.checkout_items, taken.size, taken.size) + " : " + taken.joinToString(", "),
+                    else pluralStringResource(R.plurals.checkout_items, taken.size, taken.size),
                     style = MaterialTheme.typography.bodyMedium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { StorePicker(stores, storeId, null, { storeId = it }, onCreateStore) }
@@ -138,22 +140,24 @@ fun CheckoutDialog(
                     Text(stringResource(R.string.checkout_other_items), style = MaterialTheme.typography.bodyMedium)
                 }
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    PhotoSlot(stringResource(R.string.checkout_ticket), ticket, loadPhoto, onAddTicket, Modifier.width(120.dp), aspect = 0.6f, whole = true) { ticket = it }
+                    // En caisse, on est pressé et le ticket est sous les yeux : directement l'appareil photo (0.6.22).
+                    PhotoSlot(stringResource(R.string.checkout_ticket), ticket, loadPhoto, onAddTicket, Modifier.width(120.dp), aspect = 0.6f, whole = true, cameraOnly = true) { ticket = it }
                 }
             }
         },
-        // Boutons ronds (0.6.21, demande de Greg) : croix rouge pour annuler, coche couleur d'accent pour valider.
+        // Boutons ronds (0.6.21, demande de Greg) : croix rouge à gauche pour annuler, coche couleur d'accent à droite
+        // pour valider (0.6.22).
         confirmButton = {
-            androidx.compose.material3.FilledIconButton(onClick = { onConfirm(storeId, parseEuros(total), otherItems, ticket) }, modifier = Modifier.size(48.dp)) {
-                IconRes(R.drawable.ic_check, stringResource(R.string.checkout_confirm))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                androidx.compose.material3.OutlinedIconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(48.dp),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, CANCEL_RED),
+                ) { IconRes(R.drawable.ic_close, stringResource(R.string.cancel), CANCEL_RED) }
+                androidx.compose.material3.FilledIconButton(onClick = { onConfirm(storeId, parseEuros(total), otherItems, ticket) }, modifier = Modifier.size(48.dp)) {
+                    IconRes(R.drawable.ic_check, stringResource(R.string.checkout_confirm))
+                }
             }
-        },
-        dismissButton = {
-            androidx.compose.material3.OutlinedIconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(48.dp),
-                border = androidx.compose.foundation.BorderStroke(2.dp, CANCEL_RED),
-            ) { IconRes(R.drawable.ic_close, stringResource(R.string.cancel), CANCEL_RED) }
         },
     )
 }

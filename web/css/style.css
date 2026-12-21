@@ -181,8 +181,9 @@ body.mobile .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 .list .qty { color: var(--muted); font-size: var(--text-sm); }
 details.archived summary { cursor: pointer; color: var(--muted); margin: 8px 0 12px; }
 
+/* Petites fenêtres : contour couleur d'accent (0.6.22, demande de Greg). */
 dialog {
-  border: none; border-radius: 16px; padding: 24px; width: min(520px, calc(92vw / var(--zoom)));
+  border: 1.5px solid var(--primary); border-radius: 16px; padding: 24px; width: min(520px, calc(92vw / var(--zoom)));
   background: var(--surface); color: var(--text);
 }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
@@ -360,7 +361,7 @@ button.thumb { border: none; background: none; padding: 0 2px; cursor: zoom-in; 
 .browse-row .name { font-weight: 600; }
 .browse-row .sub { color: var(--muted); font-size: var(--text-sm); }
 button.round { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-size: 22px; line-height: 1; }
-.stepper { display: flex; align-items: center; gap: 8px; font-size: var(--text-md); }
+.stepper { display: flex; align-items: center; gap: 6px; font-size: var(--text-md); }
 .stepper span { min-width: 28px; text-align: center; }
 .stepper button { width: 34px; height: 34px; border-radius: 50%; padding: 0; border-color: var(--primary); color: var(--primary); font-size: 18px; }
 .stepper button.primary { background: var(--primary); color: var(--primary-text); }
@@ -529,7 +530,6 @@ button.link.strong { font-weight: 700; }
 /* 0.6.21 : mode de la liste, Passer en caisse flottant, boutons ronds, ligne Filtrer, Open Food Facts. */
 .mode-toggle.on { color: var(--primary); }
 button.fab.extended.checkout:disabled { background: var(--line); border-color: var(--line); color: var(--muted); box-shadow: none; cursor: default; }
-.dialog-actions.round { justify-content: space-between; }
 button.round-btn { width: 48px; height: 48px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
 button.round-btn.cancel { color: #d32f2f; border: 2px solid #d32f2f; background: none; }
 .store-line { display: flex; align-items: flex-end; gap: 8px; }
@@ -543,3 +543,16 @@ button.round-btn.cancel { color: #d32f2f; border: 2px solid #d32f2f; background:
 .nutri-a { background: #038141; } .nutri-b { background: #85bb2f; } .nutri-c { background: #fecb02; color: #1b1f1c !important; } .nutri-d { background: #ee8100; } .nutri-e { background: #e63e11; }
 .nova-1 { background: #00aa00; } .nova-2 { background: #ffcc00; color: #1b1f1c !important; } .nova-3 { background: #ff6600; } .nova-4 { background: #ff0000; }
 .checkout-total input { color: var(--primary); font-weight: 700; }
+
+/* 0.6.22 : pastille « 2 kg ▾ » (quantité et unité), petite fenêtre d'article, titres centrés. */
+.stepper button.qty-pill { width: auto; height: 32px; border-radius: 999px; padding: 0 9px; font-size: var(--text-sm); font-weight: 600; color: var(--text); border: 1px solid var(--primary); background: none; white-space: nowrap; }
+dialog h2.center, .center { text-align: center; }
+.center-line { display: flex; justify-content: center; margin: 8px 0; }
+.dialog-actions.spread { justify-content: space-between; }
+button.link.danger-text { color: var(--warn-text); }
+.unit-dialog { width: min(380px, calc(92vw / var(--zoom))); }
+.unit-dialog .chips { margin-top: 8px; }
+.item-dialog { min-width: 0; }
+ul.items li .item-label { -webkit-touch-callout: none; user-select: none; }
+.tab { padding-bottom: 72px; }
+.dialog-actions.round { justify-content: space-between; }

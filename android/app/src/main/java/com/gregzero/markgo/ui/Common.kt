@@ -260,7 +260,7 @@ fun leaveGuard(dirty: Boolean, onSave: () -> Unit, onLeave: () -> Unit): () -> U
     var asking by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = dirty) { asking = true }
     if (asking) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { asking = false },
             title = { Text(androidx.compose.ui.res.stringResource(R.string.unsaved_title)) },
             text = { Text(androidx.compose.ui.res.stringResource(R.string.unsaved_text)) },
@@ -276,4 +276,32 @@ fun leaveGuard(dirty: Boolean, onSave: () -> Unit, onLeave: () -> Unit): () -> U
         )
     }
     return { if (dirty) asking = true else onLeave() }
+}
+
+/**
+ * Petite fenêtre de MarkGo : l'AlertDialog de Material (coins arrondis, fond légèrement grisé), entourée d'un contour
+ * couleur d'accent (0.6.22, demande de Greg : « pour toutes les fenêtres comme ça »). Tout le module l'utilise à la place
+ * de androidx.compose.material3.AlertDialog.
+ */
+@Composable
+fun AlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: @Composable (() -> Unit)? = null,
+    icon: @Composable (() -> Unit)? = null,
+    title: @Composable (() -> Unit)? = null,
+    text: @Composable (() -> Unit)? = null,
+    properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(),
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = modifier.border(1.5.dp, androidx.compose.material3.MaterialTheme.colorScheme.primary, androidx.compose.material3.AlertDialogDefaults.shape),
+        dismissButton = dismissButton,
+        icon = icon,
+        title = title,
+        text = text,
+        properties = properties,
+    )
 }

@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.21";
+  const VERSION = "0.6.22";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -133,9 +133,9 @@
 
   /** Petites icônes Material (24 × 24) en couleur du texte. */
   const ICONS = {
-    // Mode de la liste (0.6.21) : case vide = Préparation, cochée = En course.
-    checkboxOn: "M19,3H5c-1.11,0 -2,0.9 -2,2v14c0,1.1 0.89,2 2,2h14c1.11,0 2,-0.9 2,-2V5c0,-1.1 -0.89,-2 -2,-2zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z",
-    checkboxOff: "M19,5v14H5V5h14m0,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2z",
+    // Mode de la liste (0.6.22, demande de Greg) : caddie vide = Préparation, caddie coché = En course.
+    cartOff: "M7,18c-1.1,0 -1.99,0.9 -1.99,2S5.9,22 7,22s2,-0.9 2,-2 -0.9,-2 -2,-2zM17,18c-1.1,0 -1.99,0.9 -1.99,2s0.89,2 1.99,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM7.17,14.75l0.03,-0.12 0.9,-1.63h7.45c0.75,0 1.41,-0.41 1.75,-1.03l3.86,-7.01L19.42,4h-0.01l-1.1,2 -2.76,5L8.53,11l-0.13,-0.27L6.16,6l-0.95,-2 -0.94,-2L1,2v2h2l3.6,7.59 -1.35,2.45c-0.16,0.28 -0.25,0.61 -0.25,0.96 0,1.1 0.9,2 2,2h12v-2L7.42,17c-0.13,0 -0.25,-0.11 -0.25,-0.25z",
+    cartOn: "M10.6,9.6L7.4,6.4l1.4,-1.4 1.8,1.8 4.6,-4.6 1.4,1.4zM7,18c-1.1,0 -1.99,0.9 -1.99,2S5.9,22 7,22s2,-0.9 2,-2 -0.9,-2 -2,-2zM17,18c-1.1,0 -1.99,0.9 -1.99,2s0.89,2 1.99,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM7.17,14.75l0.03,-0.12 0.9,-1.63h7.45c0.75,0 1.41,-0.41 1.75,-1.03l3.86,-7.01L19.42,4h-0.01l-1.1,2 -2.76,5L8.53,11l-0.13,-0.27L6.16,6l-0.95,-2 -0.94,-2L1,2v2h2l3.6,7.59 -1.35,2.45c-0.16,0.28 -0.25,0.61 -0.25,0.96 0,1.1 0.9,2 2,2h12v-2L7.42,17c-0.13,0 -0.25,-0.11 -0.25,-0.25z",
     close: "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z",
     check: "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z",
     // Ajout rapide (0.6.20) : un plus et un bonhomme qui court, comme ic_quick_add sur Android.
@@ -153,16 +153,29 @@
     plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
     save: "M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm3-10H5V5h10v4z",
   };
+  /** Petit + en bas à droite des icônes « nouveau… » (0.6.22). */
+  const ADD_BADGE = "M19.5,16h2v3h2.5v2h-2.5v3h-2v-3h-2.5v-2h2.5z";
+  /**
+   * Icône de ICONS ; « cardAdd », « storeAdd », « productAdd », « listAdd » : le picto de ce qu'on ajoute, réduit, avec
+   * un petit + (0.6.22, demande de Greg), comme ic_*_add sur Android.
+   */
   function svgIcon(name, size = 20) {
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("width", String(size));
     svg.setAttribute("height", String(size));
     svg.setAttribute("aria-hidden", "true");
+    const add = name.endsWith("Add") && name !== "quickAdd";
     const path = document.createElementNS(SVG, "path");
-    path.setAttribute("d", ICONS[name]);
+    path.setAttribute("d", ICONS[add ? name.slice(0, -3) : name]);
     path.setAttribute("fill", "currentColor");
-    svg.append(path);
+    if (add) {
+      path.setAttribute("transform", "scale(0.75)");
+      const plus = document.createElementNS(SVG, "path");
+      plus.setAttribute("d", ADD_BADGE);
+      plus.setAttribute("fill", "currentColor");
+      svg.append(path, plus);
+    } else svg.append(path);
     return svg;
   }
   /** Bouton retour rond, couleur d'accent, flèche couleur du fond (0.6.11, demande de Greg). Sans `onBack` : ferme le dialogue. */
@@ -1454,9 +1467,10 @@
     dialog.showModal();
   }
 
-  function photoSlot(label, hash, onChange, maxSide, small, aspect, { ticket = false, sides = ticket ? TICKET_SIDES : [] } = {}) {
+  function photoSlot(label, hash, onChange, maxSide, small, aspect, { ticket = false, sides = ticket ? TICKET_SIDES : [], camera = false } = {}) {
     const preview = el("div", { class: small ? "photo-slot small" : "photo-slot" }, "+");
-    const fileInput = el("input", { type: "file", accept: "image/*", hidden: true });
+    // `camera` : l'appareil photo directement sur téléphone (capture), sans le choix d'une image (ticket en caisse, 0.6.22).
+    const fileInput = el("input", { type: "file", accept: "image/*", hidden: true, ...(camera ? { capture: "environment" } : {}) });
     const editBtn = el("button", { type: "button", class: "link", hidden: !hash, title: "Recadrer, pivoter, réduire" }, "Retoucher");
     const removeBtn = el("button", { type: "button", class: "link", hidden: !hash }, "Retirer");
     let current = hash;
@@ -2020,16 +2034,24 @@
       draw();
     };
     const add = (p) => step(p, 1);
-    const stepper = (p) => {
-      const q = qty(p);
-      return el(
-        "div",
-        { class: "stepper" + (q > 0 ? "" : " zero") },
-        el("button", { type: "button", "aria-label": "Moins", disabled: q <= 0, onclick: () => step(p, -1) }, "−"),
-        el("span", {}, String(q).replace(".", ",")),
-        el("button", { type: "button", class: q > 0 ? null : "primary", "aria-label": "Plus", onclick: () => step(p, 1) }, "+"),
-      );
+    // Unité de l'article dans la liste : la ligne à prendre d'abord (0.6.22).
+    const unitOf = (p) => {
+      const lines = core.listItems(snapshot, listId).filter((i) => i.productId === p.id && !core.isPaid(snapshot, i));
+      return ((lines.find((i) => !i.checked) || lines[0]) || {}).unit || null;
     };
+    // Pastille « 2 kg ▾ » (0.6.22, demande de Greg) : régler la quantité et l'unité ; pas pour un passage en caisse.
+    const stepper = (p) =>
+      quantityStepper(qty(p), (delta) => step(p, delta), {
+        unit: target ? null : unitOf(p),
+        onQuantity: target
+          ? null
+          : async () => {
+              const r = await unitDialog(p.name, qty(p), unitOf(p));
+              if (!r) return;
+              await write(() => setInList(listId, p, r.quantity, r.unit));
+              draw();
+            },
+      });
     const photoOf = (p) => core.photo(snapshot, "products", p.id, "photo");
     const draw = () => {
       const all = core.sortedProducts(snapshot);
@@ -2132,7 +2154,7 @@
             "div",
             { class: "filter-line" },
             search,
-            el("button", { type: "button", class: "icon-button", title: "Nouvel article", "aria-label": "Nouvel article", onclick: () => editProduct(null, {}, (p) => addItem(listId, p, null, null)) }, svgIcon("plus")),
+            el("button", { type: "button", class: "icon-button", title: "Nouvel article", "aria-label": "Nouvel article", onclick: () => editProduct(null, {}, (p) => addItem(listId, p, null, null)) }, svgIcon("productAdd", 22)),
           )
         : search,
       createBtn,
@@ -2607,6 +2629,11 @@
               if (!shopping) return editItem(listId, item);
               if (!core.isPaid(snapshot, item)) write(() => core.setChecked(folder, deviceId, snapshot, history, listId, item, !item.checked));
             },
+            // Appui long (ou clic droit) : la petite fenêtre de l'article, aussi en course (0.6.22, demande de Greg).
+            oncontextmenu: (e) => {
+              e.preventDefault();
+              if (!readOnly) editItem(listId, item);
+            },
           },
           el("span", { class: "label" }, core.itemName(snapshot, item)),
           product && product.brand && el("span", { class: "qty" }, product.brand),
@@ -2671,7 +2698,7 @@
               },
               icon("card", card, 30),
             ),
-          // Préparation / En course : une case discrète à côté de la loupe (0.6.21, demande de Greg) ; cochée = En course.
+          // Préparation / En course : un caddie discret à côté de la loupe (0.6.22, demande de Greg) ; coché = En course.
           !meta.archived &&
             el(
               "button",
@@ -2682,7 +2709,7 @@
                 "aria-pressed": String(shopping),
                 onclick: () => (setShopping(listId, !shopping), renderLists()),
               },
-              svgIcon(shopping ? "checkboxOn" : "checkboxOff"),
+              svgIcon(shopping ? "cartOn" : "cartOff"),
             ),
           loupe,
           options,
@@ -2720,7 +2747,7 @@
             shopping && el("button", { type: "button", class: "fab extended checkout", disabled: basketCount === 0, onclick: () => checkoutDialog(listId) }, `Passer en caisse (${basketCount})`),
             shopping
               ? el("button", { type: "button", class: "fab", title: "Ajout rapide", "aria-label": "Ajout rapide", onclick: () => quickAdd(listId) }, svgIcon("quickAdd", 26))
-              : el("button", { type: "button", class: "fab", title: "Ajouter un article", "aria-label": "Ajouter un article", onclick: () => browseCatalog(listId, { create: true }) }, svgIcon("plus", 28)),
+              : el("button", { type: "button", class: "fab", title: "Ajouter un article", "aria-label": "Ajouter un article", onclick: () => browseCatalog(listId, { create: true }) }, svgIcon("productAdd", 28)),
           ),
       ),
     );
@@ -2754,6 +2781,16 @@
   }
 
   /** « − quantité + » de Parcourir (0.6.15) : un article absent est ajouté ; à zéro, ses lignes sortent de la liste. */
+  /** Pastille « 2 kg ▾ » de Parcourir (0.6.22) : quantité totale et unité ; les lignes en double sont fondues. */
+  async function setInList(listId, product, qty, unit) {
+    const path = `lists/${listId}`;
+    const lines = core.listItems(snapshot, listId).filter((i) => i.productId === product.id && !core.isPaid(snapshot, i));
+    if (!lines.length) return core.save(folder, path, core.create({ productId: product.id, quantity: qty === 1 ? null : qty, unit }));
+    const t = lines.find((i) => !i.checked) || lines[0];
+    for (const i of lines) if (i !== t) await core.remove(folder, path, i);
+    await core.save(folder, path, { ...t, quantity: qty === 1 && !unit ? null : qty, unit });
+  }
+
   async function stepInList(listId, product, delta) {
     const path = `lists/${listId}`;
     // Les lignes déjà payées (0.6.16) ne comptent pas : « + » ajoute une nouvelle ligne à acheter.
@@ -2829,13 +2866,15 @@
     const store = storeField(proposedStore(listId, meta));
     const cardBtn = el("button", { type: "button", class: "list-card", hidden: true });
     form.append(
-      dialogTitle("Passer en caisse"),
-      el("p", { class: "hint" }, taken.length ? `${plural(taken.length, "article", "articles")} : ${taken.map((i) => core.itemName(snapshot, i)).join(", ")}` : "Aucun article coché : cochez ce qui est dans le panier. Vous pouvez quand même noter ce passage."),
+      // Titre centré, puis seulement le nombre d'articles (0.6.22, demande de Greg).
+      el("h2", { class: "center" }, "Passer en caisse"),
+      el("p", { class: "hint center" }, taken.length ? plural(taken.length, "article", "articles") : "Aucun article coché : cochez ce qui est dans le panier. Vous pouvez quand même noter ce passage."),
       el("div", { class: "store-line" }, store, cardBtn),
       input("Total payé (€)", "total", "", { inputmode: "decimal", placeholder: "0,00" }),
       el("label", { class: "check" }, el("input", { type: "checkbox", name: "otherItems" }), " Le ticket contient aussi des articles hors liste"),
-      photoSlot("Photo du ticket", null, (k) => (photos.ticket = k), 0, true, null, { ticket: true }),
-      // Boutons ronds (0.6.21, demande de Greg) : croix rouge pour annuler, coche couleur d'accent pour valider.
+      // En caisse : directement l'appareil photo sur téléphone (0.6.22, demande de Greg).
+      photoSlot("Photo du ticket", null, (k) => (photos.ticket = k), 0, true, null, { ticket: true, camera: true }),
+      // Boutons ronds (0.6.21, demande de Greg) : croix rouge à gauche pour annuler, coche à droite pour valider (0.6.22).
       el(
         "div",
         { class: "dialog-actions round" },
@@ -3052,43 +3091,128 @@
     if (!$("edit-dialog").open) $("edit-dialog").showModal();
   }
 
+  /**
+   * Petite fenêtre d'un article de la liste (0.6.22, demande de Greg) : « − quantité + » comme dans Parcourir, la
+   * pastille « 2 kg ▾ » règle l'unité ; précision ; fiche de l'article et retrait. Enregistré à la fermeture si changé.
+   */
   function editItem(listId, item) {
     const product = core.ref(snapshot.products, item.productId);
-    const form = el("form", { method: "dialog", class: "editor" });
-    form.append(
-      dialogTitle(core.itemName(snapshot, item)),
-      product && el("p", { class: "hint" }, `Article du catalogue${product.category ? ` · ${product.category}` : ""}`),
-      !product && input("Nom", "name", item.name, { required: true }),
-      el("div", { class: "two" }, input("Quantité", "quantity", item.quantity == null ? "" : String(item.quantity).replace(".", ","), { inputmode: "decimal" }), input("Unité", "unit", item.unit)),
-      input("Précision (marque, taille…)", "notes", item.notes),
-      el(
-        "div",
-        { class: "dialog-actions" },
-        deleteButton(() => write(() => core.remove(folder, `lists/${listId}`, item))),
-        product && el("button", { type: "button", onclick: () => ($("edit-dialog").close(), openProduct(product.id)) }, "Fiche de l'article"),
-        !product && el("button", { type: "button", onclick: () => ($("edit-dialog").close(), editProduct(null, { name: item.name }, (p) => core.save(folder, `lists/${listId}`, { ...item, productId: p.id, name: null }))) }, "Ajouter au catalogue"),
-        el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
-        saveButton(),
-      ),
-    );
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const f = new FormData(form);
-      const value = (k) => (f.get(k) || "").toString().trim() || null;
-      $("edit-dialog").close();
-      await write(() =>
-        core.save(folder, `lists/${listId}`, {
-          ...item,
-          name: product ? item.name : value("name") || item.name,
-          quantity: parseQuantity(value("quantity")),
-          unit: value("unit"),
-          notes: value("notes"),
+    const dlg = $("edit-dialog");
+    const form = el("form", { method: "dialog", class: "editor item-dialog" });
+    let qty = item.quantity == null ? 1 : item.quantity;
+    let unit = item.unit || null;
+    let skip = false;
+    const nameField = product ? null : input("Nom", "name", item.name, { required: true });
+    const notesField = input("Précision (marque, taille…)", "notes", item.notes);
+    const stepBox = el("div", { class: "center-line" });
+    const drawStep = () =>
+      stepBox.replaceChildren(
+        quantityStepper(qty, (delta) => ((qty = Math.max(1, qty + delta)), drawStep()), {
+          unit,
+          minus: qty > 1,
+          // Fenêtre d'unité par-dessus celle-ci, qui reste ouverte.
+          onQuantity: async () => {
+            const r = await unitDialog(core.itemName(snapshot, item), qty, unit);
+            if (r) ((qty = r.quantity), (unit = r.unit));
+            drawStep();
+          },
         }),
       );
+    drawStep();
+    const save = () => {
+      if (skip) return;
+      const f = new FormData(form);
+      const value = (k) => (f.get(k) || "").toString().trim() || null;
+      const next = {
+        ...item,
+        name: product ? item.name : value("name") || item.name,
+        quantity: qty === 1 && item.quantity == null && !unit ? null : qty,
+        unit,
+        notes: value("notes"),
+      };
+      const same = ["name", "quantity", "unit", "notes"].every((k) => (next[k] ?? null) === (item[k] ?? null));
+      if (!same) write(() => core.save(folder, `lists/${listId}`, next));
+    };
+    const leave = (fn) => () => ((skip = true), dlg.close(), fn());
+    form.append(
+      el("h2", { class: "center" }, core.itemName(snapshot, item)),
+      ...(nameField ? [nameField] : []),
+      stepBox,
+      notesField,
+      el(
+        "div",
+        { class: "dialog-actions spread" },
+        product
+          ? el("button", { type: "button", class: "link", onclick: () => (save(), (skip = true), dlg.close(), openProduct(product.id)) }, "Fiche de l'article")
+          : el("button", { type: "button", class: "link", onclick: leave(() => editProduct(null, { name: item.name }, (p) => core.save(folder, `lists/${listId}`, { ...item, productId: p.id, name: null }))) }, "Ajouter au catalogue"),
+        el("button", { type: "button", class: "link danger-text", onclick: leave(() => write(() => core.remove(folder, `lists/${listId}`, item))) }, "Retirer de la liste"),
+      ),
+      el("div", { class: "dialog-actions" }, el("button", { type: "submit", class: "primary" }, "OK")),
+    );
+    form.addEventListener("submit", (e) => (e.preventDefault(), dlg.close()));
+    dlg.replaceChildren(form);
+    // Fermeture par OK, Échap ou à côté : on enregistre (sauf retrait ou passage à une autre fenêtre).
+    const onClose = () => {
+      if (!dlg.open) {
+        dlg.removeEventListener("close", onClose);
+        save();
+      }
+    };
+    dlg.addEventListener("close", onClose);
+    dlg.showModal();
+  }
+
+  /** « − quantité + » ; avec `onQuantity`, le nombre devient une pastille « 2 kg ▾ » (« 2 u ▾ » sans unité, 0.6.22). */
+  function quantityStepper(q, onStep, { unit = null, onQuantity = null, minus = q > 0 } = {}) {
+    return el(
+      "div",
+      { class: "stepper" + (q > 0 ? "" : " zero") },
+      el("button", { type: "button", "aria-label": "Moins", disabled: !minus, onclick: () => onStep(-1) }, "−"),
+      onQuantity && q > 0
+        ? el("button", { type: "button", class: "qty-pill", title: "Quantité et unité", onclick: onQuantity }, `${String(q).replace(".", ",")} ${unit || "u"} ▾`)
+        : el("span", {}, String(q).replace(".", ",")),
+      el("button", { type: "button", class: q > 0 ? null : "primary", "aria-label": "Plus", onclick: () => onStep(1) }, "+"),
+    );
+  }
+
+  /** Unités proposées d'un clic ; « u » = pièces, enregistré sans unité. */
+  const COMMON_UNITS = ["u", "kg", "g", "L", "cl", "lot"];
+  /** Réglage de la quantité et de l'unité (0.6.22) ; renvoie { quantity, unit } ou null. Fenêtre à part, par-dessus. */
+  function unitDialog(title, q, unit) {
+    return new Promise((resolve) => {
+      const dlg = el("dialog", { class: "unit-dialog" });
+      const qtyField = input("Quantité", "quantity", String(q).replace(".", ","), { inputmode: "decimal", autofocus: true });
+      const unitField = input("Unité", "unit", unit || "");
+      const unitInput = unitField.querySelector("input");
+      const chips = el(
+        "div",
+        { class: "chips" },
+        COMMON_UNITS.map((c) => el("button", { type: "button", class: "chip", onclick: () => ((unitInput.value = c === "u" ? "" : c), mark()) }, c)),
+      );
+      const mark = () => chips.querySelectorAll("button").forEach((b) => b.classList.toggle("selected", (b.textContent === "u" ? "" : b.textContent) === unitInput.value.trim()));
+      unitInput.addEventListener("input", mark);
+      mark();
+      let result = null;
+      const form = el(
+        "form",
+        { method: "dialog", class: "editor" },
+        el("h2", { class: "center" }, title),
+        el("div", { class: "two" }, qtyField, unitField),
+        chips,
+        el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: () => dlg.close() }, "Annuler"), el("button", { type: "submit", class: "primary" }, "OK")),
+      );
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const n = parseQuantity(qtyField.querySelector("input").value);
+        if (!n) return;
+        result = { quantity: n, unit: unitInput.value.trim() || null };
+        dlg.close();
+      });
+      dlg.addEventListener("close", () => (dlg.remove(), resolve(result)));
+      dlg.append(form);
+      document.body.append(dlg);
+      dlg.showModal();
     });
-    $("edit-dialog").replaceChildren(form);
-    guardEditor(form);
-    $("edit-dialog").showModal();
   }
 
   function editList(list) {
@@ -3716,6 +3840,8 @@
   $("btn-pick").addEventListener("click", pick);
   $("btn-change").addEventListener("click", pick);
   $("btn-refresh").addEventListener("click", () => refresh());
+  // Boutons flottants « nouveau… » : le picto de ce qu'on ajoute avec un petit + (0.6.22, demande de Greg).
+  for (const [id, name] of [["btn-new-card", "cardAdd"], ["btn-new-store", "storeAdd"], ["btn-new-product", "productAdd"], ["btn-new-list", "listAdd"]]) $(id).append(svgIcon(name, 28));
   $("btn-new-card").addEventListener("click", () => editCard(null));
   $("btn-new-store").addEventListener("click", () => editStore(null));
   $("btn-new-product").addEventListener("click", () => editProduct(null));

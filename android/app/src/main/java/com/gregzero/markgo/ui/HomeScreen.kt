@@ -30,7 +30,6 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -267,16 +266,16 @@ fun HomeScreen(
             if (!readOnly) {
                 when (tab) {
                     Tab.Cards -> FloatingActionButton(onClick = actions.onAddCard) {
-                        IconRes(R.drawable.ic_add, stringResource(R.string.action_add_card))
+                        IconRes(R.drawable.ic_card_add, stringResource(R.string.action_add_card))
                     }
                     Tab.Stores -> FloatingActionButton(onClick = actions.onAddStore) {
-                        IconRes(R.drawable.ic_add, stringResource(R.string.action_add_store))
+                        IconRes(R.drawable.ic_store_add, stringResource(R.string.action_add_store))
                     }
                     Tab.Products -> FloatingActionButton(onClick = actions.onAddProduct) {
-                        IconRes(R.drawable.ic_add, stringResource(R.string.action_add_product))
+                        IconRes(R.drawable.ic_product_add, stringResource(R.string.action_add_product))
                     }
                     Tab.Lists -> if (!actions.listsHistory) FloatingActionButton(onClick = { newList = true }) {
-                        IconRes(R.drawable.ic_add, stringResource(R.string.list_new_title))
+                        IconRes(R.drawable.ic_list_add, stringResource(R.string.list_new_title))
                     }
                 }
             }

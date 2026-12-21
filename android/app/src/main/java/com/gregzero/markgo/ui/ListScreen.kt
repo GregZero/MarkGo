@@ -1,6 +1,7 @@
 package com.gregzero.markgo.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -88,6 +88,8 @@ class ListActions(
     val onSetLayout: (BrowseLayout) -> Unit = {},
     /** « − quantité + » de Parcourir (0.6.15). */
     val onStep: (Product, Double) -> Unit = { _, _ -> },
+    /** Pastille « 2 kg ▾ » de Parcourir : quantité totale et unité d'un article (0.6.22). */
+    val onSetQuantity: (Product, Double, String?) -> Unit = { _, _, _ -> },
     /** Passer en caisse (0.6.15) : magasin, total, articles hors liste, photo du ticket. */
     val onCheckout: (String?, Double?, Boolean, String?) -> Unit = { _, _, _, _ -> },
     val onAddTicket: PhotoInput = { _, _ -> },
@@ -201,11 +203,11 @@ fun ListScreen(
                 // Barre du haut (0.6.16, demande de Greg) : [Passer en caisse (n)] [carte du magasin] [loupe] [⋮], le menu
                 // restant fixe et à droite comme sur les autres écrans.
                 actions = {
-                    // Préparation / En course : une case discrète à côté de la loupe (0.6.21, demande de Greg) ; cochée = En course.
+                    // Préparation / En course : un caddie discret à côté de la loupe (0.6.22, demande de Greg) ; coché = En course.
                     if (!list.archived) {
                         IconButton(onClick = { actions.onSetShopping(!shopping) }) {
                             IconRes(
-                                if (shopping) R.drawable.ic_checkbox_on else R.drawable.ic_checkbox_off,
+                                if (shopping) R.drawable.ic_cart_on else R.drawable.ic_cart_off,
                                 stringResource(if (shopping) R.string.list_mode_shopping_on else R.string.list_mode_shopping_off),
                                 if (shopping) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified,
                             )
@@ -270,7 +272,7 @@ fun ListScreen(
                             IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan))
                         }
                         androidx.compose.material3.FloatingActionButton(onClick = { adding = true }) {
-                            IconRes(R.drawable.ic_add, stringResource(R.string.list_add_product))
+                            IconRes(R.drawable.ic_product_add, stringResource(R.string.list_add_product))
                         }
                     }
                 }
@@ -320,8 +322,10 @@ fun ListScreen(
                 items(group, key = { it.id }) { item ->
                     ItemRow(
                         snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
-                        // En course, un appui sur la ligne coche ou décoche ; en préparation, il ouvre l'article.
+                        // En course, un appui sur la ligne coche ou décoche, un appui long ouvre l'article (0.6.22) ; en
+                        // préparation, un appui l'ouvre.
                         onClick = { if (!readOnly) { if (shopping) actions.onCheck(item.id, !item.checked) else editing = item.id } },
+                        onLongClick = { if (!readOnly) editing = item.id },
                         onPhoto = { viewing = it }, large = shopping,
                     )
                 }
@@ -331,8 +335,10 @@ fun ListScreen(
                 items(shownBasket, key = { it.id }) { item ->
                     ItemRow(
                         snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
-                        // En course, un appui sur la ligne coche ou décoche ; en préparation, il ouvre l'article.
+                        // En course, un appui sur la ligne coche ou décoche, un appui long ouvre l'article (0.6.22) ; en
+                        // préparation, un appui l'ouvre.
                         onClick = { if (!readOnly) { if (shopping) actions.onCheck(item.id, !item.checked) else editing = item.id } },
+                        onLongClick = { if (!readOnly) editing = item.id },
                         onPhoto = { viewing = it }, large = shopping,
                     )
                 }
@@ -347,7 +353,7 @@ fun ListScreen(
                     }
                     ItemRow(
                         snapshot, item, !readOnly, loadPhoto, onCheck = { if (it) actions.onCheck(item.id, true) else uncheckPaid = item.id },
-                        onClick = { if (!readOnly && !shopping) editing = item.id }, onPhoto = { viewing = it },
+                        onClick = { if (!readOnly && !shopping) editing = item.id }, onLongClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it },
                         paidLink = link, large = shopping,
                     )
                 }
@@ -357,10 +363,14 @@ fun ListScreen(
 
     if (adding && editable) {
         // Choisir un article (recherche, rayon) ou le créer s'il n'existe pas ; « − quantité + » sur chaque ligne.
-        val quantities = items.filter { it.productId != null && !snapshot.isPaid(it) }.groupBy { it.productId!! }.mapValues { (_, l) -> l.sumOf { it.quantity ?: 1.0 } }
+        val toBuy = items.filter { it.productId != null && !snapshot.isPaid(it) }.groupBy { it.productId!! }
+        val quantities = toBuy.mapValues { (_, l) -> l.sumOf { it.quantity ?: 1.0 } }
+        val units = toBuy.mapValues { (_, l) -> (l.firstOrNull { !it.checked } ?: l.first()).unit }
         BrowseDialog(
             snapshot, list.name, quantities, loadPhoto,
             onStep = actions.onStep,
+            units = units,
+            onSetQuantity = actions.onSetQuantity,
             layout = actions.layout,
             onLayout = actions.onSetLayout,
             onDismiss = { adding = false },
@@ -442,6 +452,7 @@ fun ListScreen(
 }
 
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ItemRow(
     snapshot: Snapshot,
@@ -451,6 +462,7 @@ private fun ItemRow(
     onCheck: (Boolean) -> Unit,
     onClick: () -> Unit,
     onPhoto: (Pair<String, String>) -> Unit,
+    onLongClick: () -> Unit = onClick,
     /** Article déjà payé : « Payé le 19 déc. · Magasin › », qui ouvre le passage en caisse (0.6.16). */
     paidLink: Pair<String, () -> Unit>? = null,
     /** Mode En course (0.6.20) : grosse case et texte plus grand. */
@@ -460,7 +472,7 @@ private fun ItemRow(
     val photo = product?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it.id, PhotoSlot.PHOTO) }
     val detail = listOfNotNull(product?.brand, quantityText(item.quantity, item.unit), item.notes).joinToString(" · ")
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
         // Cases à cocher seulement en course (0.6.21, demande de Greg) ; en préparation, la liste à remplir.
         leadingContent = if (large) {
             { Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled, modifier = Modifier.scale(1.5f).padding(4.dp)) }
@@ -623,55 +635,69 @@ fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: Str
 /** Préfixe du choix « nouvelle liste » renvoyé par [AddToListDialog]. */
 const val NEW_LIST_PREFIX = "\u0000new:"
 
-/** Modification d'un article de la liste : quantité, unité, précision ; retrait. */
+/**
+ * Petite fenêtre d'un article de la liste (0.6.22, demande de Greg) : « − quantité + » comme dans Parcourir, la pastille
+ * « 2 kg ▾ » règle l'unité ; précision ; accès à la fiche et retrait. Enregistré à la fermeture si quelque chose a changé.
+ */
 @Composable
 private fun ItemDialog(snapshot: Snapshot, stored: Stored<MarkGoItem>, actions: ListActions, onDismiss: () -> Unit) {
     val item = stored.value
     val product = snapshot.product(item.productId)
     var name by rememberSaveable(item.id) { mutableStateOf(item.name ?: "") }
-    var qty by rememberSaveable(item.id) { mutableStateOf(item.quantity?.let { quantityText(it, null) } ?: "") }
-    var unit by rememberSaveable(item.id) { mutableStateOf(item.unit ?: "") }
+    var qty by rememberSaveable(item.id) { mutableStateOf(item.quantity ?: 1.0) }
+    var unit by rememberSaveable(item.id) { mutableStateOf(item.unit) }
     var notes by rememberSaveable(item.id) { mutableStateOf(item.notes ?: "") }
+    var unitDialog by rememberSaveable(item.id) { mutableStateOf(false) }
+    fun close() {
+        val changed = item.copy(
+            name = if (product == null) name.clean() ?: item.name else item.name,
+            quantity = qty.takeIf { it != 1.0 || item.quantity != null || unit != null },
+            unit = unit,
+            notes = notes.clean(),
+        )
+        onDismiss()
+        if (changed != item) actions.onSaveItem(changed, stored)
+    }
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(snapshot.itemName(item)) },
+        onDismissRequest = ::close,
+        title = { Text(snapshot.itemName(item), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (product == null) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.product_name)) }, singleLine = true)
-                    TextButton(onClick = { onDismiss(); actions.onAddToCatalogue(stored) }) { Text(stringResource(R.string.list_add_to_catalogue)) }
-                } else {
-                    TextButton(onClick = { onDismiss(); actions.onOpenProduct(product.id) }) { Text(stringResource(R.string.list_open_product)) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = qty, onValueChange = { qty = it }, label = { Text(stringResource(R.string.list_qty)) }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f),
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    QuantityStepper(
+                        qty,
+                        onMinus = { qty = (qty - 1.0).coerceAtLeast(1.0) },
+                        onPlus = { qty += 1.0 },
+                        unit = unit,
+                        onQuantity = { unitDialog = true },
+                        minusEnabled = qty > 1.0,
                     )
-                    OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text(stringResource(R.string.list_unit)) }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(stringResource(R.string.list_item_notes)) }, singleLine = true)
-                TextButton(onClick = { onDismiss(); actions.onDeleteItem(stored) }) {
-                    Text(stringResource(R.string.list_remove_item), color = MaterialTheme.colorScheme.error)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    if (product == null) {
+                        TextButton(onClick = { onDismiss(); actions.onAddToCatalogue(stored) }) { Text(stringResource(R.string.list_add_to_catalogue)) }
+                    } else {
+                        TextButton(onClick = { close(); actions.onOpenProduct(product.id) }) { Text(stringResource(R.string.list_open_product)) }
+                    }
+                    TextButton(onClick = { onDismiss(); actions.onDeleteItem(stored) }) {
+                        Text(stringResource(R.string.list_remove_item), color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                onDismiss()
-                actions.onSaveItem(
-                    item.copy(
-                        name = if (product == null) name.clean() ?: item.name else item.name,
-                        quantity = parseQuantity(qty),
-                        unit = unit.clean(),
-                        notes = notes.clean(),
-                    ),
-                    stored,
-                )
-            }) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        confirmButton = { TextButton(onClick = ::close) { Text(stringResource(R.string.ok)) } },
     )
+    if (unitDialog) {
+        UnitDialog(snapshot.itemName(item), qty, unit, onDismiss = { unitDialog = false }) { q, u ->
+            unitDialog = false
+            qty = q
+            unit = u
+        }
+    }
 }
 
 /** Création ([list] nulle) ou modification du nom et du magasin d'une liste. */

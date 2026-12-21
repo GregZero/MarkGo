@@ -32,7 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -350,6 +349,8 @@ internal fun PhotoSlot(
     /** Largeur / hauteur du cadre ; [whole] : photo entière, sans rognage (articles, 0.6.10). */
     aspect: Float = 1.586f,
     whole: Boolean = false,
+    /** Sans photo, un appui ouvre directement l'appareil photo, sans le choix d'une image (ticket en caisse, 0.6.22). */
+    cameraOnly: Boolean = false,
     onChange: (String?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -373,7 +374,9 @@ internal fun PhotoSlot(
                 PhotoThumb(hash, loadPhoto, Modifier.fillMaxWidth(), aspect, whole) { viewer = true }
             } else {
                 Surface(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(aspect).clickable { menu = true },
+                    modifier = Modifier.fillMaxWidth().aspectRatio(aspect).clickable {
+                        if (cameraOnly) cameraPermission.launch(Manifest.permission.CAMERA) else menu = true
+                    },
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {

@@ -4,6 +4,18 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.22] - 2026-12-21
+
+Retours de Greg sur la 0.6.21 (Android et web).
+
+### Modifié
+- Listes : en Préparation, un appui sur un article ouvre une petite fenêtre avec « − quantité + » comme dans Parcourir, la précision, « Fiche de l'article » et « Retirer de la liste » ; enregistrée à la fermeture. En course, un appui long (clic droit sur le web) ouvre la même fenêtre, l'appui simple coche toujours.
+- Quantités : le nombre devient une pastille « 2 kg ▾ » (« 2 u ▾ » sans unité) qui règle la quantité et l'unité (u, kg, g, L, cl, lot ou autre), dans la fenêtre d'article et dans Parcourir. Sans unité, rien n'est écrit dans le fichier.
+- Boutons « nouveau… » : le picto de ce qu'on ajoute avec un petit + (carte, magasin, sac des articles, liste), en boutons flottants discrets sur tous les écrans, y compris le + d'une liste et l'icône « Nouvel article » de Parcourir. Sur le web, « + Nouvelle carte », « + Nouveau magasin »… deviennent eux aussi des boutons flottants.
+- Mode de la liste : un caddie à côté de la loupe, vide en Préparation, coché en course.
+- Petites fenêtres : contour couleur d'accent.
+- Passer en caisse : titre centré, seulement le nombre d'articles, croix rouge à gauche et coche à droite ; la photo du ticket ouvre directement l'appareil photo (sur téléphone). Ailleurs, le choix entre prendre une photo et choisir une image reste.
+
 ## [0.6.21] - 2026-12-20
 
 Retours de Greg sur la 0.6.20 (Android et web).

@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardOptions
@@ -208,8 +207,13 @@ internal fun BrowseDialog(
     storeType: String? = null,
     /** Petite icône sur la ligne « Filtrer » : créer directement un article, fiche complète (0.6.21). */
     onNewProduct: (() -> Unit)? = null,
+    /** Unité de chaque article présent dans la liste (absente : pièces). */
+    units: Map<String, String?> = emptyMap(),
+    /** Pastille « 2 kg ▾ » : régler la quantité et l'unité d'un article de la liste (0.6.22). */
+    onSetQuantity: ((Product, Double, String?) -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var unitFor by remember { mutableStateOf<Product?>(null) }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var added by rememberSaveable { mutableIntStateOf(0) }
     var open by rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -263,7 +267,7 @@ internal fun BrowseDialog(
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = if (onNewProduct != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     SearchField(query, { query = it }, stringResource(R.string.browse_filter), Modifier.weight(1f))
                     if (onNewProduct != null) {
-                        IconButton(onClick = onNewProduct) { IconRes(R.drawable.ic_add, stringResource(R.string.product_new_title)) }
+                        IconButton(onClick = onNewProduct) { IconRes(R.drawable.ic_product_add, stringResource(R.string.product_new_title)) }
                     }
                 }
                 if (layout != BrowseLayout.SECTIONS) {
@@ -303,7 +307,7 @@ internal fun BrowseDialog(
                                     },
                                     headlineContent = { Text(p.name) },
                                     supportingContent = listOfNotNull(p.brand, p.defaultUnit).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
-                                    trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }) },
+                                    trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }, units[p.id], onSetQuantity?.let { { unitFor = p } }) },
                                 )
                                 HorizontalDivider()
                             }
@@ -362,7 +366,7 @@ internal fun BrowseDialog(
                                     ListItem(
                                         leadingContent = { EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, photo(p), loadPhoto, height = 36.dp, bgColor = p.bgColor) },
                                         headlineContent = { Text(p.name) },
-                                        trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }) },
+                                        trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }, units[p.id], onSetQuantity?.let { { unitFor = p } }) },
                                     )
                                 }
                             }
@@ -373,6 +377,12 @@ internal fun BrowseDialog(
         }
     }
     viewing?.let { (ph, name) -> PhotoViewer(ph, loadPhoto, name, onDismiss = { viewing = null }) }
+    unitFor?.let { p ->
+        UnitDialog(p.name, qty(p), units[p.id], onDismiss = { unitFor = null }) { q, u ->
+            unitFor = null
+            onSetQuantity?.invoke(p, q, u)
+        }
+    }
 }
 
 /** Vignette de la grille : photo (ou initiale), nom, quantité ; cadre et coche verts si l'article est dans la liste. */
@@ -416,24 +426,92 @@ private fun GridTile(p: Product, photo: String?, quantity: Double, loadPhoto: Ph
     }
 }
 
-/** « − quantité + » : la quantité présente dans la liste, 0 si l'article n'y est pas (0.6.15). */
+/**
+ * « − quantité + » : la quantité présente dans la liste, 0 si l'article n'y est pas (0.6.15). Avec [onQuantity], le
+ * nombre devient une pastille « 2 kg ▾ » (« 2 u ▾ » sans unité) qui ouvre le réglage de la quantité et de l'unité
+ * (0.6.22, demande de Greg).
+ */
 @Composable
-internal fun QuantityStepper(quantity: Double, onMinus: () -> Unit, onPlus: () -> Unit) {
+internal fun QuantityStepper(
+    quantity: Double,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    unit: String? = null,
+    onQuantity: (() -> Unit)? = null,
+    minusEnabled: Boolean = quantity > 0.0,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedIconButton(onClick = onMinus, enabled = quantity > 0.0) { Text("−", style = MaterialTheme.typography.titleMedium) }
-        Text(
-            quantityText(quantity, null).orEmpty(),
-            style = MaterialTheme.typography.titleMedium,
-            color = if (quantity > 0.0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.widthIn(min = 28.dp).padding(horizontal = 4.dp),
-        )
+        OutlinedIconButton(onClick = onMinus, enabled = minusEnabled) { Text("−", style = MaterialTheme.typography.titleMedium) }
+        if (onQuantity != null && quantity > 0.0) {
+            Surface(
+                onClick = onQuantity,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                modifier = Modifier.padding(horizontal = 4.dp),
+            ) {
+                Text(
+                    unitLabel(quantity, unit) + " ▾",
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+        } else {
+            Text(
+                quantityText(quantity, null).orEmpty(),
+                style = MaterialTheme.typography.titleMedium,
+                color = if (quantity > 0.0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.widthIn(min = 28.dp).padding(horizontal = 4.dp),
+            )
+        }
         if (quantity > 0.0) {
             OutlinedIconButton(onClick = onPlus) { Text("+", style = MaterialTheme.typography.titleMedium) }
         } else {
             FilledIconButton(onClick = onPlus) { Text("+", style = MaterialTheme.typography.titleMedium) }
         }
     }
+}
+
+/** « 2 kg », et « 2 u » quand il n'y a pas d'unité (pièces) : le « u » n'est qu'un affichage, rien n'est écrit (0.6.22). */
+internal fun unitLabel(quantity: Double, unit: String?): String = quantityText(quantity, unit?.takeIf { it.isNotBlank() } ?: "u").orEmpty()
+
+/** Unités proposées d'un appui ; « u » = pièces, enregistré sans unité. */
+private val COMMON_UNITS = listOf("u", "kg", "g", "L", "cl", "lot")
+
+/** Réglage de la quantité et de l'unité, ouvert par la pastille « 2 kg ▾ » (0.6.22, demande de Greg). */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun UnitDialog(title: String, quantity: Double, unit: String?, onDismiss: () -> Unit, onSave: (Double, String?) -> Unit) {
+    var qty by rememberSaveable { mutableStateOf(quantityText(quantity, null).orEmpty()) }
+    var u by rememberSaveable { mutableStateOf(unit.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = qty, onValueChange = { qty = it }, label = { Text(stringResource(R.string.list_qty)) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal), modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(value = u, onValueChange = { u = it }, label = { Text(stringResource(R.string.list_unit)) }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    COMMON_UNITS.forEach { c ->
+                        val value = if (c == "u") "" else c
+                        androidx.compose.material3.FilterChip(selected = u.trim() == value, onClick = { u = value }, label = { Text(c) })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(parseQuantity(qty) ?: quantity, u.clean()) }, enabled = parseQuantity(qty) != null) {
+                Text(stringResource(R.string.ok))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 /** Séparation avant les rayons qui ne sont pas liés au type du magasin de la liste (0.6.11). */

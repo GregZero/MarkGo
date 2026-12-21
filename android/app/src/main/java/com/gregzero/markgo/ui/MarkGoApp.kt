@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -322,6 +321,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         layout = state.layouts[LayoutScreen.BROWSE] ?: BrowseLayout.ROWS,
                         onSetLayout = { vm.setLayout(LayoutScreen.BROWSE, it) },
                         onStep = { product, delta -> vm.stepInList(id, product, delta) },
+                        onSetQuantity = { product, q, unit -> vm.setInList(id, product, q, unit) },
                         onCheckout = { storeId, total, otherItems, ticket -> vm.checkout(id, storeId, total, otherItems, ticket) },
                         onOpenCheckout = { vm.navigate(Screen.Checkout(it, id)) },
                         onCreateStore = vm::createStore,
@@ -461,7 +461,7 @@ private fun Centered(content: @Composable () -> Unit) {
 @Composable
 private fun ImportZipDialog(onDismiss: () -> Unit, onImport: (com.gregzero.markgo.core.FolderImport.Mode) -> Unit) {
     var armed by remember { mutableStateOf(false) }
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(androidx.compose.ui.res.stringResource(R.string.import_zip_title)) },
         text = {

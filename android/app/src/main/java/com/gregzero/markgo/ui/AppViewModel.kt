@@ -558,6 +558,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * « − quantité + » de Parcourir (0.6.15) : change de [delta] la quantité de [product] dans la liste. Un article absent
      * est ajouté ; à zéro ou moins, ses lignes sortent de la liste.
      */
+    /**
+     * Pastille « 2 kg ▾ » de Parcourir (0.6.22) : la quantité totale à acheter de [product] devient [quantity], avec
+     * [unit] (null = pièces). Les lignes en double sont fondues dans la première.
+     */
+    fun setInList(listId: String, product: Product, quantity: Double, unit: String?) {
+        val snapshot = (_state.value.folder as? FolderState.Ready)?.snapshot ?: return
+        val folderItems = snapshot.lists[listId]?.items ?: return
+        val lines = snapshot.listItems(listId).filter { it.productId == product.id && !snapshot.isPaid(it) }
+        val now = Timestamps.now()
+        if (lines.isEmpty()) {
+            val item = ListItem(id = newId(), productId = product.id, quantity = quantity.takeIf { it != 1.0 }, unit = unit, createdAt = now, updatedAt = now)
+            optimistic(null, { it.withItem(listId, Stored(item)) }) { folder!!.saveItem(listId, item) }
+            return
+        }
+        val target = lines.firstOrNull { !it.checked } ?: lines.first()
+        lines.filter { it.id != target.id }.mapNotNull { folderItems[it.id] }.forEach { deleteItem(listId, it) }
+        val stored = folderItems[target.id] ?: return
+        saveItem(listId, target.copy(quantity = quantity.takeIf { it != 1.0 || unit != null }, unit = unit), stored)
+    }
+
     fun stepInList(listId: String, product: Product, delta: Double) {
         val snapshot = (_state.value.folder as? FolderState.Ready)?.snapshot ?: return
         val folderItems = snapshot.lists[listId]?.items ?: return
