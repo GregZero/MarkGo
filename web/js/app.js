@@ -499,7 +499,7 @@
     const t = $("toast");
     t.replaceChildren(message);
     if (action) t.append(el("button", { type: "button", onclick: () => ((t.hidden = true), action.run()) }, action.label));
-    t.className = isError ? "toast error" : "toast";
+    t.className = `toast${isError ? " error" : ""}${action ? " with-action" : ""}`;
     t.hidden = false;
     clearTimeout(toast.timer);
     toast.timer = setTimeout(() => (t.hidden = true), isError ? 8000 : 5000);

@@ -589,3 +589,6 @@ body.mobile button#btn-swipe-list { bottom: calc(144px + env(safe-area-inset-bot
 #btn-swipe-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tab-products { padding-bottom: 130px; }
 .toast button { margin-left: 14px; padding: 4px 12px; background: none; color: inherit; border-color: currentColor; font-weight: 600; }
+.toast { width: max-content; }
+/* Au-dessus des boutons flottants de l'onglet Articles, qui restent visibles. */
+body.mobile .toast.with-action { bottom: calc(196px + env(safe-area-inset-bottom)); }
