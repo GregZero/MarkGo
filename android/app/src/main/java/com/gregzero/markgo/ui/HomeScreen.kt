@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -28,6 +29,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -43,6 +49,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Card as MarkGoCard
@@ -98,7 +105,18 @@ class HomeActions(
     val listsHistory: Boolean = false,
     val onSetListsHistory: (Boolean) -> Unit = {},
     val onOpenCheckout: (String) -> Unit = {},
-    val onAddToList: (String, Product) -> Unit,
+    /** Appui long dans un onglet (0.6.23) : ouvre directement la modification. */
+    val onEditCard: (String) -> Unit = {},
+    val onEditStore: (String) -> Unit = {},
+    val onEditProduct: (String) -> Unit = {},
+    val onSaveList: (com.gregzero.markgo.core.Stored<ShoppingList>, String, String?) -> Unit = { _, _, _ -> },
+    /** Glisser un article vers la droite (0.6.23) : liste choisie, choix (ou création), ajout, message et annulation. */
+    val swipeListId: String? = null,
+    val onSetSwipeList: (String, Product?) -> Unit = { _, _ -> },
+    val onSwipe: (String, Product) -> Unit = { _, _ -> },
+    val swipeNotice: SwipeNotice? = null,
+    val onSwipeNoticeShown: (SwipeNotice) -> Unit = {},
+    val onUndoSwipe: (SwipeNotice) -> Unit = {},
     val onOpenProblems: () -> Unit,
     val onExport: () -> Unit,
     val onOpenPerformance: () -> Unit,
@@ -134,11 +152,28 @@ fun HomeScreen(
     loadPhoto: PhotoLoader,
     /** Listes en cours, la dernière utilisée en premier. */
     lists: List<ShoppingList> = emptyList(),
-    lastListId: String? = null,
     /** Historique, pour les ouvertures des cartes (0.6.11). */
     history: com.gregzero.markgo.core.History = com.gregzero.markgo.core.History.EMPTY,
 ) {
-    var addToList by remember { mutableStateOf<Product?>(null) }
+    // Liste des articles glissés : null si aucune n'est choisie, ou si elle a été archivée ou supprimée.
+    val swipeList = lists.firstOrNull { it.id == actions.swipeListId }
+    // Choix de cette liste : par son bouton flottant, ou au premier glissement (l'article attend alors le choix).
+    var pickSwipeList by remember { mutableStateOf(false) }
+    var swiped by remember { mutableStateOf<Product?>(null) }
+    var editList by rememberSaveable { mutableStateOf<String?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    actions.swipeNotice?.let { notice ->
+        val message = if (notice.quantity == null) stringResource(R.string.added_to_list, notice.product.name, notice.listName)
+        else stringResource(R.string.swipe_quantity, notice.product.name, notice.quantity, notice.listName)
+        val undo = stringResource(R.string.cancel)
+        androidx.compose.runtime.LaunchedEffect(notice) {
+            try {
+                if (snackbar.showSnackbar(message, undo, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) actions.onUndoSwipe(notice)
+            } finally {
+                actions.onSwipeNoticeShown(notice)
+            }
+        }
+    }
     var menu by remember { mutableStateOf(false) }
     var submenu by remember { mutableStateOf<String?>(null) }
     var newList by rememberSaveable { mutableStateOf(false) }
@@ -262,6 +297,7 @@ fun HomeScreen(
                 }
             }
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             if (!readOnly) {
                 when (tab) {
@@ -271,8 +307,29 @@ fun HomeScreen(
                     Tab.Stores -> FloatingActionButton(onClick = actions.onAddStore) {
                         IconRes(R.drawable.ic_store_add, stringResource(R.string.action_add_store))
                     }
-                    Tab.Products -> FloatingActionButton(onClick = actions.onAddProduct) {
-                        IconRes(R.drawable.ic_product_add, stringResource(R.string.action_add_product))
+                    Tab.Products -> Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // Liste où vont les articles glissés vers la droite (0.6.23, demande de Greg).
+                        if (snapshot.activeProducts().isNotEmpty()) {
+                            SmallFloatingActionButton(onClick = { pickSwipeList = true }, containerColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                                Row(
+                                    Modifier.padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    IconRes(R.drawable.ic_list, stringResource(R.string.swipe_list_title), MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        swipeList?.name ?: stringResource(R.string.swipe_list_none),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 180.dp),
+                                    )
+                                }
+                            }
+                        }
+                        FloatingActionButton(onClick = actions.onAddProduct) {
+                            IconRes(R.drawable.ic_product_add, stringResource(R.string.action_add_product))
+                        }
                     }
                     Tab.Lists -> if (!actions.listsHistory) FloatingActionButton(onClick = { newList = true }) {
                         IconRes(R.drawable.ic_list_add, stringResource(R.string.list_new_title))
@@ -310,13 +367,15 @@ fun HomeScreen(
             )
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 88.dp),
+                contentPadding = PaddingValues(bottom = if (tab == Tab.Products) 144.dp else 88.dp),
             ) {
                 item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { banners() } }
                 when (tab) {
-                    Tab.Cards -> cards(snapshot, history, query, filter, actions.cardDisplay, actions.onSetCardDisplay, style("cards"), labels, actions.onOpenCard)
-                    Tab.Stores -> stores(snapshot, query, filter, style("stores"), display("stores").info, labels, actions.onOpenStore)
-                    Tab.Products -> products(snapshot, query, filter, style("products"), display("products").info, labels, actions.onOpenProduct) { addToList = it }
+                    Tab.Cards -> cards(snapshot, history, query, filter, actions.cardDisplay, actions.onSetCardDisplay, style("cards"), labels, actions.onOpenCard, actions.onEditCard.takeUnless { readOnly })
+                    Tab.Stores -> stores(snapshot, query, filter, style("stores"), display("stores").info, labels, actions.onOpenStore, actions.onEditStore.takeUnless { readOnly })
+                    Tab.Products -> products(snapshot, query, filter, style("products"), display("products").info, labels, actions.onOpenProduct, actions.onEditProduct.takeUnless { readOnly },
+                        onSwipe = if (readOnly) null else { p -> if (swipeList != null) actions.onSwipe(swipeList.id, p) else swiped = p },
+                    )
                     Tab.Lists -> {
                         // Sous-onglets Listes / Historique (0.6.15, demande de Greg) : les 4 onglets du bas restent.
                         item(key = "subtabs") {
@@ -338,17 +397,30 @@ fun HomeScreen(
                                 actions.onOpenCheckout,
                             )
                         }
-                        else lists(snapshot, query, style("lists"), display("lists").info, labels, actions.onOpenList)
+                        else lists(snapshot, query, style("lists"), display("lists").info, labels, actions.onOpenList, { id: String -> editList = id }.takeUnless { readOnly })
                     }
                 }
             }
         }
     }
 
-    addToList?.let { product ->
-        AddToListDialog(product, lists, lastListId, onDismiss = { addToList = null }) { listId ->
-            addToList = null
-            actions.onAddToList(listId, product)
+    if (pickSwipeList || swiped != null) {
+        val close = { pickSwipeList = false; swiped = null }
+        PickListDialog(
+            stringResource(R.string.swipe_list_title), lists, swipeList?.id, stringResource(R.string.swipe_list_current),
+            stringResource(R.string.create), close,
+        ) { choice ->
+            val product = swiped
+            close()
+            actions.onSetSwipeList(choice, product)
+        }
+    }
+    editList?.let { id ->
+        val stored = snapshot.lists[id]?.list?.takeUnless { it.value.isDeleted }
+        if (stored == null) editList = null
+        else ListEditDialog(stored.value, snapshot.activeStores().sortedBy { it.name.lowercase() }, onDismiss = { editList = null }) { name, storeId ->
+            editList = null
+            actions.onSaveList(stored, name, storeId)
         }
     }
     if (settingsDialog) {
@@ -419,6 +491,8 @@ private fun LazyListScope.cards(
     style: EntriesStyle,
     labels: HomeLabels,
     onOpen: (String) -> Unit,
+    /** Appui long : modifier (0.6.23) ; nul en lecture seule. */
+    onEdit: ((String) -> Unit)?,
 ) {
     val all = snapshot.activeCards()
     // Favorites d'abord, puis par nom.
@@ -452,6 +526,7 @@ private fun LazyListScope.cards(
             wide = true,
             star = card.favorite,
             onClick = { onOpen(card.id) },
+            onLongClick = onEdit?.let { { it(card.id) } },
         )
     }
     if (sorting) {
@@ -542,7 +617,7 @@ private class HomeLabels(
     val noType: String,
 )
 
-private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String?, style: EntriesStyle, info: Boolean, labels: HomeLabels, onOpen: (String) -> Unit) {
+private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String?, style: EntriesStyle, info: Boolean, labels: HomeLabels, onOpen: (String) -> Unit, onEdit: ((String) -> Unit)?) {
     val all = snapshot.activeStores()
     val stores = all.filter { matches(query, it.name, it.address, it.notes, it.type) && (type == null || (it.type ?: "") == type) }
         .sortedBy { it.name.lowercase() }
@@ -562,6 +637,7 @@ private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String
             photo = snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON),
             // Un appui ouvre la fiche du magasin (0.6.11), même en lecture seule.
             onClick = { onOpen(store.id) },
+            onLongClick = onEdit?.let { { it(store.id) } },
         )
     }
     val groups = if (style.layout == BrowseLayout.SECTIONS) {
@@ -585,7 +661,8 @@ private fun LazyListScope.products(
     info: Boolean,
     labels: HomeLabels,
     onOpen: (String) -> Unit,
-    onLongPress: (Product) -> Unit,
+    onEdit: ((String) -> Unit)?,
+    onSwipe: ((Product) -> Unit)?,
 ) {
     val all = snapshot.activeProducts().sortedBy { it.name.lowercase() }
     val selected = category?.takeIf { c -> all.any { (it.category ?: "") == c } }
@@ -600,9 +677,10 @@ private fun LazyListScope.products(
         subtitle = (listOfNotNull(labels.demo.takeIf { p.demo }) + if (info) listOfNotNull(p.brand, subtitle(p).ifEmpty { null }) else emptyList()).joinToString(" · "),
         icon = { h -> EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), style.loadPhoto, height = h, bgColor = p.bgColor) },
         photo = snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO),
-        // Un appui ouvre la fiche de l'article (0.6.11) ; appui long : ajouter à une liste (0.5.1).
+        // Un appui ouvre la fiche de l'article (0.6.11), un appui long la modifie, un glissement l'ajoute à une liste (0.6.23).
         onClick = { onOpen(p.id) },
-        onLongClick = { onLongPress(p) },
+        onLongClick = onEdit?.let { { it(p.id) } },
+        onSwipe = onSwipe?.let { { it(p) } },
     )
     entries(
         "products",
@@ -615,7 +693,7 @@ private fun LazyListScope.products(
 }
 
 /** Listes de courses en cours, puis les listes archivées (repliées). */
-private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: EntriesStyle, info: Boolean, labels: HomeLabels, onOpen: (String) -> Unit) {
+private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: EntriesStyle, info: Boolean, labels: HomeLabels, onOpen: (String) -> Unit, onEdit: ((String) -> Unit)?) {
     val active = snapshot.activeLists().filter { matches(query, it.name, snapshot.store(it.storeId)?.name) }.sortedBy { it.name.lowercase() }
     val archived = snapshot.archivedLists().sortedByDescending { it.updatedAt }
     if (active.isEmpty()) empty(R.string.lists_empty)
@@ -628,6 +706,7 @@ private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: Entrie
                 .joinToString(" · "),
             icon = { h -> OutlineIcon(IconShape.List, list.name, null, height = h) },
             onClick = { onOpen(list.id) },
+            onLongClick = onEdit?.let { { it(list.id) } },
         )
     }
     val groups = if (style.layout == BrowseLayout.SECTIONS) {

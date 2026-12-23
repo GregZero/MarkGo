@@ -84,6 +84,8 @@ fun ProductEditScreen(
     /** Nom et rayon préremplis d'un nouvel article (ajout rapide › Fiche complète, 0.6.20). */
     presetName: String? = null,
     presetCategory: String? = null,
+    /** « + Nouveau magasin… » : crée le magasin et renvoie son id. */
+    onCreateStore: ((String) -> String)? = null,
 ) {
     val product = original?.value
     val context = LocalContext.current
@@ -310,11 +312,10 @@ fun ProductEditScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Picker(
-                label = stringResource(R.string.product_store),
-                selected = stores.firstOrNull { it.id == storeId }?.name ?: stringResource(R.string.product_no_store),
-                options = listOf<Pair<String?, String>>(null to stringResource(R.string.product_no_store)) + stores.map { it.id to it.name },
-                onSelect = { storeId = it },
+            // « + Nouveau magasin… » comme dans la fiche carte (0.6.23, demande de Greg).
+            StorePicker(
+                stores, storeId, null, { storeId = it }, onCreateStore,
+                label = stringResource(R.string.product_store), none = stringResource(R.string.product_no_store),
             )
             // Couleurs de l'icône, comme les cartes et les magasins (0.6.13, demande de Greg) ; « depuis une photo » part
             // de la photo de l'article.

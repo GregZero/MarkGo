@@ -260,7 +260,7 @@
     <string name="list_unit">Unité</string>
     <string name="list_add">Ajouter</string>
     <string name="list_open_product">Fiche de l\'article</string>
-    <string name="list_item_notes">Précision (marque, taille…)</string>
+    <string name="list_item_notes">Précisions pour la quantité dans cette liste</string>
     <string name="list_remove_item">Retirer de la liste</string>
     <string name="list_delete_title">Supprimer la liste ?</string>
     <string name="list_delete_text">« %1$s » ira dans la corbeille.</string>
@@ -284,6 +284,10 @@
     <string name="add_to_list_new">+ Nouvelle liste…</string>
     <string name="add_to_list_create">Créer et ajouter</string>
     <string name="add_to_list_last">dernière utilisée</string>
+    <string name="swipe_list_title">Liste des articles glissés</string>
+    <string name="swipe_list_none">Choisir une liste</string>
+    <string name="swipe_list_current">liste choisie</string>
+    <string name="swipe_quantity">« %1$s » : %2$s dans « %3$s »</string>
     <string name="added_to_list">« %1$s » ajouté à « %2$s »</string>
     <string name="off_lookup">Chercher sur Open Food Facts</string>
     <string name="off_searching">Recherche dans Open Food Facts et ses bases sœurs…</string>

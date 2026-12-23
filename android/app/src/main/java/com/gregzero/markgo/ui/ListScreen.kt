@@ -1,7 +1,6 @@
 package com.gregzero.markgo.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -162,7 +161,7 @@ fun ListScreen(
     var quickAdd by rememberSaveable { mutableStateOf(false) }
     // Saisie de « Passer en caisse » gardée pendant l'affichage de la carte de fidélité (0.6.21).
     var checkoutDraft by remember { mutableStateOf<CheckoutDraft?>(null) }
-    // Mode En course (0.6.20, demande de Greg) : écran simplifié, grosses cases, un appui coche, seul l'ajout rapide.
+    // Mode En course (0.6.20, demande de Greg) : écran simplifié, grosses cases, seul l'ajout rapide.
     val shopping = actions.shopping && !list.archived
 
     if (scanning) {
@@ -322,10 +321,7 @@ fun ListScreen(
                 items(group, key = { it.id }) { item ->
                     ItemRow(
                         snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
-                        // En course, un appui sur la ligne coche ou décoche, un appui long ouvre l'article (0.6.22) ; en
-                        // préparation, un appui l'ouvre.
-                        onClick = { if (!readOnly) { if (shopping) actions.onCheck(item.id, !item.checked) else editing = item.id } },
-                        onLongClick = { if (!readOnly) editing = item.id },
+                        onOpen = { editing = item.id },
                         onPhoto = { viewing = it }, large = shopping,
                     )
                 }
@@ -335,10 +331,7 @@ fun ListScreen(
                 items(shownBasket, key = { it.id }) { item ->
                     ItemRow(
                         snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
-                        // En course, un appui sur la ligne coche ou décoche, un appui long ouvre l'article (0.6.22) ; en
-                        // préparation, un appui l'ouvre.
-                        onClick = { if (!readOnly) { if (shopping) actions.onCheck(item.id, !item.checked) else editing = item.id } },
-                        onLongClick = { if (!readOnly) editing = item.id },
+                        onOpen = { editing = item.id },
                         onPhoto = { viewing = it }, large = shopping,
                     )
                 }
@@ -353,7 +346,7 @@ fun ListScreen(
                     }
                     ItemRow(
                         snapshot, item, !readOnly, loadPhoto, onCheck = { if (it) actions.onCheck(item.id, true) else uncheckPaid = item.id },
-                        onClick = { if (!readOnly && !shopping) editing = item.id }, onLongClick = { if (!readOnly) editing = item.id }, onPhoto = { viewing = it },
+                        onOpen = { editing = item.id }, onPhoto = { viewing = it },
                         paidLink = link, large = shopping,
                     )
                 }
@@ -452,7 +445,6 @@ fun ListScreen(
 }
 
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ItemRow(
     snapshot: Snapshot,
@@ -460,9 +452,9 @@ private fun ItemRow(
     enabled: Boolean,
     loadPhoto: PhotoLoader,
     onCheck: (Boolean) -> Unit,
-    onClick: () -> Unit,
+    /** Ouvre la petite fenêtre de l'article. */
+    onOpen: () -> Unit,
     onPhoto: (Pair<String, String>) -> Unit,
-    onLongClick: () -> Unit = onClick,
     /** Article déjà payé : « Payé le 19 déc. · Magasin › », qui ouvre le passage en caisse (0.6.16). */
     paidLink: Pair<String, () -> Unit>? = null,
     /** Mode En course (0.6.20) : grosse case et texte plus grand. */
@@ -472,7 +464,13 @@ private fun ItemRow(
     val photo = product?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it.id, PhotoSlot.PHOTO) }
     val detail = listOfNotNull(product?.brand, quantityText(item.quantity, item.unit), item.notes).joinToString(" · ")
     ListItem(
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        // En course, seule la case coche (0.6.23, demande de Greg) : un appui sur le reste de la ligne ne fait rien, un
+        // appui long ouvre l'article. En préparation, un appui l'ouvre.
+        modifier = when {
+            !enabled -> Modifier
+            large -> Modifier.tapOrHold(onTap = null, onHold = onOpen)
+            else -> Modifier.clickable(onClick = onOpen)
+        },
         // Cases à cocher seulement en course (0.6.21, demande de Greg) ; en préparation, la liste à remplir.
         leadingContent = if (large) {
             { Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled, modifier = Modifier.scale(1.5f).padding(4.dp)) }
@@ -579,14 +577,22 @@ private fun QuickProductDialog(initial: String, categories: List<String>, onDism
 
 /** « Ajouter à une liste » : [lists] déjà triées, la dernière utilisée en premier. */
 @Composable
-fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) =
+    PickListDialog(
+        stringResource(R.string.add_to_list_title, product.name), lists, lastListId, stringResource(R.string.add_to_list_last),
+        stringResource(R.string.add_to_list_create), onDismiss, onPick,
+    )
+
+/** Choix d'une liste en cours, ou d'une nouvelle ; [markedId] porte la mention [mark], [create] est le bouton de création. */
+@Composable
+fun PickListDialog(title: String, lists: List<ShoppingList>, markedId: String?, mark: String, create: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     // « + Nouvelle liste » (0.6.13, demande de Greg) : un champ pour le nom seulement ; la liste est créée et l'article
     // y est ajouté. Le choix revient à [onPick] sous la forme NEW_LIST_PREFIX + nom.
     var creating by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.add_to_list_title, product.name)) },
+        title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (creating) {
@@ -612,8 +618,8 @@ fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: Str
                         ListItem(
                             modifier = Modifier.clickable { onPick(l.id) },
                             leadingContent = { OutlineIcon(IconShape.List, l.name, null, height = 28.dp) },
-                            supportingContent = if (l.id == lastListId) {
-                                { Text(stringResource(R.string.add_to_list_last)) }
+                            supportingContent = if (l.id == markedId) {
+                                { Text(mark) }
                             } else null,
                             headlineContent = { Text(l.name) },
                         )
@@ -624,7 +630,7 @@ fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: Str
         confirmButton = {
             if (creating) {
                 TextButton(onClick = { onPick(NEW_LIST_PREFIX + newName.trim()) }, enabled = newName.isNotBlank()) {
-                    Text(stringResource(R.string.add_to_list_create))
+                    Text(create)
                 }
             }
         },
@@ -632,7 +638,7 @@ fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: Str
     )
 }
 
-/** Préfixe du choix « nouvelle liste » renvoyé par [AddToListDialog]. */
+/** Préfixe du choix « nouvelle liste » renvoyé par [PickListDialog]. */
 const val NEW_LIST_PREFIX = "\u0000new:"
 
 /**
@@ -676,7 +682,11 @@ private fun ItemDialog(snapshot: Snapshot, stored: Stored<MarkGoItem>, actions: 
                         minusEnabled = qty > 1.0,
                     )
                 }
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text(stringResource(R.string.list_item_notes)) }, singleLine = true)
+                // Libellé au-dessus du champ : trop long pour tenir dedans (0.6.23, texte demandé par Greg).
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.list_item_notes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(value = notes, onValueChange = { notes = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     if (product == null) {
                         TextButton(onClick = { onDismiss(); actions.onAddToCatalogue(stored) }) { Text(stringResource(R.string.list_add_to_catalogue)) }

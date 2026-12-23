@@ -4,6 +4,20 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.6.23] - 2026-12-23
+
+Retours de Greg sur la 0.6.22 (Android et web).
+
+### Ajouté
+- Appui long sur une carte, un magasin, un article ou une liste, dans son onglet : ouvre directement la modification. Une couleur remplit la ligne pendant l'appui ; relâcher avant la fin ouvre la fiche, comme un appui bref. Sur le web, à la souris aussi, et le clic droit fait de même. Après la modification, on revient à l'onglet.
+- Articles : glisser un article vers la droite l'ajoute à la liste choisie, ou en ajoute un de plus s'il y est déjà ; un message permet d'annuler. Un bouton flottant montre cette liste et permet d'en changer ou d'en créer une ; sans liste choisie, le premier glissement la demande. Choix gardé sur chaque appareil.
+- Fiche article : « + Nouveau magasin… » dans le choix du magasin habituel.
+
+### Modifié
+- Liste en course : seule la case coche un article, un appui sur son titre ne fait plus rien. L'appui long ouvre toujours sa petite fenêtre, avec le même remplissage coloré.
+- Petite fenêtre d'un article de liste : le champ « Précision (marque, taille…) » devient « Précisions pour la quantité dans cette liste ».
+- Onglet Articles : l'appui long n'ouvre plus « Ajouter à une liste », qui reste dans la fiche de l'article.
+
 ## [0.6.22] - 2026-12-21
 
 Retours de Greg sur la 0.6.21 (Android et web).

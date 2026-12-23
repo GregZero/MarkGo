@@ -312,6 +312,7 @@ h3.group { font-size: var(--text-sm); text-transform: uppercase; letter-spacing:
 ul.items { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 ul.items li { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); }
 ul.items li:first-child { border-top: none; }
+ul.items li .check-hit { flex: none; margin: -8px -6px -8px -12px; padding: 8px 6px 8px 12px; display: flex; cursor: pointer; } /* toute la gauche de la ligne coche */
 ul.items li input[type="checkbox"] { width: 22px; height: 22px; flex: none; accent-color: var(--primary); }
 ul.items li .item-label { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; text-align: left; border: none; background: none; padding: 2px 0; color: inherit; }
 ul.items li.checked .label { text-decoration: line-through; color: var(--muted); }
@@ -479,7 +480,7 @@ body.readonly button.fab { display: none; }
 button.fab.extended { width: auto; padding: 0 18px 0 14px; gap: 8px; font-weight: 600; }
 body.mobile .fabs { right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); }
 body.mobile .fabs button.fab.extended { width: auto; }
-/* Mode En course (0.6.20) : grosses cases et texte plus grand, un clic sur la ligne coche. */
+/* Mode En course (0.6.20) : grosses cases et texte plus grand ; seule la case coche (0.6.23). */
 .list-view.shopping ul.items input[type="checkbox"] { width: 30px; height: 30px; }
 .list-view.shopping ul.items .item-label .label { font-size: var(--text-lg); }
 .list-view.shopping ul.items li { padding-top: 6px; padding-bottom: 6px; }
@@ -556,3 +557,35 @@ button.link.danger-text { color: var(--warn-text); }
 ul.items li .item-label { -webkit-touch-callout: none; user-select: none; }
 .tab { padding-bottom: 72px; }
 .dialog-actions.round { justify-content: space-between; }
+
+/* 0.6.23 : appui long (couleur qui remplit la ligne), article glissé vers la droite, liste choisie, message avec Annuler. */
+.holdable { position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.holdable::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--primary); opacity: .35;
+  transform: scaleX(0); transform-origin: left; transition: transform .15s;
+}
+.holdable.holding::after { transform: scaleX(1); transition: transform .5s linear; }
+.holdable img { -webkit-user-drag: none; }
+.list-view.shopping ul.items .item-label { cursor: default; }
+.swipe { position: relative; overflow: hidden; border-radius: var(--radius); display: grid; min-width: 0; }
+.product-row .swipe { flex: 1; }
+.swipe > button { min-width: 0; }
+.swipeable { touch-action: pan-y; transition: transform .18s; }
+.swipeable.sliding { transition: none; }
+.swipe-back {
+  position: absolute; inset: 0 auto 0 0; width: calc(var(--dx, 0px) + var(--radius)); overflow: hidden; border-radius: var(--radius) 0 0 var(--radius);
+  display: flex; align-items: center; padding-left: 16px; visibility: hidden;
+  background: color-mix(in srgb, var(--primary) 30%, var(--surface)); color: var(--primary);
+}
+.swipe-back svg { flex: none; }
+.swipe:has(.sliding) .swipe-back { visibility: visible; }
+.swipe.armed .swipe-back { background: var(--primary); color: var(--primary-text); }
+button#btn-swipe-list, body.mobile button#btn-swipe-list {
+  bottom: 92px; width: auto; height: 40px; max-width: 240px; padding: 0 14px; gap: 8px; border-radius: 12px;
+  background: var(--surface); color: var(--text); border-color: var(--primary); font-size: var(--text-sm); font-weight: 600;
+}
+body.mobile button#btn-swipe-list { bottom: calc(144px + env(safe-area-inset-bottom)); }
+#btn-swipe-list svg { flex: none; color: var(--primary); }
+#btn-swipe-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tab-products { padding-bottom: 130px; }
+.toast button { margin-left: 14px; padding: 4px 12px; background: none; color: inherit; border-color: currentColor; font-weight: 600; }

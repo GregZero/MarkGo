@@ -1,11 +1,9 @@
 package com.gregzero.markgo.ui
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +30,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -54,7 +55,10 @@ internal class Entry(
     val wide: Boolean = false,
     val star: Boolean = false,
     val onClick: (() -> Unit)? = null,
+    /** Appui long, avec le remplissage coloré : modifier (0.6.23). */
     val onLongClick: (() -> Unit)? = null,
+    /** Glissement vers la droite : ajouter à la liste choisie (articles, 0.6.23). */
+    val onSwipe: (() -> Unit)? = null,
 )
 
 /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
@@ -73,11 +77,11 @@ internal class EntriesStyle(
     val compact: Boolean = false,
 )
 
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.entryClick(e: Entry): Modifier = when {
-    e.onClick == null && e.onLongClick == null -> this
-    e.onLongClick == null -> clickable(onClick = e.onClick!!)
-    else -> combinedClickable(onClick = { e.onClick?.invoke() }, onLongClick = e.onLongClick)
+@Composable
+private fun Modifier.entryClick(e: Entry, shape: Shape = RectangleShape): Modifier = when {
+    e.onLongClick != null -> tapOrHold(e.onClick, e.onLongClick, shape)
+    e.onClick != null -> clickable(onClick = e.onClick)
+    else -> this
 }
 
 /**
@@ -117,14 +121,16 @@ internal fun LazyListScope.entries(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    row.forEach { EntryTile(it, style.loadPhoto, Modifier.weight(1f)) }
+                    row.forEach { e ->
+                        SwipeToAdd(e.onSwipe, Modifier.weight(1f), CardDefaults.outlinedShape) { EntryTile(e, style.loadPhoto, Modifier.fillMaxWidth()) }
+                    }
                     repeat(style.columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         } else {
             val last = group.lastOrNull()
             items(group, key = { "$scope:${it.key}" }) {
-                if (style.compact) CompactRow(it) else EntryRow(it, 40.dp, divider = !(beforeSeparator && it === last))
+                if (style.compact) SwipeToAdd(it.onSwipe) { CompactRow(it) } else EntryRow(it, 40.dp, divider = !(beforeSeparator && it === last))
             }
         }
     }
@@ -132,6 +138,12 @@ internal fun LazyListScope.entries(
 
 @Composable
 internal fun EntryRow(e: Entry, iconHeight: Dp, divider: Boolean = true) {
+    SwipeToAdd(e.onSwipe) { EntryLine(e, iconHeight) }
+    if (divider) HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
+}
+
+@Composable
+private fun EntryLine(e: Entry, iconHeight: Dp) {
     ListItem(
         modifier = Modifier.entryClick(e),
         leadingContent = { e.icon(iconHeight) },
@@ -144,7 +156,6 @@ internal fun EntryRow(e: Entry, iconHeight: Dp, divider: Boolean = true) {
         } else null,
         headlineContent = { Text(e.title) },
     )
-    if (divider) HorizontalDivider(modifier = Modifier.padding(start = 80.dp))
 }
 
 /** Ligne serrée (réglage « Affichage compact » des cartes, 0.6.11) : petite icône, nom, détail sur la même ligne. */
@@ -191,7 +202,7 @@ internal fun SectionHeader(title: String, count: String, expanded: Boolean, onTo
 @Composable
 private fun EntryTile(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier) {
     val image by produceState<ImageBitmap?>(null, e.photo) { value = e.photo?.let { loadPhoto(it, ICON_DECODE_SIDE * 2) } }
-    OutlinedCard(modifier = modifier.entryClick(e), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    OutlinedCard(modifier = modifier.entryClick(e, CardDefaults.outlinedShape), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Box {
             Box(
                 Modifier.fillMaxWidth().aspectRatio(if (e.wide) 1.586f else 1f).background(MaterialTheme.colorScheme.surfaceVariant),

@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.22";
+  const VERSION = "0.6.23";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -398,10 +398,107 @@
     return svg;
   }
 
-  /** Message bref en bas de l'écran (résultat d'import, erreur…). */
-  function toast(message, isError) {
+  // --- Gestes (0.6.23, demandes de Greg), mêmes durées que sur Android (Gestures.kt) ---
+
+  /** En dessous, c'est un appui bref ; au-delà, la couleur commence à remplir la ligne, puis l'appui long agit. */
+  const HOLD_DELAY = 250;
+  const HOLD_FILL = 500;
+  /**
+   * Gestes au doigt ou à la souris sur [node] : `onhold`, appui long avec une couleur qui remplit [fillNode] (aussi le clic
+   * droit) ; `onswipe`, glissement vers la droite, [node] étant alors dans une boîte `.swipe`. Relâcher avant la fin du
+   * remplissage vaut un appui bref (choix de Greg) ; défiler ou glisser n'ouvre rien.
+   */
+  function gestures(node, { onhold = null, onswipe = null, fillNode = node }) {
+    if (!onhold && !onswipe) return node;
+    let start = null; // appui en cours : { id, x, y, swiping, dx }
+    let skipClick = false;
+    let timers = [];
+    const box = () => node.closest(".swipe");
+    const stopFill = () => {
+      timers.forEach(clearTimeout);
+      timers = [];
+      fillNode.classList.remove("holding");
+    };
+    const threshold = () => Math.min(96, node.offsetWidth * 0.4);
+    const slide = (dx) => {
+      node.style.transform = dx ? `translateX(${dx}px)` : "";
+      box().style.setProperty("--dx", `${dx}px`);
+      box().classList.toggle("armed", dx >= threshold());
+    };
+    const end = () => {
+      stopFill();
+      if (start && start.swiping) {
+        node.classList.remove("sliding");
+        slide(0);
+      }
+      start = null;
+    };
+    if (onhold) fillNode.classList.add("holdable");
+    if (onswipe) node.classList.add("swipeable");
+    node.addEventListener("pointerdown", (e) => {
+      skipClick = false;
+      if (e.button !== 0 || !e.isPrimary) return;
+      start = { id: e.pointerId, x: e.clientX, y: e.clientY, swiping: false, dx: 0 };
+      if (!onhold) return;
+      timers = [
+        setTimeout(() => fillNode.classList.add("holding"), HOLD_DELAY),
+        setTimeout(() => {
+          end();
+          skipClick = true;
+          if (navigator.vibrate) navigator.vibrate(20);
+          onhold();
+        }, HOLD_DELAY + HOLD_FILL),
+      ];
+    });
+    node.addEventListener("pointermove", (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      const zoom = UI_SCALES[uiScaleName()].factor;
+      const dx = (e.clientX - start.x) / zoom;
+      const dy = (e.clientY - start.y) / zoom;
+      if (!start.swiping) {
+        if (Math.hypot(dx, dy) < 10) return;
+        stopFill();
+        skipClick = true;
+        if (!onswipe || dx < Math.abs(dy)) return void (start = null);
+        start.swiping = true;
+        node.setPointerCapture(e.pointerId);
+        node.classList.add("sliding");
+      }
+      start.dx = Math.max(0, Math.min(dx, threshold() * 1.4));
+      slide(start.dx);
+    });
+    node.addEventListener("pointerup", () => {
+      const add = start && start.swiping && start.dx >= threshold();
+      end();
+      if (add) onswipe();
+    });
+    node.addEventListener("pointercancel", end);
+    node.addEventListener("pointerleave", () => start && !start.swiping && end());
+    node.addEventListener("dragstart", (e) => e.preventDefault());
+    node.addEventListener(
+      "click",
+      (e) => {
+        if (!skipClick) return;
+        skipClick = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      true,
+    );
+    // Clic droit (ou touche Menu) : tout de suite. Au doigt, Chrome l'envoie pendant l'appui long, qui suit son cours.
+    if (onhold)
+      node.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        if (!start && !skipClick) onhold();
+      });
+    return node;
+  }
+
+  /** Message bref en bas de l'écran (résultat d'import, erreur…) ; [action] : { label, run }, un bouton dans le message. */
+  function toast(message, isError, action) {
     const t = $("toast");
-    t.textContent = message;
+    t.replaceChildren(message);
+    if (action) t.append(el("button", { type: "button", onclick: () => ((t.hidden = true), action.run()) }, action.label));
     t.className = isError ? "toast error" : "toast";
     t.hidden = false;
     clearTimeout(toast.timer);
@@ -721,6 +818,8 @@
           fsa.saveCache(rec.cache()).catch((e) => console.warn("Copie locale non enregistrée", e));
           await prunePhotoUrls();
         } while (refreshAgain);
+        // Pas de nouvel affichage sous le doigt pendant un appui long ou un glissement (0.6.23).
+        while (document.querySelector(".holding, .sliding")) await new Promise((r) => setTimeout(r, 50));
         render();
         show("content");
       } finally {
@@ -854,7 +953,7 @@
   /**
    * Affiche des entrées groupées dans [box] selon la mise en page choisie. [groups] : [[titre, entrées]] ; une entrée a
    * kind, obj, title, sub, star?, photo? (chemin de la vignette en grille), wide? (vignette au format carte), onclick,
-   * oncontextmenu?, after? (bouton à côté de la ligne). [headers] : titres de groupe en Lignes et Grille.
+   * onhold? (appui long ou clic droit), onswipe? (glissement vers la droite), after? (bouton à côté de la ligne). [headers] : titres de groupe en Lignes et Grille.
    * [expandAll] : en Groupes, tout ouvrir (recherche en cours).
    */
   /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
@@ -866,10 +965,15 @@
     box.replaceChildren();
     if (!openGroups.has(scope)) openGroups.set(scope, new Set());
     const open = openGroups.get(scope);
+    // Fond coloré et picto liste sous un article qu'on glisse (0.6.23).
+    const withGestures = (node, e) => {
+      gestures(node, e);
+      return e.onswipe ? el("div", { class: "swipe" }, el("div", { class: "swipe-back" }, svgIcon("listAdd", 24)), node) : node;
+    };
     const row = (e, h) => {
       const tile = el(
         "button",
-        { type: "button", class: "row tile", onclick: e.onclick, oncontextmenu: e.oncontextmenu },
+        { type: "button", class: "row tile", onclick: e.onclick },
         icon(e.kind, e.obj, h),
         el(
           "div",
@@ -878,19 +982,21 @@
           e.sub && el("div", { class: "sub" }, e.sub),
         ),
       );
-      return e.after ? el("div", { class: "product-row" }, tile, e.after) : tile;
+      const node = withGestures(tile, e);
+      return e.after ? el("div", { class: "product-row" }, node, e.after) : node;
     };
     const tile = (e) => {
       const im = el("div", { class: "im" + (e.wide ? " wide" : "") }, icon(e.kind, e.obj, 56));
       if (e.photo) photoUrl(e.photo).then((url) => url && im.replaceChildren(el("img", { src: url, alt: "" })));
-      return el(
+      const node = el(
         "button",
-        { type: "button", class: "browse-tile", onclick: e.onclick, oncontextmenu: e.oncontextmenu },
+        { type: "button", class: "browse-tile", onclick: e.onclick },
         im,
         e.star && el("span", { class: "ok" }, "★"),
         el("span", { class: "n" }, e.title),
         el("span", { class: "sub" }, e.sub || " "),
       );
+      return withGestures(node, e);
     };
     for (const [rawTitle, entries] of groups) {
       if (rawTitle === SEPARATOR) box.append(el("div", { class: "separator", role: "separator" }));
@@ -1030,6 +1136,7 @@
         photo: core.photo(snapshot, "cards", card.id, "front") || core.photo(snapshot, "cards", card.id, "icon"),
         wide: true,
         onclick: () => openCard(card.id),
+        onhold: readOnly ? null : () => editCard(card),
       };
     };
     const byName = (a, b) => a.name.localeCompare(b.name, "fr");
@@ -1669,6 +1776,7 @@
         photo: core.photo(snapshot, "stores", s.id, "icon"),
         // Un appui ouvre d'abord la fiche ; la modification passe par le crayon (0.6.11).
         onclick: () => openStore(s.id),
+        onhold: readOnly ? null : () => editStore(s),
       });
     }
     const order = core.categoryNames(snapshot, core.STORE_TYPE);
@@ -1726,7 +1834,8 @@
         await applyPhotos("stores", saved.id, draft.photos);
         savedId = saved.id;
       });
-      openStore(savedId);
+      // Ouvert par un appui long dans l'onglet (0.6.23) : on y reste, sans passer par la fiche.
+      if (isNew || back) openStore(savedId);
     });
     $("edit-dialog").replaceChildren(form);
     guardEditor(form, () => JSON.stringify(draft));
@@ -1965,6 +2074,9 @@
     const productCategory = st.filter;
     const query = st.q;
     const products = filterProducts(all, query, productCategory);
+    const swipeTo = swipeList();
+    $("btn-swipe-list").hidden = !all.length;
+    $("btn-swipe-list").querySelector("span").textContent = swipeTo ? swipeTo.name : "Choisir une liste";
     const box = $("products");
     if (!products.length) {
       box.className = "entries";
@@ -1980,8 +2092,9 @@
       photo: core.photo(snapshot, "products", p.id, "photo"),
       // Un appui ouvre la fiche ; la modification passe par le crayon (0.6.11).
       onclick: () => openProduct(p.id),
-      // Clic droit (ou appui long) : ajouter à une liste.
-      oncontextmenu: (e) => !readOnly && (e.preventDefault(), addToListDialog(p)),
+      // Appui long : modifier ; glisser vers la droite : ajouter à la liste choisie (0.6.23).
+      onhold: readOnly ? null : () => editProduct(p),
+      onswipe: readOnly ? null : () => swipeProduct(p),
       after: layoutName("products") === "rows" && el("button", { type: "button", class: "add-to-list edit-only", title: "Ajouter à une liste", onclick: () => addToListDialog(p) }, "+ Liste"),
     });
     renderEntries(
@@ -2195,8 +2308,8 @@
     draft.photos = { photo: product ? core.photo(snapshot, "products", product.id, "photo") : null };
     const form = el("form", { method: "dialog", class: "editor" });
     const formats = [...new Set([...core.BARCODE_FORMATS, ...(draft.barcode ? [draft.barcode.format] : [])])];
-    const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId).filter((o) => o.value !== "__new__"));
-    storeSelect.options[0].textContent = "Aucun magasin habituel";
+    // « + Nouveau magasin… » comme dans la fiche carte (0.6.23, demande de Greg).
+    const storeSelect = storeField(draft.storeId, "", "Magasin habituel", "Aucun magasin habituel");
     const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), photoSize().product, false, null, { sides: photoSides("product") });
     // Photo entière, sans rognage (0.6.10).
     photoField.classList.add("whole");
@@ -2263,7 +2376,7 @@
       el("button", { type: "button", class: "link", onclick: fromOff }, "Chercher ce code sur Open Food Facts"),
       offStatus,
       el("div", { class: "two" }, categoryField, input("Unité par défaut", "defaultUnit", draft.defaultUnit, { placeholder: "kg, paquet…" })),
-      el("label", { class: "input" }, el("span", {}, "Magasin habituel"), storeSelect),
+      storeSelect,
       ...iconColors("product", draft, form, () => draft.photos.photo, { simple: true }),
       textarea("Notes (taille, goût…)", "notes", draft.notes),
       el(
@@ -2288,7 +2401,7 @@
           barcode: barcodeValue ? { ...(draft.barcode || {}), value: barcodeValue, format: value("barcodeFormat") } : null,
           category: categoryField.read(f),
           defaultUnit: value("defaultUnit"),
-          storeId: value("storeId"),
+          storeId: await storeFromForm(value("storeId"), value("newStore")),
           notes: value("notes"),
           color: draft.color || null,
           textColor: draft.textColor || null,
@@ -2377,6 +2490,80 @@
     );
     $("edit-dialog").replaceChildren(box);
     $("edit-dialog").showModal();
+  }
+
+  // --- Glisser un article vers la droite pour l'ajouter à une liste (0.6.23, demande de Greg) ---
+
+  /** Liste choisie dans ce navigateur, ou null si aucune ne l'est ou si elle a été archivée ou supprimée. */
+  function swipeList() {
+    const id = localStorage.getItem("markgo.swipeList");
+    return core.activeLists(snapshot).find((l) => l.id === id) || null;
+  }
+
+  /** Choix de cette liste (ou création) ; [then] : article déjà glissé, ajouté dès que la liste est choisie. */
+  function swipeListDialog(then) {
+    const current = swipeList();
+    const lists = core.activeLists(snapshot).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    const pick = (id) => {
+      localStorage.setItem("markgo.swipeList", id);
+      renderProducts();
+      if (then) swipeProduct(then);
+    };
+    const name = el("input", { placeholder: "Nom de la nouvelle liste", "aria-label": "Nom de la nouvelle liste" });
+    const create = async () => {
+      const v = name.value.trim();
+      if (!v) return name.focus();
+      $("edit-dialog").close();
+      let id = null;
+      if (await write(async () => (id = (await core.saveList(folder, core.create({ name: v }))).id))) pick(id);
+    };
+    name.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), create()));
+    const form = el("div", { class: "new-list", hidden: true }, name, el("button", { type: "button", class: "primary", onclick: create }, "Créer"));
+    const open = el("button", { type: "button", class: "link strong", onclick: () => ((open.hidden = true), (form.hidden = false), name.focus()) }, "+ Nouvelle liste…");
+    $("edit-dialog").replaceChildren(
+      el(
+        "div",
+        { class: "editor" },
+        dialogTitle("Liste des articles glissés"),
+        open,
+        form,
+        el(
+          "div",
+          { class: "rows" },
+          lists.map((l) =>
+            el(
+              "button",
+              { type: "button", class: "row tile", onclick: () => ($("edit-dialog").close(), pick(l.id)) },
+              icon("list", l, 32),
+              el("div", { class: "info" }, el("div", { class: "name" }, l.name, l === current && el("span", { class: "tag" }, "choisie")), el("div", { class: "sub" }, listSubtitle(l))),
+            ),
+          ),
+        ),
+        el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler")),
+      ),
+    );
+    $("edit-dialog").showModal();
+  }
+
+  /** Glissements à la suite : un à la fois, chacun partant des données relues après le précédent. */
+  let swipeQueue = Promise.resolve();
+  /** Ajoute l'article à la liste choisie, ou une unité de plus s'il y est déjà ; le message permet d'annuler. */
+  function swipeProduct(product) {
+    const list = swipeList();
+    if (!list) return swipeListDialog(product);
+    swipeQueue = swipeQueue.then(async () => {
+      const before = lineToBuy(list.id, product);
+      if (!(await write(() => stepInList(list.id, product, 1)))) return;
+      const line = lineToBuy(list.id, product);
+      const message = before && line ? `« ${product.name} » : ${quantity({ quantity: line.quantity == null ? 1 : line.quantity, unit: line.unit })} dans « ${list.name} »` : `« ${product.name} » ajouté à « ${list.name} »`;
+      const undo = async () => {
+        const now = line && core.listItems(snapshot, list.id).find((i) => i.id === line.id);
+        if (!now) return;
+        const path = `lists/${list.id}`;
+        await write(() => (before ? core.save(folder, path, { ...now, quantity: before.quantity == null ? null : before.quantity }) : core.remove(folder, path, now)));
+      };
+      toast(message, false, { label: "Annuler", run: () => (swipeQueue = swipeQueue.then(undo)) });
+    });
   }
 
   /**
@@ -2537,6 +2724,7 @@
       title: meta.name,
       sub: entrySub("lists", meta, listSubtitle(meta)),
       onclick: () => openList(meta.id),
+      onhold: readOnly ? null : () => editList(meta),
     });
     // Groupes : par magasin, « Sans magasin » à la fin.
     const groups = new Map();
@@ -2569,7 +2757,7 @@
       return matches(q, core.itemName(snapshot, i), p && p.brand, i.notes);
     });
     const todo = items.filter((i) => !i.checked);
-    // Mode En course (0.6.20, demande de Greg) : écran simplifié, grosses cases, un clic coche, seul l'ajout rapide.
+    // Mode En course (0.6.20, demande de Greg) : écran simplifié, grosses cases, seul l'ajout rapide.
     const shopping = !meta.archived && shoppingLists().includes(listId);
     // Panier : cochés pas encore payés ; déjà payés : passés en caisse, restés cochés dans la liste (0.6.16).
     const basket = items.filter((i) => i.checked && !core.isPaid(snapshot, i));
@@ -2591,12 +2779,12 @@
     }
     const row = (item) => {
       const product = core.ref(snapshot.products, item.productId);
-      return el(
+      const li = el(
         "li",
         // Barré seulement une fois acheté ; dans le panier, l'article reste lisible (0.6.17, demande de Greg).
         { class: core.isPaid(snapshot, item) ? "checked" : null },
         // Cases à cocher seulement en course (0.6.21, demande de Greg).
-        shopping && el("input", {
+        shopping && el("label", { class: "check-hit" }, el("input", {
           type: "checkbox",
           checked: item.checked === true,
           disabled: readOnly,
@@ -2610,7 +2798,7 @@
             }
             write(() => core.setChecked(folder, deviceId, snapshot, history, listId, item, checked));
           },
-        }),
+        })),
         product && core.photo(snapshot, "products", product.id, "photo")
           ? el(
               "button",
@@ -2623,17 +2811,9 @@
           {
             type: "button",
             class: "item-label",
-            // En course, un clic sur la ligne coche ou décoche (sauf un article déjà acheté) ; en préparation, il ouvre l'article.
-            onclick: (e) => {
-              if (readOnly) return;
-              if (!shopping) return editItem(listId, item);
-              if (!core.isPaid(snapshot, item)) write(() => core.setChecked(folder, deviceId, snapshot, history, listId, item, !item.checked));
-            },
-            // Appui long (ou clic droit) : la petite fenêtre de l'article, aussi en course (0.6.22, demande de Greg).
-            oncontextmenu: (e) => {
-              e.preventDefault();
-              if (!readOnly) editItem(listId, item);
-            },
+            // En course, seule la case coche (0.6.23, demande de Greg) : un clic sur le titre ne fait rien. En préparation, il
+            // ouvre l'article.
+            onclick: () => !readOnly && !shopping && editItem(listId, item),
           },
           el("span", { class: "label" }, core.itemName(snapshot, item)),
           product && product.brand && el("span", { class: "qty" }, product.brand),
@@ -2642,6 +2822,9 @@
         ),
         paidLink(item),
       );
+      // Appui long (ou clic droit) : la petite fenêtre de l'article, aussi en course (0.6.22, demande de Greg).
+      if (!readOnly) gestures(li.querySelector(".item-label"), { onhold: () => editItem(listId, item), fillNode: li });
+      return li;
     };
     // « Payé le 19 déc. · Magasin › » : ouvre le passage en caisse (0.6.16, demande de Greg).
     const paidLink = (item) => {
@@ -2791,6 +2974,12 @@
     await core.save(folder, path, { ...t, quantity: qty === 1 && !unit ? null : qty, unit });
   }
 
+  /** Ligne de l'article pas encore payée dans la liste, celle à prendre d'abord : la même que change « − quantité + ». */
+  function lineToBuy(listId, product) {
+    const lines = core.listItems(snapshot, listId).filter((i) => i.productId === product.id && !core.isPaid(snapshot, i));
+    return lines.find((i) => !i.checked) || lines[0] || null;
+  }
+
   async function stepInList(listId, product, delta) {
     const path = `lists/${listId}`;
     // Les lignes déjà payées (0.6.16) ne comptent pas : « + » ajoute une nouvelle ligne à acheter.
@@ -2833,15 +3022,16 @@
    * Champ Magasin d'un passage en caisse, avec « + Nouveau magasin… » (0.6.16, demande de Greg) : choisir cette option
    * affiche un champ pour le nom ; `storeFromForm` crée alors le magasin à l'enregistrement.
    */
-  function storeField(selectedId, newName = "") {
+  function storeField(selectedId, newName = "", label = "Magasin", none = "Aucun magasin") {
     const select = el("select", { name: "storeId" }, storeOptions(selectedId));
+    select.options[0].textContent = none;
     if (selectedId === "__new__") select.value = "__new__";
     const fresh = el("input", { name: "newStore", placeholder: "Nom du nouveau magasin", "aria-label": "Nom du nouveau magasin", value: newName, hidden: select.value !== "__new__" });
     select.addEventListener("change", () => {
       fresh.hidden = select.value !== "__new__";
       if (!fresh.hidden) fresh.focus();
     });
-    return el("label", { class: "input" }, el("span", {}, "Magasin"), select, fresh);
+    return el("label", { class: "input" }, el("span", {}, label), select, fresh);
   }
   async function storeFromForm(storeId, newName) {
     if (storeId !== "__new__") return storeId || null;
@@ -3103,7 +3293,7 @@
     let unit = item.unit || null;
     let skip = false;
     const nameField = product ? null : input("Nom", "name", item.name, { required: true });
-    const notesField = input("Précision (marque, taille…)", "notes", item.notes);
+    const notesField = input("Précisions pour la quantité dans cette liste", "notes", item.notes);
     const stepBox = el("div", { class: "center-line" });
     const drawStep = () =>
       stepBox.replaceChildren(
@@ -3244,7 +3434,8 @@
       await write(async () => {
         const fields = { name: value("name"), storeId: value("storeId") };
         const saved = await core.saveList(folder, isNew ? core.create(fields) : { ...list, ...fields });
-        openListId = saved.id;
+        // Modifiée par un appui long dans l'onglet (0.6.23) : on reste sur les listes.
+        if (isNew || openListId) openListId = saved.id;
       });
     });
     $("edit-dialog").replaceChildren(form);
@@ -3845,6 +4036,8 @@
   $("btn-new-card").addEventListener("click", () => editCard(null));
   $("btn-new-store").addEventListener("click", () => editStore(null));
   $("btn-new-product").addEventListener("click", () => editProduct(null));
+  $("btn-swipe-list").prepend(svgIcon("list", 20));
+  $("btn-swipe-list").addEventListener("click", () => swipeListDialog());
   $("btn-new-list").addEventListener("click", () => editList(null));
   $("menu-import").addEventListener("click", () => $("import-file").click());
   $("import-file").addEventListener("change", async (e) => {

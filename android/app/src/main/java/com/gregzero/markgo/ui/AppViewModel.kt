@@ -56,9 +56,10 @@ sealed interface Screen {
     data class Home(val tab: Tab = Tab.Cards) : Screen
     data class CardDetail(val id: String) : Screen
     /** [id] nul : nouvelle carte. */
-    data class CardEdit(val id: String?) : Screen
+    /** [direct] : ouvert par un appui long dans l'onglet, où l'on revient ensuite sans passer par la fiche (0.6.23). */
+    data class CardEdit(val id: String?, val direct: Boolean = false) : Screen
     /** [id] nul : nouveau magasin. */
-    data class StoreEdit(val id: String?) : Screen
+    data class StoreEdit(val id: String?, val direct: Boolean = false) : Screen
     /** Fiche d'un magasin, avant modification (0.6.11). */
     data class StoreDetail(val id: String) : Screen
     /** Fiche d'un article (0.6.11) ; [listId] : ouverte depuis cette liste, où revenir. */
@@ -79,6 +80,7 @@ sealed interface Screen {
         val check: Boolean = false,
         val name: String? = null,
         val category: String? = null,
+        val direct: Boolean = false,
     ) : Screen
     data class ListView(val id: String) : Screen
     /** Passage en caisse de l'historique, à consulter ou modifier (0.6.15). */
@@ -93,6 +95,12 @@ sealed interface Screen {
         val Cards = Home(Tab.Cards)
     }
 }
+
+/**
+ * Article glissé vers la liste [listId] (0.6.23) : de quoi afficher le message et annuler. [before] : sa ligne avant le
+ * geste, nulle s'il n'y était pas ; [quantity] : sa quantité après, s'il y était déjà.
+ */
+class SwipeNotice(val listId: String, val listName: String, val product: Product, val before: ListItem?, val quantity: String?)
 
 sealed interface FolderState {
     data object None : FolderState
@@ -114,6 +122,10 @@ data class UiState(
     val crop: CropRequest? = null,
     /** Dernière liste ouverte ou utilisée, proposée en premier. */
     val lastListId: String? = null,
+    /** Liste où va un article glissé vers la droite, choisie sur cet appareil (0.6.23). */
+    val swipeListId: String? = null,
+    /** Dernier article glissé, le temps du message « Ajouté… Annuler ». */
+    val swipeNotice: SwipeNotice? = null,
     /** Taille des photos enregistrées sur cet appareil (0.6.5). */
     val photoSize: PhotoSize = PhotoSize.NORMAL,
     /** Taille de l'interface sur cet appareil (0.7.0). */
@@ -163,6 +175,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(
                 lastListId = prefs.getString(KEY_LAST_LIST, null),
+                swipeListId = prefs.getString(KEY_SWIPE_LIST, null),
                 photoSize = runCatching { PhotoSize.valueOf(prefs.getString(KEY_PHOTO_SIZE, null)!!) }.getOrDefault(PhotoSize.NORMAL),
                 uiScale = runCatching { UiScale.valueOf(prefs.getString(KEY_UI_SCALE, null)!!) }.getOrDefault(UiScale.NORMAL),
                 theme = com.gregzero.markgo.ui.theme.ThemeSettings(
@@ -239,19 +252,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Screen.Cards -> return false
             is Screen.Home -> Screen.Cards
             is Screen.CardDetail -> Screen.Cards
-            is Screen.StoreEdit -> s.id?.let { Screen.StoreDetail(it) } ?: Screen.Home(Tab.Stores)
+            is Screen.StoreEdit -> s.id?.takeUnless { s.direct }?.let { Screen.StoreDetail(it) } ?: Screen.Home(Tab.Stores)
             is Screen.StoreDetail -> Screen.Home(Tab.Stores)
             is Screen.ProductDetail -> s.listId?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Products)
             is Screen.Categories -> s.from
             Screen.Trash, Screen.Problems, Screen.Performance -> Screen.Cards
             is Screen.Checkout -> checkoutExit(s)
             is Screen.ProductEdit -> when {
-                s.id != null -> Screen.ProductDetail(s.id, s.addToList)
+                s.id != null && !s.direct -> Screen.ProductDetail(s.id, s.addToList)
                 s.addToList != null -> Screen.ListView(s.addToList)
                 else -> Screen.Home(Tab.Products)
             }
             is Screen.ListView -> Screen.Home(Tab.Lists)
-            is Screen.CardEdit -> s.id?.let { Screen.CardDetail(it) } ?: Screen.Cards
+            is Screen.CardEdit -> s.id?.takeUnless { s.direct }?.let { Screen.CardDetail(it) } ?: Screen.Cards
         }
         navigate(target)
         return true
@@ -260,7 +273,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveCard(card: Card, original: Stored<Card>?, photos: Map<String, String?>) {
         val saved = card.copy(updatedAt = Timestamps.now())
         val ops = photoOps(MarkGoFolder.CARDS, card.id, photos)
-        optimistic(Screen.CardDetail(card.id), { s ->
+        val direct = (_state.value.screen as? Screen.CardEdit)?.direct == true
+        optimistic(if (direct) Screen.Cards else Screen.CardDetail(card.id), { s ->
             s.copy(cards = s.cards + (card.id to stored(saved, original, "${MarkGoFolder.CARDS}/${card.id}.json")), photos = ops.applyTo(s.photos))
         }) {
             folder!!.saveCard(saved, original?.raw)
@@ -355,7 +369,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun saveStore(store: Store, original: Stored<Store>?, photos: Map<String, String?>) {
         val saved = store.copy(updatedAt = Timestamps.now())
         val ops = photoOps(MarkGoFolder.STORES, store.id, photos)
-        optimistic(Screen.StoreDetail(store.id), { s ->
+        val direct = (_state.value.screen as? Screen.StoreEdit)?.direct == true
+        optimistic(if (direct) Screen.Home(Tab.Stores) else Screen.StoreDetail(store.id), { s ->
             s.copy(stores = s.stores + (store.id to stored(saved, original, "${MarkGoFolder.STORES}/${store.id}.json")), photos = ops.applyTo(s.photos))
         }) {
             folder!!.saveStore(saved, original?.raw)
@@ -413,8 +428,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val item = if (original == null && addToList != null) {
             ListItem(id = newId(), productId = product.id, unit = product.defaultUnit, createdAt = now, updatedAt = now)
         } else null
+        val direct = (_state.value.screen as? Screen.ProductEdit)?.direct == true
         val screen = when {
-            original != null -> Screen.ProductDetail(product.id, addToList)
+            original != null && !direct -> Screen.ProductDetail(product.id, addToList)
             addToList != null -> Screen.ListView(addToList)
             else -> Screen.Home(Tab.Products)
         }
@@ -449,12 +465,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Crée ([original] nul) ou modifie une liste, puis l'affiche. */
-    fun saveList(name: String, storeId: String?, original: Stored<ShoppingList>?) = io {
+    /** [open] : afficher la liste ensuite ; non après un appui long dans l'onglet Listes, où l'on reste (0.6.23). */
+    fun saveList(name: String, storeId: String?, original: Stored<ShoppingList>?, open: Boolean = true) = io {
         val now = Timestamps.now()
         val list = original?.value?.copy(name = name.trim(), storeId = storeId, updatedAt = now)
             ?: ShoppingList(id = newId(), name = name.trim(), storeId = storeId, createdAt = now, updatedAt = now)
         folder!!.saveList(list, original?.raw)
-        loadNow(Screen.ListView(list.id))
+        loadNow(if (open) Screen.ListView(list.id) else null)
     }
 
     fun setArchived(stored: Stored<ShoppingList>, archived: Boolean) = io {
@@ -527,6 +544,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         addItem(listId, product, null, null)
         val list = (state.value.folder as? FolderState.Ready)?.snapshot?.list(listId)?.name ?: return
         viewModelScope.launch { toast(getApplication<Application>().getString(R.string.added_to_list, product.name, list)) }
+    }
+
+    // --- Article glissé vers la droite (0.6.23, demande de Greg) ---
+
+    /** Choisit (ou crée, [choice] = NEW_LIST_PREFIX + nom) la liste des articles glissés, puis y met [then] s'il y en a un. */
+    fun setSwipeList(choice: String, then: Product? = null) {
+        val id = if (choice.startsWith(NEW_LIST_PREFIX)) {
+            val name = choice.removePrefix(NEW_LIST_PREFIX).trim()
+            if (name.isEmpty()) return
+            val now = Timestamps.now()
+            val list = ShoppingList(id = newId(), name = name, createdAt = now, updatedAt = now)
+            optimistic(null, { s -> s.copy(lists = s.lists + (list.id to com.gregzero.markgo.core.ListFolder(Stored(list), emptyMap()))) }) {
+                folder!!.saveList(list)
+            }
+            list.id
+        } else choice
+        prefs.edit { putString(KEY_SWIPE_LIST, id) }
+        _state.update { it.copy(swipeListId = id) }
+        if (then != null) swipeToList(id, then)
+    }
+
+    /** Ajoute [product] à la liste, ou une unité de plus s'il y est déjà ; le message permet d'annuler. */
+    fun swipeToList(listId: String, product: Product) {
+        val before = lineToBuy(listId, product)
+        stepInList(listId, product, 1.0)
+        val name = (_state.value.folder as? FolderState.Ready)?.snapshot?.list(listId)?.name ?: return
+        val quantity = before?.let { lineToBuy(listId, product) }?.let { quantityText(it.quantity ?: 1.0, it.unit) }
+        _state.update { it.copy(swipeNotice = SwipeNotice(listId, name, product, before, quantity)) }
+    }
+
+    fun clearSwipeNotice(notice: SwipeNotice) = _state.update { if (it.swipeNotice === notice) it.copy(swipeNotice = null) else it }
+
+    /** Annule le glissement : la ligne ajoutée sort de la liste, ou retrouve sa quantité. */
+    fun undoSwipe(notice: SwipeNotice) {
+        val items = (_state.value.folder as? FolderState.Ready)?.snapshot?.lists?.get(notice.listId)?.items ?: return
+        val stored = (notice.before ?: lineToBuy(notice.listId, notice.product))?.let { items[it.id] } ?: return
+        if (stored.value.isDeleted) return
+        if (notice.before == null) deleteItem(notice.listId, stored)
+        else saveItem(notice.listId, stored.value.copy(quantity = notice.before.quantity), stored)
+    }
+
+    /** Ligne de [product] pas encore payée dans la liste, celle à prendre d'abord : la même que change « − quantité + ». */
+    private fun lineToBuy(listId: String, product: Product): ListItem? {
+        val snapshot = (_state.value.folder as? FolderState.Ready)?.snapshot ?: return null
+        val lines = snapshot.listItems(listId).filter { it.productId == product.id && !snapshot.isPaid(it) }
+        return lines.firstOrNull { !it.checked } ?: lines.firstOrNull()
     }
 
     fun saveItem(listId: String, item: ListItem, original: Stored<ListItem>) {
@@ -1135,6 +1198,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_TREE = "treeUri"
         const val KEY_DEVICE = "deviceId"
         const val KEY_LAST_LIST = "lastListId"
+        const val KEY_SWIPE_LIST = "swipeListId"
         const val KEY_PHOTO_SIZE = "photoSize"
         const val KEY_UI_SCALE = "uiScale"
         const val KEY_THEME_MODE = "themeMode"

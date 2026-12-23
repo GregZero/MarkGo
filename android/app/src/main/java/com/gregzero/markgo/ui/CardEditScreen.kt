@@ -295,14 +295,21 @@ private const val NEW_STORE = "\u0000new-store"
  * (0.6.16, demande de Greg). [onCreateStore] crée le magasin et renvoie son id ; null : pas de création possible.
  */
 @Composable
-internal fun StorePicker(stores: List<Store>, storeId: String?, fallbackName: String?, onSelect: (String?) -> Unit, onCreateStore: ((String) -> String)?) {
+internal fun StorePicker(
+    stores: List<Store>,
+    storeId: String?,
+    fallbackName: String?,
+    onSelect: (String?) -> Unit,
+    onCreateStore: ((String) -> String)?,
+    label: String = stringResource(R.string.card_store),
+    none: String = stringResource(R.string.edit_no_store),
+) {
     var dialog by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf<String?>(null) }
     Picker(
-        label = stringResource(R.string.card_store),
-        selected = stores.firstOrNull { it.id == storeId }?.name ?: fallbackName ?: newName?.takeIf { storeId != null }
-            ?: stringResource(R.string.edit_no_store),
-        options = listOf<Pair<String?, String>>(null to stringResource(R.string.edit_no_store)) + stores.map { it.id to it.name } +
+        label = label,
+        selected = stores.firstOrNull { it.id == storeId }?.name ?: fallbackName ?: newName?.takeIf { storeId != null } ?: none,
+        options = listOf<Pair<String?, String>>(null to none) + stores.map { it.id to it.name } +
             listOfNotNull(onCreateStore?.let { NEW_STORE to stringResource(R.string.edit_new_store_option) }),
         onSelect = { if (it == NEW_STORE) dialog = true else onSelect(it) },
         highlightLast = onCreateStore != null,
