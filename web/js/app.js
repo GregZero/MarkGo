@@ -403,15 +403,18 @@
   /** En dessous, c'est un appui bref ; au-delà, la couleur commence à remplir la ligne, puis l'appui long agit. */
   const HOLD_DELAY = 250;
   const HOLD_FILL = 500;
+  /** À la souris, un clic attend ce délai avant d'ouvrir la fiche, au cas où un second clic suivrait. */
+  const DOUBLE_CLICK = 300;
   /**
    * Gestes au doigt ou à la souris sur [node] : `onhold`, appui long avec une couleur qui remplit [fillNode] (aussi le clic
-   * droit) ; `onswipe`, glissement vers la droite, [node] étant alors dans une boîte `.swipe`. Relâcher avant la fin du
+   * droit, et le double clic à la souris, sauf si `double` est faux) ; `onswipe`, glissement vers la droite, [node] étant alors dans une boîte `.swipe`. Relâcher avant la fin du
    * remplissage vaut un appui bref (choix de Greg) ; défiler ou glisser n'ouvre rien.
    */
-  function gestures(node, { onhold = null, onswipe = null, fillNode = node }) {
+  function gestures(node, { onhold = null, onswipe = null, fillNode = node, double = true }) {
     if (!onhold && !onswipe) return node;
     let start = null; // appui en cours : { id, x, y, swiping, dx }
     let skipClick = false;
+    let clickTimer = null;
     let timers = [];
     const box = () => node.closest(".swipe");
     const stopFill = () => {
@@ -478,10 +481,17 @@
     node.addEventListener(
       "click",
       (e) => {
-        if (!skipClick) return;
-        skipClick = false;
-        e.preventDefault();
-        e.stopImmediatePropagation();
+        const stop = () => (e.preventDefault(), e.stopImmediatePropagation());
+        if (skipClick) return ((skipClick = false), stop());
+        // Double clic à la souris (demande de Greg) ; au doigt et au clavier, le clic part tout de suite.
+        if (!onhold || !double || e.pointerType !== "mouse") return;
+        stop();
+        if (clickTimer) {
+          clearTimeout(clickTimer);
+          clickTimer = null;
+          return onhold();
+        }
+        clickTimer = setTimeout(() => ((clickTimer = null), node.click()), DOUBLE_CLICK);
       },
       true,
     );
@@ -2823,7 +2833,7 @@
         paidLink(item),
       );
       // Appui long (ou clic droit) : la petite fenêtre de l'article, aussi en course (0.6.22, demande de Greg).
-      if (!readOnly) gestures(li.querySelector(".item-label"), { onhold: () => editItem(listId, item), fillNode: li });
+      if (!readOnly) gestures(li.querySelector(".item-label"), { onhold: () => editItem(listId, item), fillNode: li, double: shopping });
       return li;
     };
     // « Payé le 19 déc. · Magasin › » : ouvre le passage en caisse (0.6.16, demande de Greg).
