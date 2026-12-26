@@ -53,6 +53,8 @@ fun SettingsDialog(
     onSetUiScale: (UiScale) -> Unit,
     tabNames: Boolean,
     onSetTabNames: (Boolean) -> Unit,
+    bigTabIcons: Boolean,
+    onSetBigTabIcons: (Boolean) -> Unit,
     photoSize: PhotoSize,
     onSetPhotoSize: (PhotoSize) -> Unit,
     onDismiss: () -> Unit,
@@ -70,6 +72,7 @@ fun SettingsDialog(
             Choice(stringResource(scale.label), scale == uiScale) { onSetUiScale(scale) }
         }
         SwitchRow(stringResource(R.string.tab_names), stringResource(R.string.tab_names_hint), tabNames, onChange = onSetTabNames)
+        SwitchRow(stringResource(R.string.big_tab_icons), stringResource(R.string.big_tab_icons_hint), bigTabIcons, enabled = !tabNames, onChange = onSetBigTabIcons)
         Text(
             stringResource(R.string.settings_photos),
             style = MaterialTheme.typography.titleLarge,

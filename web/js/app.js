@@ -72,7 +72,12 @@
   applyTheme();
   // Noms sous les icônes de la barre d'onglets : masqués par défaut (0.6.24, demande de Greg).
   const tabNames = () => localStorage.getItem("markgo.tabNames") === "1";
-  const applyTabNames = () => document.body.classList.toggle("no-tab-names", !tabNames());
+  // Sans les noms, icônes agrandies sur la hauteur de la barre avec noms (0.6.24, demande de Greg).
+  const bigTabIcons = () => localStorage.getItem("markgo.bigTabIcons") === "1";
+  const applyTabNames = () => {
+    document.body.classList.toggle("no-tab-names", !tabNames());
+    document.body.classList.toggle("big-tab-icons", !tabNames() && bigTabIcons());
+  };
   applyTabNames();
   const photoSizeName = () => (PHOTO_SIZES[localStorage.getItem("markgo.photoSize")] ? localStorage.getItem("markgo.photoSize") : "NORMAL");
   const photoSize = () => PHOTO_SIZES[photoSizeName()];
@@ -3880,6 +3885,12 @@
         label,
       ),
     );
+    const bigIcons = el("input", {
+      type: "checkbox",
+      checked: bigTabIcons(),
+      disabled: tabNames(),
+      onchange: (e) => (localStorage.setItem("markgo.bigTabIcons", e.target.checked ? "1" : "0"), applyTabNames()),
+    });
     const box = el(
       "div",
       { class: "editor" },
@@ -3903,9 +3914,14 @@
       el(
         "label",
         { class: "check" },
-        el("input", { type: "checkbox", checked: tabNames(), onchange: (e) => (localStorage.setItem("markgo.tabNames", e.target.checked ? "1" : "0"), applyTabNames()) }),
+        el("input", {
+          type: "checkbox",
+          checked: tabNames(),
+          onchange: (e) => (localStorage.setItem("markgo.tabNames", e.target.checked ? "1" : "0"), applyTabNames(), (bigIcons.disabled = tabNames())),
+        }),
         " Afficher le nom sous chaque icône",
       ),
+      el("label", { class: "check" }, bigIcons, " Grandes icônes quand les noms sont masqués"),
       // Réglages propres à la page web, bien séparés (0.6.19, demande de Greg).
       el("h2", { class: "part" }, "Page web"),
       el("h3", {}, "Disposition"),

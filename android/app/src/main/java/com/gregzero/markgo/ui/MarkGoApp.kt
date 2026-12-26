@@ -170,6 +170,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onSetUiScale = vm::setUiScale,
                 tabNames = state.tabNames,
                 onSetTabNames = vm::setTabNames,
+                bigTabIcons = state.bigTabIcons,
+                onSetBigTabIcons = vm::setBigTabIcons,
                 theme = state.theme,
                 onSetTheme = vm::setTheme,
                 layouts = state.layouts,

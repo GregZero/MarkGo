@@ -140,8 +140,9 @@ body.mobile .toolbar button.primary { height: 34px; padding: 0 12px; font-size: 
 body.mobile .toolbar button.icon-button, body.mobile .layout-toggle { width: 34px; height: 34px; }
 body.mobile button.fab { right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }
 body.mobile .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
-body.mobile.no-tab-names button.fab { bottom: calc(60px + env(safe-area-inset-bottom)); }
-body.mobile.no-tab-names .toast { bottom: calc(64px + env(safe-area-inset-bottom)); }
+.big-tab-icons .tabs button svg { width: 36px; height: 36px; padding: 5px 12px; }
+body.mobile.no-tab-names:not(.big-tab-icons) button.fab { bottom: calc(60px + env(safe-area-inset-bottom)); }
+body.mobile.no-tab-names:not(.big-tab-icons) .toast { bottom: calc(64px + env(safe-area-inset-bottom)); }
 
 /* Champs de recherche compacts (0.6.10, demande de Greg) */
 #card-search, .search {
@@ -607,7 +608,7 @@ body.readonly .float-bar button.save { display: none; }
   max-width: calc(100vw / var(--zoom) - 152px);
 }
 body.mobile .fabs button.fab.checkout { bottom: calc(80px + env(safe-area-inset-bottom)); }
-body.mobile.no-tab-names :is(.fabs, .fabs button.fab.checkout, .list-view button.back.float) { bottom: calc(60px + env(safe-area-inset-bottom)); }
+body.mobile.no-tab-names:not(.big-tab-icons) :is(.fabs, .fabs button.fab.checkout, .list-view button.back.float) { bottom: calc(60px + env(safe-area-inset-bottom)); }
 .inline-add input { min-width: 0; }
 .inline-add button { flex: none; }
 /* Ajout rapide (0.6.24) : icônes fiche complète et photo, vignette de la photo prise. */

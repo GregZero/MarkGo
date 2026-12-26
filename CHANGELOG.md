@@ -16,7 +16,7 @@ Retours de Greg sur la 0.6.23 (Android et web).
 - La disquette d'enregistrement flotte en bas à droite des fiches en modification, en face de la flèche (sur Android, elle reste au-dessus du clavier pendant la saisie).
 - En course, « Passer en caisse » reste centré en bas de l'écran.
 - Nouvel onglet « Achats » (portefeuille avec un €) : l'historique des passages en caisse, avant dans l'onglet Listes.
-- Barre d'onglets : icônes seules par défaut ; les noms s'affichent avec l'option « Noms des onglets » des Réglages généraux.
+- Barre d'onglets : icônes seules par défaut ; les noms s'affichent avec l'option « Noms des onglets » des Réglages généraux. Sans les noms, une autre option agrandit les icônes.
 - « Magasin » devient « Enseigne » dans tous les textes affichés, pour convenir aussi à un restaurant ou un autre commerce. Les fichiers du dossier ne changent pas.
 - Création et modification d'une carte, d'une enseigne, d'un article ou d'une liste, et fiche d'un passage en caisse : même bande en haut, avec l'icône qui suit en direct le nom, la photo et les couleurs choisis ; la flèche de retour, rouge s'il y a des modifications non enregistrées, flotte en bas à gauche (cachée sur Android pendant la saisie au clavier).
 - Ajout rapide (en course) : « Fiche complète » et « Scanner un article » deviennent des icônes, et une icône appareil photo prend une photo simple, sans recadrage, enregistrée avec l'article ; elle se retouche ou se refait plus tard dans sa fiche.

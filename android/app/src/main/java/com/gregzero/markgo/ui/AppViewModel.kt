@@ -132,6 +132,8 @@ data class UiState(
     val uiScale: UiScale = UiScale.NORMAL,
     /** Noms sous les icônes de la barre d'onglets : masqués par défaut (0.6.24, demande de Greg). */
     val tabNames: Boolean = false,
+    /** Sans les noms, icônes d'onglet agrandies sur la hauteur de la barre avec noms (0.6.24, demande de Greg). */
+    val bigTabIcons: Boolean = false,
     /** Affichage des listes sur cet appareil (0.6.7), aussi dans « Parcourir ». */
     val layouts: Map<LayoutScreen, BrowseLayout> = emptyMap(),
     /** Thème de cet appareil (0.6.10). */
@@ -177,6 +179,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 lastListId = prefs.getString(KEY_LAST_LIST, null),
                 photoSize = runCatching { PhotoSize.valueOf(prefs.getString(KEY_PHOTO_SIZE, null)!!) }.getOrDefault(PhotoSize.NORMAL),
                 tabNames = prefs.getBoolean(KEY_TAB_NAMES, false),
+                bigTabIcons = prefs.getBoolean(KEY_BIG_TAB_ICONS, false),
                 uiScale = runCatching { UiScale.valueOf(prefs.getString(KEY_UI_SCALE, null)!!) }.getOrDefault(UiScale.NORMAL),
                 theme = com.gregzero.markgo.ui.theme.ThemeSettings(
                     mode = runCatching { com.gregzero.markgo.ui.theme.ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, null)!!) }
@@ -828,6 +831,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(tabNames = shown) }
     }
 
+    fun setBigTabIcons(big: Boolean) {
+        prefs.edit { putBoolean(KEY_BIG_TAB_ICONS, big) }
+        _state.update { it.copy(bigTabIcons = big) }
+    }
+
     fun setUiScale(scale: UiScale) {
         prefs.edit { putString(KEY_UI_SCALE, scale.name) }
         _state.update { it.copy(uiScale = scale) }
@@ -1230,6 +1238,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_PHOTO_SIZE = "photoSize"
         const val KEY_UI_SCALE = "uiScale"
         const val KEY_TAB_NAMES = "tabNames"
+        const val KEY_BIG_TAB_ICONS = "bigTabIcons"
         const val KEY_THEME_MODE = "themeMode"
         const val KEY_THEME_BLACK = "themeBlack"
         const val KEY_THEME_DYNAMIC = "themeDynamic"

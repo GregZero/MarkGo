@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -124,6 +125,8 @@ class HomeActions(
     val onSetUiScale: (UiScale) -> Unit,
     val tabNames: Boolean,
     val onSetTabNames: (Boolean) -> Unit,
+    val bigTabIcons: Boolean,
+    val onSetBigTabIcons: (Boolean) -> Unit,
     val theme: com.gregzero.markgo.ui.theme.ThemeSettings,
     val onSetTheme: (com.gregzero.markgo.ui.theme.ThemeSettings) -> Unit,
     /** Affichage des listes (0.6.7), même réglage que « Parcourir ». */
@@ -285,12 +288,19 @@ fun HomeScreen(
             // Icônes seules par défaut (0.6.24, demande de Greg) : barre moins haute, nom gardé pour les lecteurs d'écran.
             val insets = androidx.compose.material3.NavigationBarDefaults.windowInsets
             val bottom = with(androidx.compose.ui.platform.LocalDensity.current) { insets.getBottom(this).toDp() }
-            NavigationBar(if (actions.tabNames) Modifier else Modifier.height(60.dp + bottom), windowInsets = insets) {
+            NavigationBar(if (actions.tabNames || actions.bigTabIcons) Modifier else Modifier.height(60.dp + bottom), windowInsets = insets) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = t == tab,
                         onClick = { actions.onSelectTab(t) },
-                        icon = { IconRes(t.icon, if (actions.tabNames) null else stringResource(t.label)) },
+                        icon = {
+                            // Grandes icônes (option) : la hauteur de l'icône et du nom réunis.
+                            androidx.compose.material3.Icon(
+                                androidx.compose.ui.res.painterResource(t.icon),
+                                if (actions.tabNames) null else stringResource(t.label),
+                                Modifier.size(if (actions.bigTabIcons && !actions.tabNames) 36.dp else 24.dp),
+                            )
+                        },
                         label = if (actions.tabNames) ({ Text(stringResource(t.label)) }) else null,
                     )
                 }
@@ -384,6 +394,8 @@ fun HomeScreen(
             onSetUiScale = actions.onSetUiScale,
             tabNames = actions.tabNames,
             onSetTabNames = actions.onSetTabNames,
+            bigTabIcons = actions.bigTabIcons,
+            onSetBigTabIcons = actions.onSetBigTabIcons,
             photoSize = actions.photoSize,
             onSetPhotoSize = actions.onSetPhotoSize,
             onDismiss = { settingsDialog = false },

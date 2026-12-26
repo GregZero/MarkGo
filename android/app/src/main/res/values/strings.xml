@@ -366,6 +366,8 @@
     <string name="add_create_barcode">+ Créer l’article avec le code %1$s</string>
     <string name="tab_names">Noms des onglets</string>
     <string name="tab_names_hint">Afficher le nom sous chaque icône de la barre d\'onglets.</string>
+    <string name="big_tab_icons">Grandes icônes d\'onglet</string>
+    <string name="big_tab_icons_hint">Quand les noms sont masqués, les icônes prennent toute la hauteur de la barre.</string>
     <string name="ui_scale_title">Taille de l\'interface</string>
     <string name="ui_scale_hint">Texte, boutons et icônes de cet appareil, en plus de la taille de police d\'Android.</string>
     <string name="ui_scale_small">Petite</string>
