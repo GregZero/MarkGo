@@ -12,13 +12,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +36,6 @@ import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.Stored
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CardDetailScreen(
     stored: Stored<Card>,
@@ -64,11 +61,9 @@ fun CardDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(card.name, maxLines = 1) },
-                navigationIcon = {
-                    BackButton(onBack)
-                },
+            DetailTopBar(
+                card.name,
+                icon = { EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, photo(PhotoSlot.ICON), loadPhoto, height = 40.dp, bgColor = card.bgColor) },
                 actions = {
                     if (!readOnly) {
                         IconButton(onClick = onToggleFavorite) {
@@ -86,18 +81,14 @@ fun CardDetailScreen(
                 },
             )
         },
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+        floatingActionButton = { DetailButtons(onBack) },
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, photo(PhotoSlot.ICON), loadPhoto, height = 56.dp, bgColor = card.bgColor)
-                Column(Modifier.padding(start = 16.dp)) {
-                    Text(card.name, style = MaterialTheme.typography.headlineSmall)
-                    store?.let { Text(it.name, style = MaterialTheme.typography.bodyLarge) }
-                }
-            }
+            store?.let { Text(it.name, style = MaterialTheme.typography.bodyLarge) }
 
             card.barcode?.let { barcode ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

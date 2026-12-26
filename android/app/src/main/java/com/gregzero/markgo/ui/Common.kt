@@ -209,6 +209,57 @@ fun BackButton(onBack: () -> Unit, alert: Boolean = false) {
 }
 
 /**
+ * Barre du haut d'une fiche (carte, magasin, article, liste ; 0.6.24, demande de Greg) : l'icône et le nom de l'élément à
+ * la place du logo MarkGo, sur la même bande légèrement grisée que les onglets. Le retour est en bas ([DetailButtons]).
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun DetailTopBar(name: String, icon: @Composable () -> Unit, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
+    val type = MaterialTheme.typography
+    androidx.compose.material3.TopAppBar(
+        colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                icon()
+                // Un nom long passe sur plusieurs lignes, en plus petit, sans agrandir la barre.
+                Text(
+                    name,
+                    style = if (name.length <= 14) type.titleLarge else if (name.length <= 36) type.titleMedium else type.titleSmall,
+                    maxLines = if (name.length <= 36) 2 else 3,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = 12.dp),
+                )
+            }
+        },
+        actions = actions,
+    )
+}
+
+/**
+ * Boutons flottants d'une fiche (0.6.24, demande de Greg) : le retour rond en bas à gauche, [others] en bas à droite.
+ * À placer avec FabPosition.Center.
+ */
+@Composable
+fun DetailButtons(onBack: () -> Unit, others: @Composable () -> Unit = {}) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        androidx.compose.material3.FloatingActionButton(
+            onClick = onBack,
+            shape = androidx.compose.foundation.shape.CircleShape,
+            containerColor = colors.primary,
+            contentColor = colors.background,
+        ) {
+            Icon(painterResource(R.drawable.ic_back), androidx.compose.ui.res.stringResource(R.string.action_back))
+        }
+        others()
+    }
+}
+
+/**
  * Modules du code-barres Code 128 (jeu B) qui encode « MarkGo » : 1 = barre, 0 = espace, 101 modules, zone de silence
  * à ajouter de chaque côté. Même motif sur la page web (LOGO_BARS) et dans l'icône de l'appli (0.6.11).
  */

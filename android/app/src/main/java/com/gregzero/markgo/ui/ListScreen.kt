@@ -30,7 +30,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -194,11 +193,9 @@ fun ListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(list.name, maxLines = 1) },
-                navigationIcon = {
-                    BackButton(actions.onBack)
-                },
+            DetailTopBar(
+                list.name,
+                icon = { OutlineIcon(IconShape.List, list.name, null, height = 40.dp) },
                 // Barre du haut (0.6.16, demande de Greg) : [Passer en caisse (n)] [carte du magasin] [loupe] [⋮], le menu
                 // restant fixe et à droite comme sur les autres écrans.
                 actions = {
@@ -249,29 +246,33 @@ fun ListScreen(
             )
         },
         // Ajouter un article et scanner : boutons flottants en bas à droite, comme dans l'onglet Cartes (0.6.11).
+        // Le retour est en bas à gauche (0.6.24, demande de Greg).
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
         floatingActionButton = {
-            if (editable) {
-                if (shopping) {
-                    // En course (0.6.21, demande de Greg) : « Passer en caisse » toujours visible en bas, grisé tant que rien
-                    // n'est coché ; à côté, l'ajout rapide en pictogramme seul.
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        androidx.compose.material3.Button(
-                            onClick = { checkingOut = true },
-                            enabled = basket.isNotEmpty(),
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                            modifier = Modifier.height(56.dp),
-                        ) { Text(stringResource(R.string.checkout_action_count, basket.size)) }
-                        androidx.compose.material3.FloatingActionButton(onClick = { quickAdd = true }) {
-                            IconRes(R.drawable.ic_quick_add, stringResource(R.string.quick_add))
+            DetailButtons(actions.onBack) {
+                if (editable) {
+                    if (shopping) {
+                        // En course (0.6.21, demande de Greg) : « Passer en caisse » toujours visible en bas, grisé tant que rien
+                        // n'est coché ; à côté, l'ajout rapide en pictogramme seul.
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            androidx.compose.material3.Button(
+                                onClick = { checkingOut = true },
+                                enabled = basket.isNotEmpty(),
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                                modifier = Modifier.height(56.dp),
+                            ) { Text(stringResource(R.string.checkout_action_count, basket.size)) }
+                            androidx.compose.material3.FloatingActionButton(onClick = { quickAdd = true }) {
+                                IconRes(R.drawable.ic_quick_add, stringResource(R.string.quick_add))
+                            }
                         }
-                    }
-                } else {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        androidx.compose.material3.FloatingActionButton(onClick = { scanning = true }) {
-                            IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan))
-                        }
-                        androidx.compose.material3.FloatingActionButton(onClick = { adding = true }) {
-                            IconRes(R.drawable.ic_product_add, stringResource(R.string.list_add_product))
+                    } else {
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            androidx.compose.material3.FloatingActionButton(onClick = { scanning = true }) {
+                                IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan))
+                            }
+                            androidx.compose.material3.FloatingActionButton(onClick = { adding = true }) {
+                                IconRes(R.drawable.ic_product_add, stringResource(R.string.list_add_product))
+                            }
                         }
                     }
                 }

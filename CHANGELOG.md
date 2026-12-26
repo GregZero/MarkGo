@@ -11,6 +11,7 @@ Retours de Greg sur la 0.6.23 (Android et web).
 ### Modifié
 - Icône des listes redessinée : une feuille au coin plié avec des coches et des lignes, dans la barre d'onglets, le bouton « Nouvelle liste » et partout où il est question de listes. L'icône de chaque liste garde sa lettre, à côté des coches.
 - Articles : glisser un article vers la droite demande à chaque fois dans quelle liste l'ajouter (la dernière utilisée en premier, ou une nouvelle). Le message permet toujours d'annuler.
+- Fiches d'une carte, d'un magasin, d'un article, et liste ouverte : l'icône et le nom de l'élément prennent la place du logo MarkGo, dans une bande légèrement grisée comme sur les onglets, sans être répétés en dessous. La flèche de retour flotte en bas à gauche.
 - Liste en Préparation : les noms des articles ont la même taille que dans les onglets (ils étaient plus petits sur Android, moins gras sur le web). En course, rien ne change.
 
 ### Retiré

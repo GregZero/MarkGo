@@ -280,6 +280,18 @@
   function dialogTitle(text, onBack, ...extra) {
     return el("div", { class: "dialog-title" }, backButton(onBack), el("h2", {}, text), extra.length ? el("div", { class: "title-actions" }, extra) : null);
   }
+  /**
+   * Bande grisée en haut d'une fiche (carte, magasin, article ; 0.6.24, demande de Greg) : icône et nom de l'élément, boutons à
+   * droite, comme DetailTopBar sur Android. Le retour flotte en bas à gauche : `floatingBack`, dernier élément de la fiche.
+   */
+  function detailBand(logo, name, ...actions) {
+    return el("div", { class: "detail-band" }, logo, el("h2", {}, name), actions);
+  }
+  function floatingBack(onBack) {
+    const button = backButton(onBack);
+    button.classList.add("float");
+    return button;
+  }
   /** Bouton « Enregistrer » : une disquette (0.6.12, demande de Greg). */
   function saveButton(attrs) {
     return el("button", { type: "submit", class: "primary save", title: "Enregistrer", "aria-label": "Enregistrer", ...attrs }, svgIcon("save", 22));
@@ -1223,14 +1235,8 @@
     });
     fill(
       detail,
-      el(
-        "div",
-        { class: "detail-head" },
-        backButton(() => $("card-dialog").close()),
-        icon("card", card, 56),
-        el("div", { class: "grow" }, el("h2", {}, card.name), el("div", { class: "sub" }, [store && store.name, core.cardType(snapshot, card)].filter(Boolean).join(" · "))),
-        editButton(() => ($("card-dialog").close(), editCard(card, () => openCard(card.id)))),
-      ),
+      detailBand(icon("card", card, 40), card.name, editButton(() => ($("card-dialog").close(), editCard(card, () => openCard(card.id))))),
+      (store || core.cardType(snapshot, card)) && el("div", { class: "sub" }, [store && store.name, core.cardType(snapshot, card)].filter(Boolean).join(" · ")),
       card.barcode && barcodeBox(card.barcode),
       card.barcode && el("button", { type: "button", class: "wide", onclick: () => fullscreenBarcode(card) }, "Afficher en grand pour la caisse"),
       field("Numéro de carte", card.cardNumber),
@@ -1253,6 +1259,7 @@
         ),
         deleteBtn,
       ),
+      floatingBack(() => $("card-dialog").close()),
     );
     $("card-dialog").showModal();
     for (const [slot, alt] of [["front", "Recto"], ["back", "Verso"]]) {
@@ -1903,14 +1910,8 @@
       el(
         "div",
         { class: "editor" },
-        el(
-          "div",
-          { class: "detail-head" },
-          backButton(),
-          icon("store", store, 56),
-          el("div", { class: "grow" }, el("h2", {}, store.name), store.type && el("div", { class: "sub" }, store.type)),
-          !readOnly && editButton(() => (close(), editStore(store, () => openStore(id)))),
-        ),
+        detailBand(icon("store", store, 40), store.name, !readOnly && editButton(() => (close(), editStore(store, () => openStore(id))))),
+        store.type && el("div", { class: "sub" }, store.type),
         store.address &&
           field("Adresse", el("a", { href: `https://www.openstreetmap.org/search?query=${encodeURIComponent(store.address)}`, target: "_blank", rel: "noopener" }, store.address)),
         field("Notes", store.notes),
@@ -1921,6 +1922,7 @@
           el("div", { class: "rows" }, lists.map((l) => linkRow("list", l, l.name, forStore.get(l) ? plural(forStore.get(l), "article à acheter ici", "articles à acheter ici") : listSubtitle(l), () => (close(), openList(l.id))))),
         ],
         recent.length > 0 && [el("h3", {}, "Derniers achats"), el("div", { class: "rows" }, recent.map((c) => checkoutRow(c, () => openCheckout(c.id))))],
+        floatingBack(),
       ),
     );
     if (!dialog.open) dialog.showModal();
@@ -1969,14 +1971,12 @@
       el(
         "div",
         { class: "editor" },
-        el(
-          "div",
-          { class: "detail-head" },
-          backButton(),
-          photo ? el("button", { type: "button", class: "thumb", title: "Afficher la photo", onclick: () => viewPhoto(photo, p.name) }, icon("product", p, 56)) : icon("product", p, 56),
-          el("div", { class: "grow" }, el("h2", {}, p.name), p.brand && el("div", { class: "sub" }, p.brand)),
+        detailBand(
+          photo ? el("button", { type: "button", class: "thumb", title: "Afficher la photo", onclick: () => viewPhoto(photo, p.name) }, icon("product", p, 40)) : icon("product", p, 40),
+          p.name,
           !readOnly && editButton(() => (close(), editProduct(p, null, null, () => openProduct(id)))),
         ),
+        p.brand && el("div", { class: "sub" }, p.brand),
         field("Rayon", p.category),
         field("Code-barres", p.barcode && `${p.barcode.value} (${p.barcode.format})`),
         field("Unité par défaut", p.defaultUnit),
@@ -2002,6 +2002,7 @@
           ),
         ],
         !readOnly && el("div", { class: "dialog-actions" }, el("button", { type: "button", class: "primary", onclick: () => addToListDialog(p) }, "Ajouter à une liste")),
+        floatingBack(),
       ),
     );
     if (!dialog.open) dialog.showModal();
@@ -2669,6 +2670,11 @@
     return cards.filter((x) => name.includes(x.name.toLocaleLowerCase("fr"))).sort((a, b) => b.name.length - a.name.length)[0] || null;
   }
 
+  /** Barre du haut : celle de la liste ouverte quand elle est à l'écran, sinon le logo MarkGo et le menu (0.6.24). */
+  function updateTopbar() {
+    document.body.classList.toggle("in-list", !!openListId && !$("tab-lists").hidden);
+  }
+
   function renderLists() {
     const allLists = core.activeLists(snapshot).sort((a, b) => a.name.localeCompare(b.name, "fr"));
     $("count-lists").textContent = `(${allLists.length})`;
@@ -2677,6 +2683,7 @@
     const opened = openListId && snapshot.lists.get(openListId);
     if (!opened || core.isDeleted(opened.list)) openListId = null;
     $("lists-toolbar").hidden = !!openListId;
+    updateTopbar();
     if (openListId) return renderList(openListId);
     // Sous-onglets Listes / Historique (0.6.15, demande de Greg) : les 4 onglets restent.
     const subtabs = el(
@@ -2831,56 +2838,51 @@
       ),
     );
     for (const b of options.querySelectorAll(".menu-items button")) b.addEventListener("click", () => options.removeAttribute("open"));
+    // Dans la barre du haut, à la place du logo MarkGo (0.6.24, demande de Greg) : icône et nom de la liste, [carte du
+    // magasin] [mode] [loupe] [⋮] ; le retour flotte en bas à gauche.
+    fill(
+      $("list-bar"),
+      icon("list", meta, 40),
+      el("h2", {}, meta.name),
+      card &&
+        el(
+          "button",
+          {
+            type: "button",
+            class: "list-card",
+            title: `Afficher la carte ${card.name}`,
+            "aria-label": `Afficher la carte ${card.name}`,
+            onclick: () => {
+              recordOpen(card);
+              if (card.barcode) fullscreenBarcode(card, () => {});
+              else openCard(card.id);
+            },
+          },
+          icon("card", card, 30),
+        ),
+      // Préparation / En course : un caddie discret à côté de la loupe (0.6.22, demande de Greg) ; coché = En course.
+      !meta.archived &&
+        el(
+          "button",
+          {
+            type: "button",
+            class: "icon-button mode-toggle" + (shopping ? " on" : ""),
+            title: shopping ? "Mode En course (cliquer pour revenir en Préparation)" : "Mode Préparation (cliquer pour passer En course)",
+            "aria-pressed": String(shopping),
+            onclick: () => (setShopping(listId, !shopping), renderLists()),
+          },
+          svgIcon(shopping ? "cartOn" : "cartOff"),
+        ),
+      loupe,
+      options,
+    );
     fill(
       box,
       el(
         "div",
         { class: "list-view" },
-        // Barre du haut (0.6.16, demande de Greg) : retour, [Passer en caisse (n)] [carte du magasin] [loupe] [⋮].
-        el(
-          "div",
-          { class: "list-head" },
-          backButton(() => ((openListId = null), renderLists())),
-          el("span", { class: "grow" }),
-          card &&
-            el(
-              "button",
-              {
-                type: "button",
-                class: "list-card",
-                title: `Afficher la carte ${card.name}`,
-                "aria-label": `Afficher la carte ${card.name}`,
-                onclick: () => {
-                  recordOpen(card);
-                  if (card.barcode) fullscreenBarcode(card, () => {});
-                  else openCard(card.id);
-                },
-              },
-              icon("card", card, 30),
-            ),
-          // Préparation / En course : un caddie discret à côté de la loupe (0.6.22, demande de Greg) ; coché = En course.
-          !meta.archived &&
-            el(
-              "button",
-              {
-                type: "button",
-                class: "icon-button mode-toggle" + (shopping ? " on" : ""),
-                title: shopping ? "Mode En course (cliquer pour revenir en Préparation)" : "Mode Préparation (cliquer pour passer En course)",
-                "aria-pressed": String(shopping),
-                onclick: () => (setShopping(listId, !shopping), renderLists()),
-              },
-              svgIcon(shopping ? "cartOn" : "cartOff"),
-            ),
-          loupe,
-          options,
-        ),
         panel,
-        el(
-          "div",
-          { class: "detail-head" },
-          icon("list", meta, 48),
-          el("div", { class: "grow" }, el("h2", {}, meta.name), el("div", { class: "sub" }, [store && store.name, meta.archived && "Archivée", `${allItems.filter((i) => i.checked).length} / ${allItems.length} pris`].filter(Boolean).join(" · "))),
-        ),
+        el("div", { class: "sub" }, [store && store.name, meta.archived && "Archivée", `${allItems.filter((i) => i.checked).length} / ${allItems.length} pris`].filter(Boolean).join(" · ")),
         suggestions.length > 0 &&
           el(
             "div",
@@ -2895,6 +2897,7 @@
         [...groups].map(([c, group]) => [el("h3", { class: "group" }, c || "Autres"), el("ul", { class: "items" }, group.map(row))]),
         basket.length > 0 && [el("h3", { class: "group" }, `Dans le panier (${basketCount})`), el("ul", { class: "items" }, basket.map(row))],
         paid.length > 0 && [el("h3", { class: "group" }, `Déjà acheté (${paid.length})`), el("ul", { class: "items" }, paid.map(row))],
+        floatingBack(() => ((openListId = null), renderLists())),
         // Boutons flottants en bas à droite (le scan reste sur Android) : + pour parcourir le catalogue en préparation,
         // et « Ajout rapide », bien visible, dans les deux modes (0.6.20, demande de Greg).
         !readOnly &&
@@ -4049,6 +4052,7 @@
       for (const t of document.querySelectorAll(".tabs button")) t.setAttribute("aria-selected", String(t === tab));
       for (const name of ["cards", "stores", "products", "lists"]) $(`tab-${name}`).hidden = name !== tab.dataset.tab;
       if (tab.dataset.tab === "lists" && openListId) ((openListId = null), renderLists());
+      updateTopbar();
     });
   }
 

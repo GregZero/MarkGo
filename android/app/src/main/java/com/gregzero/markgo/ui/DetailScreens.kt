@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,14 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,7 +76,6 @@ internal fun externalLinkStyle(): androidx.compose.ui.text.TextStyle {
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StoreDetailScreen(
     store: Store,
@@ -104,29 +100,27 @@ fun StoreDetailScreen(
     val usual = snapshot.activeProducts().count { it.storeId == store.id }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(store.name, maxLines = 1) },
-                navigationIcon = { BackButton(onBack) },
+            DetailTopBar(
+                store.name,
+                icon = {
+                    EntityIcon(
+                        IconShape.Store, store.name, store.color, store.textColor, store.iconText,
+                        snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON), loadPhoto, height = 40.dp, bgColor = store.bgColor,
+                    )
+                },
                 actions = {
                     if (!readOnly) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
                 },
             )
         },
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+        floatingActionButton = { DetailButtons(onBack) },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EntityIcon(
-                    IconShape.Store, store.name, store.color, store.textColor, store.iconText,
-                    snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON), loadPhoto, height = 64.dp, bgColor = store.bgColor,
-                )
-                Column(Modifier.padding(start = 16.dp)) {
-                    Text(store.name, style = MaterialTheme.typography.headlineSmall)
-                    store.type?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                }
-            }
+            store.type?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             // Adresse : un appui l'ouvre dans l'application de cartes.
             InfoField(stringResource(R.string.store_address), store.address) {
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(store.address)))) }
@@ -204,7 +198,6 @@ private fun FactsRow(f: com.gregzero.markgo.core.OffProduct) {
 /** Nombre de « Derniers achats » montrés sur les fiches magasin et article. */
 private const val RECENT_PURCHASES = 5
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductDetailScreen(
     product: Product,
@@ -229,27 +222,25 @@ fun ProductDetailScreen(
     val purchases = remember(snapshot, history, product.id) { Histories.purchases(snapshot, history).filter { it.productId == product.id } }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(product.name, maxLines = 1) },
-                navigationIcon = { BackButton(onBack) },
+            DetailTopBar(
+                product.name,
+                icon = { EntityIcon(IconShape.Product, product.name, product.color, product.textColor, null, photo, loadPhoto, height = 40.dp, bgColor = product.bgColor) },
                 actions = {
                     if (!readOnly) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
                 },
             )
         },
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+        floatingActionButton = { DetailButtons(onBack) },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Un appui sur la photo l'affiche en grand.
-                Box(if (photo != null) Modifier.clickable { viewing = true } else Modifier) {
+            if (photo != null || product.brand != null) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // Un appui sur la photo l'affiche en grand.
                     if (photo != null) PhotoThumb(photo, loadPhoto, Modifier.width(120.dp), 1f, true) { viewing = true }
-                    else EntityIcon(IconShape.Product, product.name, product.color, product.textColor, null, null, loadPhoto, height = 72.dp, bgColor = product.bgColor)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(product.name, style = MaterialTheme.typography.headlineSmall)
                     product.brand?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             }
