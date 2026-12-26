@@ -49,7 +49,7 @@ private val DATE_TIME = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM
 
 /** Noms des champs affichés dans les différences entre deux versions. */
 private val FIELD_LABELS = mapOf(
-    "name" to "Nom", "notes" to "Notes", "storeId" to "Magasin", "productId" to "Article", "barcode" to "Code-barres",
+    "name" to "Nom", "notes" to "Notes", "storeId" to "Enseigne", "productId" to "Article", "barcode" to "Code-barres",
     "cardNumber" to "Numéro", "account" to "Compte", "color" to "Couleur", "textColor" to "Couleur du texte",
     "bgColor" to "Fond de l'icône", "iconText" to "Texte de l'icône", "favorite" to "Favorite", "deletedAt" to "Supprimé le",
     "address" to "Adresse", "brand" to "Marque", "category" to "Rayon", "defaultUnit" to "Unité", "unit" to "Unité",

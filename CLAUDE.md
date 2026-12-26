@@ -92,6 +92,8 @@ Bêta en 0.x. Chaque version : entrée dans `CHANGELOG.md` (en français), tag g
 
 **Parité web / Android** (décision de Greg, 3 déc. 2026) : la page web permet de modifier tout ce que permet l'APK, sauf ce qui exige le matériel du téléphone (scan par la caméra). Chaque fonction arrive sur les deux plateformes dans la même version (confirmé par Greg le 3 déc. 2026).
 
+**Vocabulaire** (Greg, 26 déc. 2026) : l'interface dit « Enseigne » et non « Magasin » ; le code et les fichiers gardent `store`.
+
 Les données de démonstration (menu, champ `demo`) doivent être complétées à chaque nouvelle fonction (demande de Greg).
 
 La CI arrive dès 0.2.0, mais seulement une fois que le projet Android compile (décision du 3 décembre 2026). Chaque étape doit compiler et se tester sur appareil ou émulateur avant de passer à la suivante.

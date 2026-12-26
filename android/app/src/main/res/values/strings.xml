@@ -143,7 +143,7 @@
     </plurals>
     <string name="import_title">Import terminé</string>
     <string name="card_number">Numéro de carte</string>
-    <string name="card_store">Magasin</string>
+    <string name="card_store">Enseigne</string>
     <string name="card_url">Site web</string>
     <string name="card_notes">Notes</string>
     <string name="card_favorite">Favori</string>
@@ -164,10 +164,10 @@
     <string name="edit_barcode_value">Valeur du code-barres</string>
     <string name="edit_barcode_format">Format du code-barres</string>
     <string name="edit_barcode_hint">Touchez « Scanner » ou recopiez le numéro sous le code-barres.</string>
-    <string name="edit_no_store">Aucun magasin</string>
-    <string name="edit_new_store">Nouveau magasin…</string>
-    <string name="edit_new_store_option">+ Nouveau magasin…</string>
-    <string name="store_name">Nom du magasin</string>
+    <string name="edit_no_store">Aucune enseigne</string>
+    <string name="edit_new_store">Nouvelle enseigne…</string>
+    <string name="edit_new_store_option">+ Nouvelle enseigne…</string>
+    <string name="store_name">Nom de l\'enseigne</string>
     <string name="create">Créer</string>
     <string name="edit_color">Couleur</string>
     <string name="edit_no_color">Aucune</string>
@@ -180,16 +180,16 @@
 
     <!-- Onglets (0.4.1) -->
     <string name="tab_cards">Cartes</string>
-    <string name="tab_stores">Magasins</string>
+    <string name="tab_stores">Enseignes</string>
     <string name="tab_lists">Listes</string>
-    <string name="stores_empty">Aucun magasin pour l\'instant. Touchez + pour en ajouter un.</string>
-    <string name="action_add_store">Ajouter un magasin</string>
-    <string name="store_new_title">Nouveau magasin</string>
-    <string name="store_edit_title">Modifier le magasin</string>
+    <string name="stores_empty">Aucune enseigne pour l\'instant. Touchez + pour en ajouter une.</string>
+    <string name="action_add_store">Ajouter une enseigne</string>
+    <string name="store_new_title">Nouvelle enseigne</string>
+    <string name="store_edit_title">Modifier l\'enseigne</string>
     <string name="store_address">Adresse</string>
     <string name="store_notes">Notes (horaires, rayons…)</string>
-    <string name="store_delete_title">Supprimer ce magasin ?</string>
-    <string name="store_delete_text">Le magasin « %1$s » sera supprimé sur tous vos appareils synchronisés. Les cartes associées sont conservées, sans magasin.</string>
+    <string name="store_delete_title">Supprimer cette enseigne ?</string>
+    <string name="store_delete_text">L\'enseigne « %1$s » sera supprimée sur tous vos appareils synchronisés. Les cartes associées sont conservées, sans enseigne.</string>
     <plurals name="store_cards">
         <item quantity="one">%d carte</item>
         <item quantity="other">%d cartes</item>
@@ -207,7 +207,7 @@
     <string name="trash_hint">Les éléments supprimés restent ici, sur tous vos appareils, jusqu\'à ce que vous vidiez la corbeille.</string>
     <string name="trash_is_empty">La corbeille est vide.</string>
     <string name="trash_cards">Cartes (%1$d)</string>
-    <string name="trash_stores">Magasins (%1$d)</string>
+    <string name="trash_stores">Enseignes (%1$d)</string>
     <string name="trash_deleted_on">Supprimé le %1$s</string>
     <string name="trash_restore">Restaurer</string>
     <string name="trash_empty">Vider</string>
@@ -236,8 +236,8 @@
     <string name="product_category">Rayon ou catégorie</string>
     <string name="product_unit">Unité par défaut</string>
     <string name="product_unit_hint">kg, paquet…</string>
-    <string name="product_store">Magasin habituel</string>
-    <string name="product_no_store">Aucun magasin habituel</string>
+    <string name="product_store">Enseigne habituelle</string>
+    <string name="product_no_store">Aucune enseigne habituelle</string>
     <string name="product_notes">Notes (taille, goût…)</string>
     <string name="product_brand">Marque</string>
     <string name="product_from_scan">Code inconnu : une fois enregistré, l\'article sera ajouté à la liste.</string>
@@ -323,7 +323,7 @@
     <string name="perf_menu">Performances</string>
     <string name="perf_reset">Remettre à zéro</string>
     <string name="perf_hint">Temps mesurés sur ce téléphone depuis le lancement (ou la remise à zéro), en millisecondes. Remettez à zéro, faites l\'action lente (par exemple enregistrer un article), puis revenez ici.</string>
-    <string name="perf_folder">Dossier : %1$d cartes, %2$d magasins, %3$d articles, %4$d listes (%5$d lignes), %6$d photos</string>
+    <string name="perf_folder">Dossier : %1$d cartes, %2$d enseignes, %3$d articles, %4$d listes (%5$d lignes), %6$d photos</string>
     <string name="perf_empty">Aucune mesure pour l\'instant.</string>
     <string name="perf_count">%1$d fois</string>
     <string name="perf_line">%1$d fois · moyenne %2$s · max %3$s · dernier %4$s · total %5$s ms</string>
@@ -332,8 +332,8 @@
     <string name="tab_settings_title">Réglages : %1$s</string>
     <string name="tab_info_name_only">Nom seul</string>
     <string name="tab_info_stores">Type, adresse et nombre de cartes</string>
-    <string name="tab_info_products">Marque, rayon, magasin et code-barres</string>
-    <string name="tab_info_lists">Magasin et articles pris</string>
+    <string name="tab_info_products">Marque, rayon, enseigne et code-barres</string>
+    <string name="tab_info_lists">Enseigne et articles pris</string>
     <string name="settings_photos">Photos</string>
     <string name="quick_add">Ajout rapide</string>
     <string name="quick_add_full">Fiche complète…</string>
@@ -373,14 +373,14 @@
     <string name="layout_browse">Parcourir (depuis une liste)</string>
     <string name="layout_toggle">Affichage : %1$s. Toucher pour passer en %2$s</string>
     <string name="group_favorites">★ Favorites</string>
-    <string name="group_no_store">Sans magasin</string>
+    <string name="group_no_store">Sans enseigne</string>
     <plurals name="count_cards">
         <item quantity="one">%1$d carte</item>
         <item quantity="other">%1$d cartes</item>
     </plurals>
     <plurals name="count_stores">
-        <item quantity="one">%1$d magasin</item>
-        <item quantity="other">%1$d magasins</item>
+        <item quantity="one">%1$d enseigne</item>
+        <item quantity="other">%1$d enseignes</item>
     </plurals>
     <plurals name="count_lists">
         <item quantity="one">%1$d liste</item>
@@ -403,29 +403,29 @@
     <!-- 0.6.11 : affichage, catégories, fiches -->
     <string name="search_open">Rechercher</string>
     <string name="search_cards">Rechercher une carte…</string>
-    <string name="search_stores">Rechercher un magasin…</string>
+    <string name="search_stores">Rechercher une enseigne…</string>
     <string name="search_lists">Rechercher une liste…</string>
     <string name="search_items">Rechercher dans la liste…</string>
     <string name="type_all">Tous les types (%1$d)</string>
     <string name="type_none">Sans type</string>
     <string name="type_none_count">Sans type (%1$d)</string>
-    <string name="type_choose">Type de magasin</string>
+    <string name="type_choose">Type d\'enseigne</string>
     <string name="type_new">+ Nouveau type…</string>
-    <string name="type_new_title">Nouveau type de magasin</string>
+    <string name="type_new_title">Nouveau type d\'enseigne</string>
     <string name="type_unset">Aucun type</string>
-    <string name="type_from_store">Type : %1$s (celui du magasin)</string>
-    <string name="type_from_store_none">Type : celui du magasin (aucun pour l\'instant)</string>
+    <string name="type_from_store">Type : %1$s (celui de l\'enseigne)</string>
+    <string name="type_from_store_none">Type : celui de l\'enseigne (aucun pour l\'instant)</string>
     <string name="aisles_other">Autres rayons</string>
     <string name="card_info_title">Infos sous le nom</string>
     <string name="card_info_none">Rien</string>
-    <string name="card_info_store">Magasin</string>
+    <string name="card_info_store">Enseigne</string>
     <string name="card_info_number">Numéro raccourci</string>
-    <string name="card_info_both">Magasin et numéro</string>
+    <string name="card_info_both">Enseigne et numéro</string>
     <string name="card_compact">Affichage compact</string>
     <string name="card_compact_hint">Lignes plus serrées, petites icônes</string>
     <string name="sort_used">Plus utilisées</string>
     <string name="sort_recent">Récentes</string>
-    <string name="sort_type">Par type de magasin</string>
+    <string name="sort_type">Par type d\'enseigne</string>
     <string name="layout_sorted">Tris</string>
     <plurals name="opened_times">
         <item quantity="one">%1$d ouverture</item>
@@ -434,8 +434,8 @@
     <string name="never_opened">Jamais ouverte</string>
     <string name="categories_menu">Catégories…</string>
     <string name="categories_title">Catégories</string>
-    <string name="categories_hint">Les types de magasin se mettent sur les magasins (une carte sans magasin a le sien). Chaque rayon peut être lié aux types de magasin où on le trouve : une liste rattachée à un magasin propose d\'abord ces rayons.</string>
-    <string name="categories_store_types">Types de magasin</string>
+    <string name="categories_hint">Les types d\'enseigne se mettent sur les enseignes (une carte sans enseigne a le sien). Chaque rayon peut être lié aux types d\'enseigne où on le trouve : une liste rattachée à une enseigne propose d\'abord ces rayons.</string>
+    <string name="categories_store_types">Types d\'enseigne</string>
     <string name="categories_aisles">Rayons</string>
     <string name="categories_empty">Aucune pour l\'instant.</string>
     <string name="category_add">+ Ajouter</string>
@@ -443,7 +443,7 @@
     <string name="category_merge">Fusionner avec…</string>
     <string name="category_merge_title">Fusionner « %1$s » avec</string>
     <string name="category_merge_hint">Tout ce qui porte « %1$s » passe dans la catégorie choisie, puis « %1$s » disparaît.</string>
-    <string name="category_links">Types de magasin…</string>
+    <string name="category_links">Types d\'enseigne…</string>
     <string name="category_links_title">Où trouve-t-on « %1$s » ?</string>
     <string name="category_delete_title">Supprimer « %1$s » ?</string>
     <string name="category_delete_text">Les éléments qui la portent n\'auront plus de catégorie.</string>

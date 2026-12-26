@@ -310,8 +310,8 @@
   }
 
   // --- Affichage des cartes (Réglages, 0.6.11) ---
-  const CARD_INFOS = { none: "Rien", store: "Magasin", number: "Numéro raccourci", both: "Magasin et numéro" };
-  const CARD_SORTS = { used: "Plus utilisées", recent: "Récentes", type: "Par type de magasin" };
+  const CARD_INFOS = { none: "Rien", store: "Enseigne", number: "Numéro raccourci", both: "Enseigne et numéro" };
+  const CARD_SORTS = { used: "Plus utilisées", recent: "Récentes", type: "Par type d'enseigne" };
   const cardInfo = () => (CARD_INFOS[localStorage.getItem("markgo.cardInfo")] ? localStorage.getItem("markgo.cardInfo") : "none");
   const cardCompact = () => localStorage.getItem("markgo.cardCompact") === "1";
   /** Onglet d'une zone d'affichage (« lists-checkouts » → « lists ») ; null pour Parcourir et les autres. */
@@ -1076,7 +1076,7 @@
 
   /** État de la recherche par onglet : ouverte, texte, filtre (type ou rayon ; null = tous, "" = sans). */
   const searches = Object.fromEntries(["cards", "stores", "products", "lists", "items"].map((k) => [k, { open: false, q: "", filter: null }]));
-  const PLACEHOLDERS = { cards: "Rechercher une carte…", stores: "Rechercher un magasin…", products: "Rechercher un article…", lists: "Rechercher une liste…", items: "Rechercher dans la liste…" };
+  const PLACEHOLDERS = { cards: "Rechercher une carte…", stores: "Rechercher une enseigne…", products: "Rechercher un article…", lists: "Rechercher une liste…", items: "Rechercher dans la liste…" };
   const searchPanels = {};
   /** Panneau de recherche d'un onglet (champ + emplacement du filtre), créé une fois pour garder le focus. */
   function searchPanel(tab, onChange) {
@@ -1118,7 +1118,7 @@
     if (counts.get("")) options.push(["", `Sans type (${counts.get("")})`]);
     const select = el(
       "select",
-      { class: "filter", "aria-label": "Type de magasin" },
+      { class: "filter", "aria-label": "Type d'enseigne" },
       options.map(([value, label]) => el("option", { value, selected: value === (selected === null ? "*" : selected) }, label)),
     );
     select.addEventListener("change", () => onSelect(select.value === "*" ? null : select.value));
@@ -1313,9 +1313,9 @@
   function storeOptions(selectedId) {
     const stores = core.active(snapshot.stores).sort((a, b) => a.name.localeCompare(b.name, "fr"));
     return [
-      el("option", { value: "" }, "Aucun magasin"),
+      el("option", { value: "" }, "Aucune enseigne"),
       ...stores.map((s) => el("option", { value: s.id, selected: s.id === selectedId }, s.name)),
-      el("option", { value: "__new__", class: "new" }, "+ Nouveau magasin…"),
+      el("option", { value: "__new__", class: "new" }, "+ Nouvelle enseigne…"),
     ];
   }
 
@@ -1680,7 +1680,7 @@
     const form = el("form", { method: "dialog", class: "editor" });
     const formats = [...new Set([...core.BARCODE_FORMATS, ...(draft.barcode ? [draft.barcode.format] : [])])];
     const storeSelect = el("select", { name: "storeId" }, storeOptions(draft.storeId));
-    const newStore = el("input", { name: "newStore", placeholder: "Nom du nouveau magasin", hidden: true });
+    const newStore = el("input", { name: "newStore", placeholder: "Nom de la nouvelle enseigne", hidden: true });
     // Type de magasin : celui du magasin ; une carte sans magasin a le sien (0.6.11).
     const typeField = categoryPicker(draft.type, core.STORE_TYPE);
     const typeInfo = el("p", { class: "hint" });
@@ -1688,7 +1688,7 @@
       const store = core.ref(snapshot.stores, storeSelect.value);
       typeField.hidden = !!storeSelect.value;
       typeInfo.hidden = !storeSelect.value;
-      typeInfo.textContent = store && store.type ? `Type : ${store.type} (celui du magasin)` : "Type : celui du magasin (aucun pour l'instant)";
+      typeInfo.textContent = store && store.type ? `Type : ${store.type} (celui de l'enseigne)` : "Type : celui de l'enseigne (aucun pour l'instant)";
     };
     paintType();
     storeSelect.addEventListener("change", () => {
@@ -1700,7 +1700,7 @@
     form.append(
       detailBand(bandIcon(), isNew ? "Nouvelle carte" : "Modifier la carte"),
       input("Nom de la carte", "name", draft.name, { required: true, autofocus: true }),
-      el("label", { class: "input" }, el("span", {}, "Magasin"), storeSelect),
+      el("label", { class: "input" }, el("span", {}, "Enseigne"), storeSelect),
       newStore,
       typeField,
       typeInfo,
@@ -1799,7 +1799,7 @@
     const box = $("stores");
     if (!stores.length) {
       box.className = "entries";
-      return box.replaceChildren(el("p", { class: "empty" }, allStores.length ? "Aucun magasin ne correspond." : "Aucun magasin dans ce dossier."));
+      return box.replaceChildren(el("p", { class: "empty" }, allStores.length ? "Aucune enseigne ne correspond." : "Aucune enseigne dans ce dossier."));
     }
     const groups = new Map();
     for (const s of stores) {
@@ -1821,7 +1821,7 @@
     const order = core.categoryNames(snapshot, core.STORE_TYPE);
     const rank = (t) => (t === "" ? Infinity : order.indexOf(t) < 0 ? order.length : order.indexOf(t));
     const sorted = [...groups].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, "fr")).map(([t, g]) => [t || (layoutName("stores") === "sections" ? "Sans type" : ""), g]);
-    renderEntries(box, "stores", sorted, { unit: ["magasin", "magasins"] });
+    renderEntries(box, "stores", sorted, { unit: ["enseigne", "enseignes"] });
   }
 
   function editStore(store, back) {
@@ -1846,8 +1846,8 @@
       });
     }
     form.append(
-      detailBand(bandIcon(), isNew ? "Nouveau magasin" : "Modifier le magasin"),
-      input("Nom du magasin", "name", draft.name, { required: true, autofocus: true }),
+      detailBand(bandIcon(), isNew ? "Nouvelle enseigne" : "Modifier l'enseigne"),
+      input("Nom de l'enseigne", "name", draft.name, { required: true, autofocus: true }),
       typeField,
       input("Adresse", "address", draft.address),
       ...iconColors("store", draft, form, () => draft.photos.icon),
@@ -1992,7 +1992,7 @@
         field("Rayon", p.category),
         field("Code-barres", p.barcode && `${p.barcode.value} (${p.barcode.format})`),
         field("Unité par défaut", p.defaultUnit),
-        field("Magasin habituel", store && store.name),
+        field("Enseigne habituelle", store && store.name),
         field("Notes", p.notes),
         factsBox,
         bought.length > 0 && el("p", { class: "hint" }, `Acheté ${plural(bought.length, "fois", "fois")}, dernier achat ${core.ago(last)}`),
@@ -2069,7 +2069,7 @@
 
   const PICKER_TEXTS = {
     aisle: { name: "category", label: "Rayon ou catégorie", none: "Aucun rayon", add: "+ Nouveau rayon…", placeholder: "Nom du nouveau rayon" },
-    storeType: { name: "type", label: "Type de magasin", none: "Aucun type", add: "+ Nouveau type…", placeholder: "Nom du nouveau type" },
+    storeType: { name: "type", label: "Type d'enseigne", none: "Aucun type", add: "+ Nouveau type…", placeholder: "Nom du nouveau type" },
   };
   /**
    * Choix d'une catégorie en liste déroulante (0.6.10, généralisé en 0.6.11 : rayon d'un article ou type de magasin),
@@ -2341,7 +2341,7 @@
     const form = el("form", { method: "dialog", class: "editor" });
     const formats = [...new Set([...core.BARCODE_FORMATS, ...(draft.barcode ? [draft.barcode.format] : [])])];
     // « + Nouveau magasin… » comme dans la fiche carte (0.6.23, demande de Greg).
-    const storeSelect = storeField(draft.storeId, "", "Magasin habituel", "Aucun magasin habituel");
+    const storeSelect = storeField(draft.storeId, "", "Enseigne habituelle", "Aucune enseigne habituelle");
     const photoField = photoSlot("Photo", draft.photos.photo, (h) => ((draft.photos.photo = h), form.dispatchEvent(new Event("input"))), photoSize().product, false, null, { sides: photoSides("product") });
     // Photo entière, sans rognage (0.6.10).
     photoField.classList.add("whole");
@@ -2761,7 +2761,7 @@
     const storeOf = (l) => (core.ref(snapshot.stores, l.storeId) || {}).name || "";
     const sorted = layoutName("lists") === "sections" ? [...lists].sort((a, b) => !storeOf(a) - !storeOf(b) || storeOf(a).localeCompare(storeOf(b), "fr")) : lists;
     for (const l of sorted) {
-      const k = layoutName("lists") === "sections" ? storeOf(l) || "Sans magasin" : "";
+      const k = layoutName("lists") === "sections" ? storeOf(l) || "Sans enseigne" : "";
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(entry(l));
     }
@@ -3048,11 +3048,11 @@
    * Champ Magasin d'un passage en caisse, avec « + Nouveau magasin… » (0.6.16, demande de Greg) : choisir cette option
    * affiche un champ pour le nom ; `storeFromForm` crée alors le magasin à l'enregistrement.
    */
-  function storeField(selectedId, newName = "", label = "Magasin", none = "Aucun magasin") {
+  function storeField(selectedId, newName = "", label = "Enseigne", none = "Aucune enseigne") {
     const select = el("select", { name: "storeId" }, storeOptions(selectedId));
     select.options[0].textContent = none;
     if (selectedId === "__new__") select.value = "__new__";
-    const fresh = el("input", { name: "newStore", placeholder: "Nom du nouveau magasin", "aria-label": "Nom du nouveau magasin", value: newName, hidden: select.value !== "__new__" });
+    const fresh = el("input", { name: "newStore", placeholder: "Nom de la nouvelle enseigne", "aria-label": "Nom de la nouvelle enseigne", value: newName, hidden: select.value !== "__new__" });
     select.addEventListener("change", () => {
       fresh.hidden = select.value !== "__new__";
       if (!fresh.hidden) fresh.focus();
@@ -3185,7 +3185,7 @@
     const titled = keys.map((k) => {
       const group = groups.get(k);
       const sum = group.reduce((t, c) => t + (c.total || 0), 0);
-      const name = k ? k.charAt(0).toUpperCase() + k.slice(1) : "Sans magasin";
+      const name = k ? k.charAt(0).toUpperCase() + k.slice(1) : "Sans enseigne";
       return [name + (sum > 0 ? ` · ${euros(sum)}` : ""), group.map(entry)];
     });
     const list = el("div");
@@ -3443,7 +3443,7 @@
     form.append(
       detailBand(bandIcon(), isNew ? "Nouvelle liste" : "Modifier la liste"),
       input("Nom de la liste", "name", list ? list.name : "", { required: true, autofocus: true }),
-      el("label", { class: "input" }, el("span", {}, "Magasin"), storeSelect),
+      el("label", { class: "input" }, el("span", {}, "Enseigne"), storeSelect),
       el(
         "div",
         { class: "dialog-actions" },
@@ -3563,7 +3563,7 @@
       { class: "editor" },
       dialogTitle("Corbeille"),
       el("p", { class: "hint" }, "Les éléments supprimés restent ici, sur tous vos appareils, jusqu'à ce que vous vidiez la corbeille."),
-      [["card", "Cartes"], ["store", "Magasins"], ["product", "Articles"], ["list", "Listes"]].map(([kind, title]) => {
+      [["card", "Cartes"], ["store", "Enseignes"], ["product", "Articles"], ["list", "Listes"]].map(([kind, title]) => {
         const group = all.filter((t) => t[0] === kind);
         return group.length ? [el("h3", { class: "group" }, `${title} (${group.length})`), group.map((t) => row(...t))] : null;
       }),
@@ -3582,7 +3582,7 @@
   // --- Problèmes du dossier (DATA_FORMAT.md § 6.3, § 6.4) ---
 
   const FIELD_LABELS = {
-    name: "Nom", notes: "Notes", storeId: "Magasin", productId: "Article", barcode: "Code-barres", cardNumber: "Numéro",
+    name: "Nom", notes: "Notes", storeId: "Enseigne", productId: "Article", barcode: "Code-barres", cardNumber: "Numéro",
     account: "Compte", color: "Couleur", textColor: "Couleur du texte", bgColor: "Fond de l'icône", iconText: "Texte de l'icône",
     favorite: "Favorite", deletedAt: "Supprimé le", address: "Adresse", brand: "Marque", category: "Rayon",
     defaultUnit: "Unité", unit: "Unité", quantity: "Quantité", checked: "Coché", checkedAt: "Coché le", archived: "Archivée", demo: "Démo",
@@ -3743,7 +3743,7 @@
       await write(fn);
       again();
     };
-    const kinds = [[core.STORE_TYPE, "Types de magasin"], [core.AISLE, "Rayons"]];
+    const kinds = [[core.STORE_TYPE, "Types d'enseigne"], [core.AISLE, "Rayons"]];
     let body;
     if (view && view.action === "rename") {
       const field = el("input", { value: view.name, "aria-label": "Nouveau nom", autofocus: true });
@@ -3784,7 +3784,7 @@
     } else if (view && view.action === "add") {
       const field = el("input", { "aria-label": "Nom", placeholder: "Nom", autofocus: true });
       body = [
-        dialogTitle(view.kind === core.STORE_TYPE ? "Nouveau type de magasin" : "Nouveau rayon", again),
+        dialogTitle(view.kind === core.STORE_TYPE ? "Nouveau type d'enseigne" : "Nouveau rayon", again),
         field,
         el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: again }, "Annuler"), el("button", { type: "button", class: "primary", onclick: () => act(() => core.createCategory(folder, snapshot, view.kind, field.value)) }, "Ajouter")),
       ];
@@ -3812,7 +3812,7 @@
                   { class: "menu-items" },
                   !locked && el("button", { type: "button", onclick: go("rename") }, "Renommer"),
                   !locked && entries.length > 1 && el("button", { type: "button", onclick: go("merge") }, "Fusionner avec…"),
-                  kind === core.AISLE && el("button", { type: "button", onclick: go("links") }, "Types de magasin…"),
+                  kind === core.AISLE && el("button", { type: "button", onclick: go("links") }, "Types d'enseigne…"),
                   !locked && el("button", { type: "button", onclick: go("delete") }, "Supprimer"),
                 ),
               );
@@ -3831,7 +3831,7 @@
       };
       body = [
         dialogTitle("Catégories"),
-        el("p", { class: "hint" }, "Les types de magasin se mettent sur les magasins (une carte sans magasin a le sien). Chaque rayon peut être lié aux types de magasin où on le trouve : une liste rattachée à un magasin propose d'abord ces rayons."),
+        el("p", { class: "hint" }, "Les types d'enseigne se mettent sur les enseignes (une carte sans enseigne a le sien). Chaque rayon peut être lié aux types d'enseigne où on le trouve : une liste rattachée à une enseigne propose d'abord ces rayons."),
         kinds.map(section),
       ];
     }
@@ -3928,8 +3928,8 @@
    * ⋮ › Réglages de l'onglet (0.6.19, demande de Greg) : tout l'affichage propre à l'onglet ouvert, réglé séparément pour
    * chaque onglet : disposition, infos sous le nom (ou nom seul), lignes compactes. Comme sur Android.
    */
-  const TAB_NAMES = { cards: "Cartes", stores: "Magasins", products: "Articles", lists: "Listes" };
-  const TAB_INFOS = { stores: "Type, adresse et nombre de cartes", products: "Marque, rayon, magasin et code-barres", lists: "Magasin et articles pris" };
+  const TAB_NAMES = { cards: "Cartes", stores: "Enseignes", products: "Articles", lists: "Listes" };
+  const TAB_INFOS = { stores: "Type, adresse et nombre de cartes", products: "Marque, rayon, enseigne et code-barres", lists: "Enseigne et articles pris" };
   function openTabSettings() {
     const tab = document.querySelector('.tabs button[aria-selected="true"]').dataset.tab;
     const changed = () => {
