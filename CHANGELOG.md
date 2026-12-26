@@ -11,6 +11,7 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ### Corrigé
 - Page web : choisir une couleur d'icône, ou les couleurs depuis une photo, ne passait pas la flèche au rouge.
+- Page web sur smartphone : la flèche et la disquette passent au-dessus du clavier au lieu d'être cachées derrière.
 
 ## [0.6.24] - 2026-12-26
 
