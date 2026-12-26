@@ -485,7 +485,7 @@ private fun ItemRow(
         supportingContent = if (detail.isNotEmpty() || paidLink != null) {
             {
                 Column {
-                    if (detail.isNotEmpty()) Text(detail)
+                    if (detail.isNotEmpty()) Text(detail, style = if (large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall)
                     paidLink?.let { (text, open) ->
                         Text(
                             "$text ›",
@@ -500,7 +500,8 @@ private fun ItemRow(
     ) {
         Text(
             snapshot.itemName(item),
-            style = if (large) MaterialTheme.typography.titleLarge else androidx.compose.ui.text.TextStyle.Default,
+            // En préparation, mêmes tailles que dans les onglets (0.6.24, demande de Greg).
+            style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
             // Barré seulement une fois acheté ; dans le panier, l'article reste lisible (0.6.17, demande de Greg).
             textDecoration = if (paidLink != null) TextDecoration.LineThrough else null,
             color = if (paidLink != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,

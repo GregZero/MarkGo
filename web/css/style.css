@@ -580,6 +580,9 @@ ul.items li .item-label { -webkit-touch-callout: none; user-select: none; }
 .swipe-back svg { flex: none; }
 .swipe:has(.sliding) .swipe-back { visibility: visible; }
 .swipe.armed .swipe-back { background: var(--primary); color: var(--primary-text); }
+/* Liste en préparation : noms et détails comme dans les onglets (0.6.24, demande de Greg). */
+.list-view:not(.shopping) ul.items .item-label .label { font-weight: 600; }
+.list-view:not(.shopping) ul.items .item-label .qty { font-size: var(--text-xs); }
 .toast button { margin-left: 14px; padding: 4px 12px; background: none; color: inherit; border-color: currentColor; font-weight: 600; }
 .toast { width: max-content; }
 /* Au-dessus des boutons flottants de l'onglet Articles, qui restent visibles. */
