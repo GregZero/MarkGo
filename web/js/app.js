@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.24";
+  const VERSION = "0.6.25";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -152,7 +152,14 @@
     // Icônes des onglets, les mêmes que la barre du bas de l'APK (0.6.18, demande de Greg).
     card: "M20,4H4c-1.11,0 -1.99,0.89 -1.99,2L2,18c0,1.11 0.89,2 2,2h16c1.11,0 2,-0.89 2,-2V6c0,-1.11 -0.89,-2 -2,-2zM20,18H4v-6h16v6zM20,8H4V6h16v2z",
     store: "M5,4h14a1,1 0 0,1 0,2H5a1,1 0 0,1 0,-2zM20.16,7.8C20.07,7.34 19.66,7 19.18,7H4.82C4.34,7 3.93,7.34 3.84,7.8L3,12v1c0,0.55 0.45,1 1,1v5c0,0.55 0.45,1 1,1h8c0.55,0 1,-0.45 1,-1v-5h4v5c0,0.55 0.45,1 1,1s1,-0.45 1,-1v-5c0.55,0 1,-0.45 1,-1v-1zM12,18H6v-4h6z",
-    product: "M18,6h-2c0,-2.21 -1.79,-4 -4,-4S8,3.79 8,6H6c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2zM12,4c1.1,0 2,0.9 2,2h-4c0,-1.1 0.9,-2 2,-2zM18,20H6V8h2v2c0,0.55 0.45,1 1,1s1,-0.45 1,-1V8h4v2c0,0.55 0.45,1 1,1s1,-0.45 1,-1V8h2v12z",
+// Articles (0.6.25, choix de Greg) : un sac élargi avec son anse, en traits.
+    product: [
+      ["M4,7.4H20A1.2,1.2 0 0,1 21.2,8.6V19.9A1.2,1.2 0 0,1 20,21.1H4A1.2,1.2 0 0,1 2.8,19.9V8.6A1.2,1.2 0 0,1 4,7.4z", 1.9],
+      ["M8.2,10.8V6.6A3.8,3.8 0 0,1 15.8,6.6V10.8", 1.9],
+    ],
+    // Lien d'une carte ou d'une enseigne, adresse sur la carte (0.6.25), comme ic_link et ic_place sur Android.
+    link: "M3.9,12c0,-1.71 1.39,-3.1 3.1,-3.1h4V7H7c-2.76,0 -5,2.24 -5,5s2.24,5 5,5h4v-1.9H7c-1.71,0 -3.1,-1.39 -3.1,-3.1zM8,13h8v-2H8v2zM17,7h-4v1.9h4c1.71,0 3.1,1.39 3.1,3.1s-1.39,3.1 -3.1,3.1h-4V17h4c2.76,0 5,-2.24 5,-5s-2.24,-5 -5,-5z",
+    place: "M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM7,9c0,-2.76 2.24,-5 5,-5s5,2.24 5,5c0,2.88 -2.88,7.19 -5,9.88C9.92,16.21 7,11.85 7,9zM12,6.5a2.5,2.5 0 1,0 0,5a2.5,2.5 0 1,0 0,-5z",
     // Liste (0.6.24, demande de Greg) : la feuille au coin plié de l'icône des listes, avec des coches et des lignes, en traits [tracé, épaisseur].
     list: [
       ["M1.5,3.6H18.3L22.5,7.8V20.4H1.5zM18.3,3.6V7.8H22.5", 1.7],
@@ -329,6 +336,21 @@
   /** Bouton crayon « Modifier ». */
   function editButton(onclick) {
     return el("button", { type: "button", class: "icon-button edit-only", title: "Modifier", "aria-label": "Modifier", onclick }, svgIcon("edit"));
+  }
+
+  /** Bouton rempli à l'accent des écrans de modification (0.6.25), avec une petite icône facultative. */
+  function tonalButton(text, onclick, iconName) {
+    return el("button", { type: "button", class: "tonal", onclick }, iconName && svgIcon(iconName, 18), text);
+  }
+  /** Adresse web d'un texte (« https://… », « www.… » ou « site.fr »), ou null si c'est autre chose (adresse postale…). */
+  function webLink(text) {
+    const t = (text || "").trim();
+    if (/^https?:\/\/\S+$/i.test(t)) return t;
+    return /^[\p{L}\d_-]+(\.[\p{L}\d_-]+)*\.[a-z]{2,}(\/\S*)?$/iu.test(t) ? `https://${t}` : null;
+  }
+  /** Lien d'une fiche, en icône dans la bande du haut (0.6.25, demande de Greg). */
+  function linkButton(href, name, title) {
+    return el("a", { class: "icon-button", href, target: "_blank", rel: "noopener", title, "aria-label": title }, svgIcon(name));
   }
 
   // --- Affichage des cartes (Réglages, 0.6.11) ---
@@ -1251,6 +1273,8 @@
     if (!$("card-dialog").open) recordOpen(card);
     const store = core.ref(snapshot.stores, card.storeId);
     const account = card.account || {};
+    const url = (account.url || "").trim();
+    const site = url && (url.includes("://") ? url : `https://${url}`);
     const detail = $("card-detail");
     let confirmDelete = false;
     const deleteBtn = el("button", { type: "button", class: "danger edit-only" }, "Supprimer");
@@ -1265,12 +1289,12 @@
     });
     fill(
       detail,
-      detailBand(icon("card", card, 40), card.name, editButton(() => ($("card-dialog").close(), editCard(card, () => openCard(card.id))))),
+      detailBand(icon("card", card, 40), card.name, site && linkButton(site, "link", "Ouvrir le lien"), editButton(() => ($("card-dialog").close(), editCard(card, () => openCard(card.id))))),
       (store || core.cardType(snapshot, card)) && el("div", { class: "sub" }, [store && store.name, core.cardType(snapshot, card)].filter(Boolean).join(" · ")),
       card.barcode && barcodeBox(card.barcode),
       card.barcode && el("button", { type: "button", class: "wide", onclick: () => fullscreenBarcode(card) }, "Afficher en grand pour la caisse"),
       field("Numéro de carte", card.cardNumber),
-      account.url && field("Site web", el("a", { href: account.url, target: "_blank", rel: "noopener" }, account.url)),
+      site && field("Site web", el("a", { href: site, target: "_blank", rel: "noopener" }, url)),
       field("Notes", card.notes),
       el("div", { class: "photos", id: "detail-photos" }),
       el(
@@ -1400,12 +1424,11 @@
   }
 
   /**
-   * Icône (0.6.11, plus clair et compact) : aperçu, texte, photo, puis trois lignes nommées Contour / Lettre / Fond
+   * Icône (0.6.11, plus clair et compact) : texte, photo (l'aperçu est dans la bande du haut, 0.6.25), puis trois lignes nommées Contour / Lettre / Fond
    * avec leur pastille ; un clic ouvre la palette. « Couleurs depuis une photo » part de `colorPhoto()` (recto d'une
    * carte, icône d'un magasin) ou d'un fichier choisi. Met à jour draft.color, draft.textColor et draft.bgColor.
    */
   function iconColors(kind, draft, form, colorPhoto, { simple = false } = {}) {
-    const preview = el("div", { class: "icon-preview" });
     const paint = () => {
       const val = (n) => {
         const input = form.elements.namedItem(n);
@@ -1413,7 +1436,6 @@
       };
       // Article (0.6.13) : couleurs seulement, l'icône montre la photo de l'article.
       const shown = { ...draft, name: val("name") || "?", iconText: simple ? null : val("iconText"), iconSrc: simple ? draft.photos.photo : draft.photos.icon };
-      preview.replaceChildren(icon(kind, shown, 48));
       paintBandIcon(form, kind, shown);
       for (const line of lines.children) line.paint && line.paint();
     };
@@ -1422,12 +1444,11 @@
     const line = (label, key, noneTitle) => {
       const dot = el("span", { class: "swatch small" });
       const name = el("span", { class: "sub" });
-      const b = el("button", { type: "button", class: "color-line", onclick: () => openPalette(label, draft[key], noneTitle, (c) => ((draft[key] = c), paint(), changed())) }, el("span", { class: "label" }, label), dot, name);
+      const b = el("button", { type: "button", class: "color-line", onclick: () => openPalette(label, draft[key], noneTitle, (c) => ((draft[key] = c), paint(), changed())) }, el("span", { class: "label" }, label), dot, name, el("span", { class: "chevron", "aria-hidden": "true" }, "›"));
       b.paint = () => {
         const c = color(draft[key]);
-        dot.classList.toggle("none", !c);
+        dot.hidden = !c;
         dot.style.background = c || "";
-        dot.textContent = c ? "" : "∅";
         name.textContent = c ? "" : noneTitle;
       };
       return b;
@@ -1455,16 +1476,15 @@
       fileInput.value = "";
       if (file) extract(file);
     });
-    const fromPhoto = el("button", { type: "button", class: "link", onclick: () => (colorPhoto && colorPhoto() ? extract(colorPhoto()) : fileInput.click()) }, "Couleurs depuis une photo");
+    const fromPhoto = tonalButton("Couleurs depuis une photo", () => (colorPhoto && colorPhoto() ? extract(colorPhoto()) : fileInput.click()));
     form.addEventListener("input", paint);
     setTimeout(paint);
-    if (simple) return [el("h3", {}, "Icône"), el("div", { class: "icon-row" }, preview), el("div", { class: "label" }, "Couleurs"), lines, el("div", {}, fromPhoto, fileInput), status];
+    if (simple) return [el("h3", {}, "Couleurs de l'icône"), lines, el("div", {}, fromPhoto, fileInput), status];
     return [
       el("h3", {}, "Icône"),
       el(
         "div",
         { class: "icon-row" },
-        preview,
         el(
           "label",
           { class: "input grow" },
@@ -1473,7 +1493,7 @@
         ),
         photoSlot("Photo", draft.photos.icon, (h) => ((draft.photos.icon = h), paint()), 256, true, 1),
       ),
-      el("div", { class: "label" }, "Couleurs"),
+      el("h3", {}, "Couleurs de l'icône"),
       lines,
       el("div", {}, fromPhoto, fileInput),
       status,
@@ -1638,7 +1658,8 @@
   }
 
   function photoSlot(label, hash, onChange, maxSide, small, aspect, { ticket = false, sides = ticket ? TICKET_SIDES : [], camera = false } = {}) {
-    const preview = el("div", { class: small ? "photo-slot small" : "photo-slot" }, "+");
+    const preview = el("div", { class: small ? "photo-slot small" : "photo-slot" });
+    const caption = el("div", { class: "label" }, label); // sous la photo ; sans photo, le libellé est dans le cadre (0.6.25)
     // `camera` : l'appareil photo directement sur téléphone (capture), sans le choix d'une image (ticket en caisse, 0.6.22).
     const fileInput = el("input", { type: "file", accept: "image/*", hidden: true, ...(camera ? { capture: "environment" } : {}) });
     const editBtn = el("button", { type: "button", class: "link", hidden: !hash, title: "Recadrer, pivoter, réduire" }, "Retoucher");
@@ -1649,7 +1670,9 @@
       preview.replaceChildren();
       const url = h && (await photoUrl(h));
       if (url) preview.append(el("img", { src: url, alt: label }));
-      else preview.append("+");
+      else preview.append(label);
+      preview.classList.toggle("no-photo", !url);
+      caption.hidden = !url || label === "Photo";
       removeBtn.hidden = !h;
       editBtn.hidden = !h;
     };
@@ -1692,7 +1715,7 @@
     editBtn.addEventListener("click", retouch);
     removeBtn.addEventListener("click", () => (onChange(null), paint(null), preview.dispatchEvent(new Event("change", { bubbles: true }))));
     paint(hash);
-    const field = el("div", { class: "photo-field" }, el("div", { class: "label" }, label), preview, fileInput, el("div", { class: "photo-actions" }, editBtn, removeBtn));
+    const field = el("div", { class: "photo-field" }, preview, caption, fileInput, el("div", { class: "photo-actions" }, editBtn, removeBtn));
     field.set = (key) => (onChange(key), paint(key));
     return field;
   }
@@ -1723,7 +1746,7 @@
     });
     const error = el("p", { class: "error", hidden: true }, "Le nom est obligatoire.");
     form.append(
-      detailBand(bandIcon(), isNew ? "Nouvelle carte" : "Modifier la carte"),
+      detailBand(bandIcon(), isNew ? "Nouvelle carte" : `Modifier ${card.name}`),
       input("Nom de la carte", "name", draft.name, { required: true, autofocus: true }),
       el("label", { class: "input" }, el("span", {}, "Enseigne"), storeSelect),
       newStore,
@@ -1865,7 +1888,7 @@
       });
     }
     form.append(
-      detailBand(bandIcon(), isNew ? "Nouvelle enseigne" : "Modifier l'enseigne"),
+      detailBand(bandIcon(), isNew ? "Nouvelle enseigne" : `Modifier ${store.name}`),
       input("Nom de l'enseigne", "name", draft.name, { required: true, autofocus: true }),
       typeField,
       input("Adresse", "address", draft.address),
@@ -1934,15 +1957,16 @@
     const products = core.active(snapshot.products).filter((p) => p.storeId === id).length;
     const recent = core.activeCheckouts(snapshot).filter((c) => c.storeId === id).slice(0, 5);
     const close = () => dialog.close();
+    const site = webLink(store.address);
+    const address = store.address && (site || `https://www.openstreetmap.org/search?query=${encodeURIComponent(store.address)}`);
     fill(
       dialog,
       el(
         "div",
         { class: "editor" },
-        detailBand(icon("store", store, 40), store.name, !readOnly && editButton(() => (close(), editStore(store, () => openStore(id))))),
+        detailBand(icon("store", store, 40), store.name, address && linkButton(address, site ? "link" : "place", site ? "Ouvrir le lien" : "Voir sur la carte"), !readOnly && editButton(() => (close(), editStore(store, () => openStore(id))))),
         store.type && el("div", { class: "sub" }, store.type),
-        store.address &&
-          field("Adresse", el("a", { href: `https://www.openstreetmap.org/search?query=${encodeURIComponent(store.address)}`, target: "_blank", rel: "noopener" }, store.address)),
+        address && field("Adresse", el("a", { href: address, target: "_blank", rel: "noopener" }, store.address)),
         field("Notes", store.notes),
         products > 0 && el("p", { class: "hint" }, plural(products, "article habituel", "articles habituels")),
         cards.length > 0 && [el("h3", {}, "Cartes"), el("div", { class: "rows" }, cards.map((c) => linkRow("card", c, c.name, null, () => (close(), openCard(c.id)))))],
@@ -2404,7 +2428,7 @@
       }
     };
     form.append(
-      detailBand(bandIcon(), isNew ? "Nouvel article" : "Modifier l'article"),
+      detailBand(bandIcon(), isNew ? "Nouvel article" : `Modifier ${product.name}`),
       // Photo à gauche, nom et marque à droite, alignés en haut (0.6.10, demande de Greg).
       el(
         "div",
@@ -2423,7 +2447,8 @@
           el("select", { name: "barcodeFormat" }, formats.map((f) => el("option", { value: f, selected: (draft.barcode ? draft.barcode.format : "EAN_13") === f }, f))),
         ),
       ),
-      el("button", { type: "button", class: "link", onclick: fromOff }, "Chercher ce code sur Open Food Facts"),
+      el("h3", {}, "Rechercher avec"),
+      tonalButton("Open Food Facts", fromOff, "search"),
       offStatus,
       el("div", { class: "two" }, categoryField, input("Unité par défaut", "defaultUnit", draft.defaultUnit, { placeholder: "kg, paquet…" })),
       storeSelect,
@@ -3277,7 +3302,7 @@
       el("h3", { class: "group" }, plural(state.items.length, "article", "articles")),
       el("ul", { class: "items" }, lines),
       !readOnly && [
-        el("button", { type: "button", onclick: browse }, "+ Ajouter des articles du catalogue"),
+        tonalButton("+ Ajouter des articles du catalogue", browse),
         el("div", { class: "inline-add" }, free, el("button", { type: "button", onclick: addFree }, "+ Ajouter")),
       ],
       !readOnly &&
@@ -3441,7 +3466,7 @@
     const form = el("form", { method: "dialog", class: "editor" });
     const storeSelect = el("select", { name: "storeId" }, storeOptions(list && list.storeId).filter((o) => o.value !== "__new__"));
     form.append(
-      detailBand(bandIcon(), isNew ? "Nouvelle liste" : "Modifier la liste"),
+      detailBand(bandIcon(), isNew ? "Nouvelle liste" : `Modifier ${list.name}`),
       input("Nom de la liste", "name", list ? list.name : "", { required: true, autofocus: true }),
       el("label", { class: "input" }, el("span", {}, "Enseigne"), storeSelect),
       el(

@@ -22,21 +22,24 @@
   color-scheme: light dark;
   /* Couleur d'accent (Réglages › Thème, 0.6.10), mêmes tons que sur Android (Theme.kt) : clair, sombre, texte sur sombre */
   --accent-l: #2e7d32; --accent-d: #81c784; --accent-d-text: #0b1f0c;
+  /* Boutons remplis des écrans de modification (0.6.25) : fond et texte, en clair puis en sombre */
+  --accent-l-box: #c8e6c9; --accent-l-ink: #0b2e0d; --accent-d-box: #1e4d22; --accent-d-ink: #c8e6c9;
+  --box: var(--accent-l-box); --box-text: var(--accent-l-ink);
 }
-:root[data-accent="blue"] { --accent-l: #1565c0; --accent-d: #a8c7fa; --accent-d-text: #041e49; }
-:root[data-accent="orange"] { --accent-l: #9a4a00; --accent-d: #ffb77c; --accent-d-text: #311300; }
-:root[data-accent="violet"] { --accent-l: #6750a4; --accent-d: #d0bcff; --accent-d-text: #21005d; }
+:root[data-accent="blue"] { --accent-l: #1565c0; --accent-d: #a8c7fa; --accent-d-text: #041e49; --accent-l-box: #d3e3fd; --accent-l-ink: #041e49; --accent-d-box: #0b3f82; --accent-d-ink: #d3e3fd; }
+:root[data-accent="orange"] { --accent-l: #9a4a00; --accent-d: #ffb77c; --accent-d-text: #311300; --accent-l-box: #ffdcc2; --accent-l-ink: #311300; --accent-d-box: #6e3500; --accent-d-ink: #ffdcc2; }
+:root[data-accent="violet"] { --accent-l: #6750a4; --accent-d: #d0bcff; --accent-d-text: #21005d; --accent-l-box: #eaddff; --accent-l-ink: #21005d; --accent-d-box: #4f378b; --accent-d-ink: #eaddff; }
 /* Thème : comme le système (sans data-theme), ou forcé clair ou sombre */
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #121412; --surface: #1d211e; --text: #e6ebe7; --muted: #9aa69e; --line: #2f3631;
-  --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9; --link: #8ab4f8;
+  --primary: var(--accent-d); --primary-text: var(--accent-d-text); --box: var(--accent-d-box); --box-text: var(--accent-d-ink); --warn-bg: #3b1714; --warn-text: #ffb4a9; --link: #8ab4f8;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #121412; --surface: #1d211e; --text: #e6ebe7; --muted: #9aa69e; --line: #2f3631;
-    --primary: var(--accent-d); --primary-text: var(--accent-d-text); --warn-bg: #3b1714; --warn-text: #ffb4a9; --link: #8ab4f8;
+    --primary: var(--accent-d); --primary-text: var(--accent-d-text); --box: var(--accent-d-box); --box-text: var(--accent-d-ink); --warn-bg: #3b1714; --warn-text: #ffb4a9; --link: #8ab4f8;
     }
   :root[data-black]:not([data-theme="light"]) { --bg: #000000; --surface: #0e0e0e; --line: #262626; }
 }
@@ -73,10 +76,10 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
   position: sticky; top: 0; z-index: 20;
 }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: var(--text-lg); }
-/* Logo MarkGo (0.6.14, aperçu validé par Greg) : carte en contour couleur d'accent sur fond transparent, vrai Code 128 « MarkGo »
-   dans la bande haute, mot en gras dessous. Un tiers plus large que les icônes de cartes, dans la hauteur d'origine de la barre. */
-.logo { height: 44px; width: 75px; display: block; }
-.logo .logo-line { fill: none; stroke: var(--primary); stroke-width: 4; }
+/* Logo MarkGo (0.6.25, proposition 2 validée par Greg) : même dessin et mêmes proportions que l'icône de l'appli, en contour
+   couleur d'accent ; la hauteur des barres ne change pas. */
+.logo { height: 44px; width: 66px; display: block; }
+.logo .logo-line { fill: none; stroke: var(--primary); stroke-width: 8; }
 .logo .logo-ink { fill: var(--primary); }
 .brand-version { font-size: var(--text-xs); font-weight: 400; color: var(--muted); }
 .folder-name { color: var(--muted); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -126,7 +129,7 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
 
 /* Version smartphone (0.6.18) : en-tête réduit, barre d'onglets en bas comme l'APK, boutons plus petits. */
 body.mobile .topbar { gap: 10px; padding: 4px 10px; }
-body.mobile .logo { height: 36px; width: 61px; }
+body.mobile .logo { height: 40px; width: 60px; }
 body.mobile .brand { font-size: var(--text-md, 1rem); }
 body.mobile main { padding: 10px 10px calc(76px + env(safe-area-inset-bottom)); }
 body.mobile .tabs {
@@ -624,3 +627,39 @@ body.mobile.no-tab-names:not(.big-tab-icons) :is(.fabs, .fabs button.fab.checkou
 .toast { width: max-content; }
 /* Au-dessus des boutons flottants de l'onglet Articles, qui restent visibles. */
 body.mobile .toast.with-action { bottom: calc(196px + env(safe-area-inset-bottom)); }
+
+/* 0.6.25 : écrans de modification à l'accent, dosage « Contours » choisi par Greg (libellés, titres, flèches, contours adoucis). */
+form.editor { --soft: color-mix(in srgb, var(--primary) 55%, var(--surface)); }
+form.editor h3, form.editor .input > span { color: var(--primary); }
+form.editor h3 { margin: 18px 0 6px; font-weight: 700; }
+form.editor :is(.input input, .input select, .input textarea, .inline-add input), form.editor > input { border-color: var(--soft); }
+form.editor :is(.input input, .input select, .input textarea, .inline-add input):focus, form.editor > input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+form.editor .input select {
+  appearance: none; padding-right: 32px; background-repeat: no-repeat;
+  background-image: linear-gradient(45deg, transparent 50%, var(--primary) 50%), linear-gradient(135deg, var(--primary) 50%, transparent 50%);
+  background-size: 5px 5px; background-position: right 17px center, right 12px center;
+}
+button.tonal {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 9px 16px;
+  background: var(--box); color: var(--box-text); border-color: transparent; font-weight: 600;
+}
+form.editor .color-lines { border-color: var(--soft); }
+form.editor button.color-line { border-bottom: none; padding: 9px 14px; }
+form.editor .color-line .label { flex: 1; width: auto; font-size: var(--text-md); font-weight: 400; color: var(--text); }
+.color-line .chevron { color: var(--primary); font-size: var(--text-lg); line-height: 1; }
+.photo-slot { border-color: color-mix(in srgb, var(--primary) 55%, var(--surface)); color: var(--primary); font-size: var(--text-sm); text-align: center; border-radius: 12px; }
+.photo-slot:not(.no-photo) { border-style: solid; }
+form.editor .photo-field .label { margin: 4px 0 0; }
+form.editor .icon-row { align-items: flex-start; flex-wrap: nowrap; margin-top: 0; }
+form.editor .icon-row .photo-slot { width: 88px; height: 42px; margin-top: 21px; font-size: var(--text-sm); }
+form.editor .product-head .photo-slot { margin-top: 33px; height: 112px; }
+form.editor .photo-field { min-width: 0; }
+a.icon-button {
+  flex: none; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+}
+a.icon-button[target="_blank"] { color: var(--muted); }
+a.icon-button:hover { color: var(--primary); border-color: var(--primary); }
+/* « + Liste » : sur PC seulement ; au doigt, on fait glisser l'article vers la droite (demande de Greg). */
+body.mobile .product-row .add-to-list { display: none; }
+@media (hover: none) and (pointer: coarse) { .product-row .add-to-list { display: none; } }

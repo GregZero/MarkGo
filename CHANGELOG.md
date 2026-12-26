@@ -4,9 +4,20 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
-## [Non publié]
+## [0.6.25] - 2026-12-26
+
+Retours de Greg sur la 0.6.24 (Android et web).
+
+### Ajouté
+- Carte ou enseigne avec un lien : une icône de lien dans la barre du haut de la fiche l'ouvre. Pour une enseigne, une adresse postale montre une icône de repère qui l'ouvre sur la carte, et un site web saisi comme adresse s'ouvre dans le navigateur.
 
 ### Modifié
+- Logo MarkGo en haut : même dessin et mêmes proportions que l'icône de l'appli, en contour. Dans l'icône de l'appli, le logo est réduit de 10 % pour garder ses coins sur les téléphones à icônes rondes.
+- Icône Articles : un sac élargi avec son anse, aussi sur le bouton d'ajout d'un article.
+- Écrans de modification : le titre est « Modifier » suivi du nom ; l'aperçu de l'icône disparaît (elle est dans la barre du haut) ; partie « Couleurs de l'icône » ; libellés, titres, flèches et contours à la couleur d'accent, boutons remplis, cadres de photo en pointillés.
+- Article : « Rechercher avec » Open Food Facts et Google Lens (Android), deux boutons égaux qui tiennent dans la largeur ; « Scanner » devient une icône à droite du code-barres (Android).
+- Page web : le bouton « + Liste » des articles n'est plus affiché que sur ordinateur ; sur smartphone, on fait glisser l'article vers la droite.
+- Page web : la barre de progression ne s'affiche plus qu'au premier chargement ; ensuite, « mise à jour… » à côté du nom du dossier.
 - Fiches en modification : la disquette est grise tant qu'il n'y a rien à enregistrer et verte dès qu'il y a une modification, en face de la flèche rouge.
 
 ### Corrigé
