@@ -151,8 +151,6 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onAddProduct = { vm.navigate(Screen.ProductEdit(null)) },
                 onOpenList = { vm.navigate(Screen.ListView(it)) },
                 onCreateList = { name, storeId -> vm.saveList(name, storeId, null) },
-                listsHistory = state.listsHistory,
-                onSetListsHistory = vm::setListsHistory,
                 onOpenCheckout = { vm.navigate(Screen.Checkout(it)) },
                 onEditCard = { vm.navigate(Screen.CardEdit(it, direct = true)) },
                 onEditStore = { vm.navigate(Screen.StoreEdit(it, direct = true)) },

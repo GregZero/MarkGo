@@ -172,7 +172,7 @@ class CheckoutDraft(storeId: String?) {
 }
 
 /**
- * Sous-onglet Historique de l'onglet Listes, selon l'affichage choisi (0.6.16, l'icône ne faisait rien) : Lignes et
+ * Onglet Achats (0.6.24, avant sous-onglet Historique de l'onglet Listes), selon l'affichage choisi (0.6.16, l'icône ne faisait rien) : Lignes et
  * Grille par mois avec le total du mois, Groupes par magasin (« Sans magasin » à la fin), avec le total de chacun.
  */
 internal fun LazyListScope.checkoutHistory(

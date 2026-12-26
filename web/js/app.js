@@ -153,6 +153,11 @@
       ["M1.5,3.6H18.3L22.5,7.8V20.4H1.5zM18.3,3.6V7.8H22.5", 1.7],
       ["M3.6,8.7l1.1,1.1l1.9,-2.1M3.6,12.5l1.1,1.1l1.9,-2.1M3.6,16.3l1.1,1.1l1.9,-2.1M9.2,8.7H15M9.2,12.5H19.4M9.2,16.3H19.4", 1.2],
     ],
+    // Achats (0.6.24, choix de Greg) : un portefeuille avec un e stylisé en €, comme ic_purchases sur Android.
+    purchases: [
+      ["M19,7.5V3.5H4.2a2,2 0 0,0 0,4H21.5V21H4.2a2,2 0 0,1 -2,-2V5.5", 1.8],
+      ["M15.5,11.3a4.2,4.2 0 1,0 0,6M6.6,13.2H13.4M6.6,15.4H13.4", 1.4],
+    ],
     search: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
     back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
     // Photo de l'ajout rapide (0.6.24), comme ic_camera sur Android.
@@ -318,8 +323,9 @@
   const CARD_SORTS = { used: "Plus utilisées", recent: "Récentes", type: "Par type d'enseigne" };
   const cardInfo = () => (CARD_INFOS[localStorage.getItem("markgo.cardInfo")] ? localStorage.getItem("markgo.cardInfo") : "none");
   const cardCompact = () => localStorage.getItem("markgo.cardCompact") === "1";
-  /** Onglet d'une zone d'affichage (« lists-checkouts » → « lists ») ; null pour Parcourir et les autres. */
-  const tabOf = (scope) => ["cards", "stores", "products", "lists"].find((t) => scope === t || scope.startsWith(`${t}-`)) || null;
+  /** Onglet d'une zone d'affichage (« lists-archived » → « lists ») ; null pour Parcourir et les autres. */
+  const TABS = ["cards", "stores", "products", "lists", "purchases"];
+  const tabOf = (scope) => TABS.find((t) => scope === t || scope.startsWith(`${t}-`)) || null;
   /**
    * Réglages de l'onglet (0.6.19, demande de Greg) : compact et infos sous le nom, pour chaque onglet. Avant, « compact »
    * était commun à tous les onglets : il sert de valeur par défaut.
@@ -904,6 +910,7 @@
     renderStores();
     renderProducts();
     renderLists();
+    renderPurchases();
     $("menu-demo-remove").hidden = !tools.hasDemoData(snapshot);
     const trash = trashObjects().length;
     $("menu-trash").textContent = trash ? `Corbeille (${trash})` : "Corbeille";
@@ -1079,8 +1086,8 @@
   // --- Recherche derrière la loupe, dans chaque onglet (0.6.11, demande de Greg) ---
 
   /** État de la recherche par onglet : ouverte, texte, filtre (type ou rayon ; null = tous, "" = sans). */
-  const searches = Object.fromEntries(["cards", "stores", "products", "lists", "items"].map((k) => [k, { open: false, q: "", filter: null }]));
-  const PLACEHOLDERS = { cards: "Rechercher une carte…", stores: "Rechercher une enseigne…", products: "Rechercher un article…", lists: "Rechercher une liste…", items: "Rechercher dans la liste…" };
+  const searches = Object.fromEntries([...TABS, "items"].map((k) => [k, { open: false, q: "", filter: null }]));
+  const PLACEHOLDERS = { cards: "Rechercher une carte…", stores: "Rechercher une enseigne…", products: "Rechercher un article…", lists: "Rechercher une liste…", purchases: "Rechercher un achat…", items: "Rechercher dans la liste…" };
   const searchPanels = {};
   /** Panneau de recherche d'un onglet (champ + emplacement du filtre), créé une fois pour garder le focus. */
   function searchPanel(tab, onChange) {
@@ -1895,7 +1902,7 @@
 
   function showTab(name) {
     for (const t of document.querySelectorAll(".tabs button")) t.setAttribute("aria-selected", String(t.dataset.tab === name));
-    for (const n of ["cards", "stores", "products", "lists"]) $(`tab-${n}`).hidden = n !== name;
+    for (const n of TABS) $(`tab-${n}`).hidden = n !== name;
   }
 
   function openList(id) {
@@ -2735,20 +2742,6 @@
     $("lists-toolbar").hidden = !!openListId;
     updateTopbar();
     if (openListId) return renderList(openListId);
-    // Sous-onglets Listes / Historique (0.6.15, demande de Greg) : les 4 onglets restent.
-    const subtabs = el(
-      "div",
-      { class: "chips subtabs" },
-      el("button", { type: "button", class: "chip" + (listsHistory ? "" : " selected"), onclick: () => ((listsHistory = false), renderLists()) }, "Listes"),
-      el("button", { type: "button", class: "chip" + (listsHistory ? " selected" : ""), onclick: () => ((listsHistory = true), renderLists()) }, "Historique"),
-    );
-    $("btn-new-list").hidden = listsHistory;
-    if (listsHistory) {
-      const hist = el("div");
-      renderCheckouts(hist);
-      $("lists").replaceChildren(subtabs, hist);
-      return;
-    }
     const archived = core.archivedLists(snapshot).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
     const box = $("lists");
     box.replaceChildren();
@@ -2772,7 +2765,7 @@
     const current = el("div");
     if (lists.length) renderEntries(current, "lists", [...groups], { unit: ["liste", "listes"] });
     else current.append(el("p", { class: "empty" }, allLists.length ? "Aucune liste ne correspond." : "Aucune liste de courses en cours."));
-    box.replaceChildren(subtabs, current);
+    box.replaceChildren(current);
     if (archived.length) {
       const old = el("div");
       renderEntries(old, "lists-archived", [["", archived.map(entry)]], { unit: ["liste", "listes"] });
@@ -3031,7 +3024,6 @@
 
   // --- Passage en caisse et historique des courses (0.6.15, DATA_FORMAT.md § 4.7) ---
 
-  let listsHistory = false; // sous-onglet Historique de l'onglet Listes
 
   const euros = (v) => `${v.toFixed(2).replace(".", ",")} €`;
   const parseEuros = (text) => {
@@ -3129,7 +3121,7 @@
         const storeId = await storeFromForm(data.get("storeId"), data.get("newStore"));
         const c = await core.checkout(folder, snapshot, listId, { storeId, total: parseEuros(data.get("total")), otherItems: data.get("otherItems") === "on" });
         await applyPhotos("checkouts", c.id, photos);
-        toast(`Passage en caisse noté : ${plural(c.items.length, "article", "articles")} dans l'historique.`);
+        toast(`Passage en caisse noté : ${plural(c.items.length, "article", "articles")} dans l'onglet Achats.`);
       });
     });
     $("edit-dialog").replaceChildren(form);
@@ -3149,11 +3141,13 @@
   }
 
   /**
-   * Sous-onglet Historique, selon l'affichage choisi (0.6.16, l'icône ne faisait rien) : Lignes et Grille par mois avec
+   * Onglet Achats (0.6.24, avant sous-onglet Historique de l'onglet Listes), selon l'affichage choisi (0.6.16, l'icône ne faisait rien) : Lignes et Grille par mois avec
    * le total du mois, Groupes par magasin (« Sans magasin » à la fin) avec le total de chacun.
    */
-  function renderCheckouts(box) {
-    const q = searches.lists.q.trim().toLocaleLowerCase("fr");
+  function renderPurchases() {
+    const box = $("purchases");
+    box.replaceChildren();
+    const q = searches.purchases.q.trim().toLocaleLowerCase("fr");
     const all = core.activeCheckouts(snapshot).filter((c) => {
       const store = core.ref(snapshot.stores, c.storeId);
       const names = (c.items || []).map((i) => ((core.ref(snapshot.products, i.productId) || {}).name || i.name || ""));
@@ -3163,7 +3157,7 @@
       box.append(el("p", { class: "empty" }, q ? "Aucune course ne correspond." : "Aucune course enregistrée. Cochez les articles d'une liste, puis « Passer en caisse »."));
       return;
     }
-    const byStore = layoutName("lists") === "sections";
+    const byStore = layoutName("purchases") === "sections";
     const entry = (c) => {
       const store = core.ref(snapshot.stores, c.storeId);
       const ticket = core.photo(snapshot, "checkouts", c.id, "ticket");
@@ -3194,7 +3188,7 @@
     });
     const list = el("div");
     box.append(list);
-    renderEntries(list, "lists-checkouts", titled, { headers: true, expandAll: !!q, unit: ["passage", "passages"] });
+    renderEntries(list, "purchases", titled, { headers: true, expandAll: !!q, unit: ["passage", "passages"] });
   }
 
   /**
@@ -3939,7 +3933,7 @@
    * ⋮ › Réglages de l'onglet (0.6.19, demande de Greg) : tout l'affichage propre à l'onglet ouvert, réglé séparément pour
    * chaque onglet : disposition, infos sous le nom (ou nom seul), lignes compactes. Comme sur Android.
    */
-  const TAB_NAMES = { cards: "Cartes", stores: "Enseignes", products: "Articles", lists: "Listes" };
+  const TAB_NAMES = { cards: "Cartes", stores: "Enseignes", products: "Articles", lists: "Listes", purchases: "Achats" };
   const TAB_INFOS = { stores: "Type, adresse et nombre de cartes", products: "Marque, rayon, enseigne et code-barres", lists: "Enseigne et articles pris" };
   function openTabSettings() {
     const tab = document.querySelector('.tabs button[aria-selected="true"]').dataset.tab;
@@ -3965,8 +3959,8 @@
       { class: "editor" },
       dialogTitle(`Réglages : ${TAB_NAMES[tab]}`),
       // Plus de « Disposition » (0.6.20, demande de Greg) : le bouton d'affichage de l'onglet suffit.
-      el("h3", {}, "Infos sous le nom"),
-      info,
+      // Achats : les infos (total, articles) restent toujours affichées.
+      tab !== "purchases" && [el("h3", {}, "Infos sous le nom"), info],
       el(
         "label",
         { class: "check" },
@@ -4111,20 +4105,20 @@
     // Pas pendant une lecture en cours : sur Chrome Android, la fenêtre d'autorisation du dossier déclenche cet événement.
     if (document.visibilityState === "visible" && folder && !refreshing && !document.querySelector("dialog[open]")) refresh();
   });
-  const TAB_ICONS = { cards: "card", stores: "store", products: "product", lists: "list" };
+  const TAB_ICONS = { cards: "card", stores: "store", products: "product", lists: "list", purchases: "purchases" };
   for (const tab of document.querySelectorAll(".tabs button")) {
     tab.prepend(svgIcon(TAB_ICONS[tab.dataset.tab], 22));
     tab.title = tab.ariaLabel = tab.querySelector(".tab-label").textContent; // le nom peut être masqué
     tab.addEventListener("click", () => {
       for (const t of document.querySelectorAll(".tabs button")) t.setAttribute("aria-selected", String(t === tab));
-      for (const name of ["cards", "stores", "products", "lists"]) $(`tab-${name}`).hidden = name !== tab.dataset.tab;
+      for (const name of TABS) $(`tab-${name}`).hidden = name !== tab.dataset.tab;
       if (tab.dataset.tab === "lists" && openListId) ((openListId = null), renderLists());
       updateTopbar();
     });
   }
 
   // Dans la barre de chaque onglet : la loupe (0.6.11) et le bouton d'affichage (0.6.9) ; la recherche s'ouvre dessous.
-  const renderers = { cards: () => renderCards(), stores: () => renderStores(), products: () => renderProducts(), lists: () => renderLists() };
+  const renderers = { cards: () => renderCards(), stores: () => renderStores(), products: () => renderProducts(), lists: () => renderLists(), purchases: () => renderPurchases() };
   for (const [tab, draw] of Object.entries(renderers)) {
     const toolbar = tab === "lists" ? $("lists-toolbar") : $(`tab-${tab}`).querySelector(".toolbar");
     toolbar.prepend(searchToggle(tab, draw));

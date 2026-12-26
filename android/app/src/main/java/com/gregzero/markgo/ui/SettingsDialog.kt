@@ -99,12 +99,13 @@ fun TabSettingsDialog(
 ) {
     FullScreenSettings(stringResource(R.string.tab_settings_title, stringResource(tab.label)), onDismiss) {
         // Plus de « Disposition » (0.6.20, demande de Greg) : le bouton d'affichage de l'onglet suffit.
-        Text(stringResource(R.string.card_info_title), style = MaterialTheme.typography.titleSmall)
+        // Achats : les infos (total, articles) restent toujours affichées.
+        if (tab != Tab.Purchases) Text(stringResource(R.string.card_info_title), style = MaterialTheme.typography.titleSmall)
         if (tab == Tab.Cards) {
             CardInfo.entries.forEach { info ->
                 Choice(stringResource(info.label), info == cardDisplay.info) { onSetCardDisplay(cardDisplay.copy(info = info)) }
             }
-        } else {
+        } else if (tab != Tab.Purchases) {
             Choice(stringResource(R.string.tab_info_name_only), !display.info) { onSetDisplay(display.copy(info = false)) }
             Choice(stringResource(tabInfoLabel(tab)), display.info) { onSetDisplay(display.copy(info = true)) }
         }

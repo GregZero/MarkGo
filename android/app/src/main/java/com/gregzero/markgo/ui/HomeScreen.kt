@@ -71,7 +71,9 @@ enum class Tab(val label: Int, val icon: Int) {
     Cards(R.string.tab_cards, R.drawable.ic_card),
     Stores(R.string.tab_stores, R.drawable.ic_store),
     Products(R.string.tab_products, R.drawable.ic_product),
-    Lists(R.string.tab_lists, R.drawable.ic_list);
+    Lists(R.string.tab_lists, R.drawable.ic_list),
+    /** Historique des passages en caisse, avant dans l'onglet Listes (0.6.24, demande de Greg). */
+    Purchases(R.string.tab_purchases, R.drawable.ic_purchases);
 
     val layoutScreen: LayoutScreen
         get() = when (this) {
@@ -79,6 +81,7 @@ enum class Tab(val label: Int, val icon: Int) {
             Stores -> LayoutScreen.STORES
             Products -> LayoutScreen.PRODUCTS
             Lists -> LayoutScreen.LISTS
+            Purchases -> LayoutScreen.PURCHASES
         }
 }
 
@@ -99,9 +102,6 @@ class HomeActions(
     val onAddProduct: () -> Unit,
     val onOpenList: (String) -> Unit,
     val onCreateList: (String, String?) -> Unit,
-    /** Onglet Listes : sous-onglet Historique des courses (0.6.15). */
-    val listsHistory: Boolean = false,
-    val onSetListsHistory: (Boolean) -> Unit = {},
     val onOpenCheckout: (String) -> Unit = {},
     /** Appui long dans un onglet (0.6.23) : ouvre directement la modification. */
     val onEditCard: (String) -> Unit = {},
@@ -309,7 +309,8 @@ fun HomeScreen(
                     Tab.Products -> FloatingActionButton(onClick = actions.onAddProduct) {
                         IconRes(R.drawable.ic_product_add, stringResource(R.string.action_add_product))
                     }
-                    Tab.Lists -> if (!actions.listsHistory) FloatingActionButton(onClick = { newList = true }) {
+                    Tab.Purchases -> {}
+                    Tab.Lists -> FloatingActionButton(onClick = { newList = true }) {
                         IconRes(R.drawable.ic_list_add, stringResource(R.string.list_new_title))
                     }
                 }
@@ -354,29 +355,8 @@ fun HomeScreen(
                     Tab.Products -> products(snapshot, query, filter, style("products"), display("products").info, labels, actions.onOpenProduct, actions.onEditProduct.takeUnless { readOnly },
                         onSwipe = if (readOnly) null else { p -> swiped = p },
                     )
-                    Tab.Lists -> {
-                        // Sous-onglets Listes / Historique (0.6.15, demande de Greg) : les 4 onglets du bas restent.
-                        item(key = "subtabs") {
-                            // Centrés sur la largeur de l'écran (0.6.16, demande de Greg).
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                                FilterChip(
-                                    selected = !actions.listsHistory, onClick = { actions.onSetListsHistory(false) },
-                                    label = { Text(stringResource(R.string.lists_sub_lists)) },
-                                )
-                                FilterChip(
-                                    selected = actions.listsHistory, onClick = { actions.onSetListsHistory(true) },
-                                    label = { Text(stringResource(R.string.lists_sub_history)) },
-                                )
-                            }
-                        }
-                        if (actions.listsHistory) {
-                            checkoutHistory(
-                                snapshot, query, style("lists"), checkoutLabel, ticketShort, labels.noStore,
-                                actions.onOpenCheckout,
-                            )
-                        }
-                        else lists(snapshot, query, style("lists"), display("lists").info, labels, actions.onOpenList, { id: String -> editList = id }.takeUnless { readOnly })
-                    }
+                    Tab.Lists -> lists(snapshot, query, style("lists"), display("lists").info, labels, actions.onOpenList, { id: String -> editList = id }.takeUnless { readOnly })
+                    Tab.Purchases -> checkoutHistory(snapshot, query, style("purchases"), checkoutLabel, ticketShort, labels.noStore, actions.onOpenCheckout)
                 }
             }
         }
@@ -552,6 +532,7 @@ private fun SearchPanel(tab: Tab, snapshot: Snapshot, query: String, onQuery: (S
             Tab.Stores -> R.string.search_stores
             Tab.Products -> R.string.products_search
             Tab.Lists -> R.string.search_lists
+            Tab.Purchases -> R.string.search_purchases
         }
         SearchField(query, onQuery, stringResource(hint), Modifier.fillMaxWidth().focusRequester(focus))
         when (tab) {
@@ -560,7 +541,7 @@ private fun SearchPanel(tab: Tab, snapshot: Snapshot, query: String, onQuery: (S
             Tab.Products -> if (snapshot.activeProducts().isNotEmpty()) {
                 CategoryFilter(snapshot.activeProducts(), filter, onFilter, Modifier.fillMaxWidth(), Categories.names(snapshot, CategoryKind.AISLE))
             }
-            Tab.Lists -> {}
+            Tab.Lists, Tab.Purchases -> {}
         }
     }
     androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

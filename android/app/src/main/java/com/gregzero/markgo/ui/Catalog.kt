@@ -178,6 +178,7 @@ enum class LayoutScreen(val key: String, val label: Int) {
     STORES("layout_stores", com.gregzero.markgo.R.string.tab_stores),
     PRODUCTS("layout_products", com.gregzero.markgo.R.string.tab_products),
     LISTS("layout_lists", com.gregzero.markgo.R.string.tab_lists),
+    PURCHASES("layout_purchases", com.gregzero.markgo.R.string.tab_purchases),
     BROWSE("browse_layout", com.gregzero.markgo.R.string.layout_browse),
 }
 

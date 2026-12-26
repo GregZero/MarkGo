@@ -142,8 +142,6 @@ data class UiState(
     val tabDisplays: Map<LayoutScreen, TabDisplay> = emptyMap(),
     /** Listes en mode « En course » sur cet appareil (0.6.20) ; les autres sont en « Préparation ». */
     val shoppingLists: Set<String> = emptySet(),
-    /** Onglet Listes : sous-onglet Historique des courses (0.6.15), sinon les listes. */
-    val listsHistory: Boolean = false,
 )
 
 /**
@@ -737,12 +735,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Écran où l'on revient en quittant un passage en caisse : la liste d'où il a été ouvert, sinon l'historique. */
+    /** Écran où l'on revient en quittant un passage en caisse : la liste d'où il a été ouvert, sinon l'onglet Achats. */
     private fun checkoutExit(s: Screen = _state.value.screen): Screen =
-        (s as? Screen.Checkout)?.listId?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Lists)
-
-    /** Onglet Listes : sous-onglet Historique affiché (0.6.15). */
-    fun setListsHistory(on: Boolean) = _state.update { it.copy(listsHistory = on) }
+        (s as? Screen.Checkout)?.listId?.let { Screen.ListView(it) } ?: Screen.Home(Tab.Purchases)
 
     /** Photo du ticket : recadrage libre, puis niveaux de gris, 800 px, ~30 Ko. */
     fun addTicketPhoto(source: PhotoSource, onSaved: (String) -> Unit) = io {
@@ -1244,7 +1239,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_CARD_SORT = "cardSort"
         const val KEY_SHOPPING_LISTS = "shoppingLists"
         /** Onglets réglés par TabDisplay (les cartes ont CardDisplay). */
-        val TAB_DISPLAY_SCREENS = listOf(LayoutScreen.STORES, LayoutScreen.PRODUCTS, LayoutScreen.LISTS)
+        val TAB_DISPLAY_SCREENS = listOf(LayoutScreen.STORES, LayoutScreen.PRODUCTS, LayoutScreen.LISTS, LayoutScreen.PURCHASES)
         const val CARD_RATIO = 1.586f
         const val PENDING = "pending:"
         const val PERF_SAVE = "Enregistrement (arrière-plan)"

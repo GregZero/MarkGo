@@ -182,6 +182,7 @@
     <string name="tab_cards">Cartes</string>
     <string name="tab_stores">Enseignes</string>
     <string name="tab_lists">Listes</string>
+    <string name="tab_purchases">Achats</string>
     <string name="stores_empty">Aucune enseigne pour l\'instant. Touchez + pour en ajouter une.</string>
     <string name="action_add_store">Ajouter une enseigne</string>
     <string name="store_new_title">Nouvelle enseigne</string>
@@ -407,6 +408,7 @@
     <string name="search_cards">Rechercher une carte…</string>
     <string name="search_stores">Rechercher une enseigne…</string>
     <string name="search_lists">Rechercher une liste…</string>
+    <string name="search_purchases">Rechercher un achat…</string>
     <string name="search_items">Rechercher dans la liste…</string>
     <string name="type_all">Tous les types (%1$d)</string>
     <string name="type_none">Sans type</string>
@@ -503,17 +505,15 @@
     <string name="checkout_add_items">+ Ajouter des articles du catalogue</string>
     <string name="checkout_free_item">Autre article</string>
     <string name="checkout_delete_title">Supprimer ces courses ?</string>
-    <string name="checkout_delete_text">Elles disparaissent de l\'historique et ne comptent plus pour les suggestions.</string>
+    <string name="checkout_delete_text">Elles disparaissent de l\'onglet Achats et ne comptent plus pour les suggestions.</string>
     <string name="checkout_history_empty">Aucune course enregistrée. Cochez les articles d\'une liste, puis « Passer en caisse ».</string>
-    <string name="lists_sub_lists">Listes</string>
-    <string name="lists_sub_history">Historique</string>
     <string name="recent_purchases">Derniers achats</string>
     <plurals name="checkout_items">
         <item quantity="one">%d article</item>
         <item quantity="other">%d articles</item>
     </plurals>
     <plurals name="checkout_done">
-        <item quantity="one">Passage en caisse noté : %d article dans l\'historique.</item>
-        <item quantity="other">Passage en caisse noté : %d articles dans l\'historique.</item>
+        <item quantity="one">Passage en caisse noté : %d article dans l\'onglet Achats.</item>
+        <item quantity="other">Passage en caisse noté : %d articles dans l\'onglet Achats.</item>
     </plurals>
 </resources>

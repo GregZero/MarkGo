@@ -111,14 +111,14 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
 /* Onglets avec les icônes de l'APK (0.6.18) ; depuis 0.6.19 (demande de Greg), même barre que la version smartphone
    (icône au-dessus du nom, sans compteur), fixée sous l'en-tête en version ordinateur. */
 .tabs {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 0 0 12px; padding: 6px 4px; border-radius: var(--radius);
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin: 0 0 12px; padding: 6px 4px; border-radius: var(--radius);
   position: sticky; top: var(--topbar-h, 57px); z-index: 15; background: var(--surface); border: 1px solid var(--line);
 }
 .tabs button {
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 2px; border: none; background: none;
   border-radius: 0; color: var(--muted); font-size: var(--text-xs); min-width: 0;
 }
-.tabs button svg { box-sizing: content-box; padding: 3px 18px; border-radius: 999px; }
+.tabs button svg { box-sizing: content-box; padding: 3px 14px; border-radius: 999px; }
 .tabs button:hover svg { background: color-mix(in srgb, var(--primary) 12%, transparent); }
 .tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; }
 .tabs button[aria-selected="true"] svg { background: color-mix(in srgb, var(--primary) 28%, transparent); color: var(--primary); }
@@ -369,7 +369,6 @@ button.round { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-s
 .browse-row.compact { padding: 4px 10px; }
 .browse-row.added .name { color: var(--primary); }
 /* Passage en caisse et historique des courses (0.6.15) */
-.subtabs { margin: 0 0 10px; justify-content: center; } /* centrés (0.6.16, demande de Greg) */
 /* Petit bouton vert « Passer en caisse (n) » dans la barre du haut d'une liste (0.6.16, demande de Greg). */
 .checkout-btn { background: #2e7d32; border-color: #2e7d32; color: #fff; font-weight: 600; padding: 4px 12px; white-space: nowrap; }
 .checkout-btn:hover { filter: brightness(1.1); }
