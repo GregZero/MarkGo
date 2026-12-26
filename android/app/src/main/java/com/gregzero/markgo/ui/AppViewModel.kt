@@ -122,8 +122,6 @@ data class UiState(
     val crop: CropRequest? = null,
     /** Dernière liste ouverte ou utilisée, proposée en premier. */
     val lastListId: String? = null,
-    /** Liste où va un article glissé vers la droite, choisie sur cet appareil (0.6.23). */
-    val swipeListId: String? = null,
     /** Dernier article glissé, le temps du message « Ajouté… Annuler ». */
     val swipeNotice: SwipeNotice? = null,
     /** Taille des photos enregistrées sur cet appareil (0.6.5). */
@@ -175,7 +173,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update {
             it.copy(
                 lastListId = prefs.getString(KEY_LAST_LIST, null),
-                swipeListId = prefs.getString(KEY_SWIPE_LIST, null),
                 photoSize = runCatching { PhotoSize.valueOf(prefs.getString(KEY_PHOTO_SIZE, null)!!) }.getOrDefault(PhotoSize.NORMAL),
                 uiScale = runCatching { UiScale.valueOf(prefs.getString(KEY_UI_SCALE, null)!!) }.getOrDefault(UiScale.NORMAL),
                 theme = com.gregzero.markgo.ui.theme.ThemeSettings(
@@ -548,9 +545,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Article glissé vers la droite (0.6.23, demande de Greg) ---
 
-    /** Choisit (ou crée, [choice] = NEW_LIST_PREFIX + nom) la liste des articles glissés, puis y met [then] s'il y en a un. */
-    fun setSwipeList(choice: String, then: Product? = null) {
-        val id = if (choice.startsWith(NEW_LIST_PREFIX)) {
+    /**
+     * Ajoute [product] à la liste [choice] (à créer si NEW_LIST_PREFIX + nom), ou une unité de plus s'il y est déjà ; le
+     * message permet d'annuler.
+     */
+    fun swipeToList(choice: String, product: Product) {
+        val listId = if (choice.startsWith(NEW_LIST_PREFIX)) {
             val name = choice.removePrefix(NEW_LIST_PREFIX).trim()
             if (name.isEmpty()) return
             val now = Timestamps.now()
@@ -560,13 +560,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             list.id
         } else choice
-        prefs.edit { putString(KEY_SWIPE_LIST, id) }
-        _state.update { it.copy(swipeListId = id) }
-        if (then != null) swipeToList(id, then)
-    }
-
-    /** Ajoute [product] à la liste, ou une unité de plus s'il y est déjà ; le message permet d'annuler. */
-    fun swipeToList(listId: String, product: Product) {
+        rememberList(listId)
         val before = lineToBuy(listId, product)
         stepInList(listId, product, 1.0)
         val name = (_state.value.folder as? FolderState.Ready)?.snapshot?.list(listId)?.name ?: return
@@ -1198,7 +1192,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_TREE = "treeUri"
         const val KEY_DEVICE = "deviceId"
         const val KEY_LAST_LIST = "lastListId"
-        const val KEY_SWIPE_LIST = "swipeListId"
         const val KEY_PHOTO_SIZE = "photoSize"
         const val KEY_UI_SCALE = "uiScale"
         const val KEY_THEME_MODE = "themeMode"

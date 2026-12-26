@@ -577,22 +577,14 @@ private fun QuickProductDialog(initial: String, categories: List<String>, onDism
 
 /** « Ajouter à une liste » : [lists] déjà triées, la dernière utilisée en premier. */
 @Composable
-fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) =
-    PickListDialog(
-        stringResource(R.string.add_to_list_title, product.name), lists, lastListId, stringResource(R.string.add_to_list_last),
-        stringResource(R.string.add_to_list_create), onDismiss, onPick,
-    )
-
-/** Choix d'une liste en cours, ou d'une nouvelle ; [markedId] porte la mention [mark], [create] est le bouton de création. */
-@Composable
-fun PickListDialog(title: String, lists: List<ShoppingList>, markedId: String?, mark: String, create: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: String?, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     // « + Nouvelle liste » (0.6.13, demande de Greg) : un champ pour le nom seulement ; la liste est créée et l'article
     // y est ajouté. Le choix revient à [onPick] sous la forme NEW_LIST_PREFIX + nom.
     var creating by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(stringResource(R.string.add_to_list_title, product.name)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (creating) {
@@ -618,8 +610,8 @@ fun PickListDialog(title: String, lists: List<ShoppingList>, markedId: String?, 
                         ListItem(
                             modifier = Modifier.clickable { onPick(l.id) },
                             leadingContent = { OutlineIcon(IconShape.List, l.name, null, height = 28.dp) },
-                            supportingContent = if (l.id == markedId) {
-                                { Text(mark) }
+                            supportingContent = if (l.id == lastListId) {
+                                { Text(stringResource(R.string.add_to_list_last)) }
                             } else null,
                             headlineContent = { Text(l.name) },
                         )
@@ -630,7 +622,7 @@ fun PickListDialog(title: String, lists: List<ShoppingList>, markedId: String?, 
         confirmButton = {
             if (creating) {
                 TextButton(onClick = { onPick(NEW_LIST_PREFIX + newName.trim()) }, enabled = newName.isNotBlank()) {
-                    Text(create)
+                    Text(stringResource(R.string.add_to_list_create))
                 }
             }
         },
@@ -638,7 +630,7 @@ fun PickListDialog(title: String, lists: List<ShoppingList>, markedId: String?, 
     )
 }
 
-/** Préfixe du choix « nouvelle liste » renvoyé par [PickListDialog]. */
+/** Préfixe du choix « nouvelle liste » renvoyé par [AddToListDialog]. */
 const val NEW_LIST_PREFIX = "\u0000new:"
 
 /**

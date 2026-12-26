@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.23";
+  const VERSION = "0.6.24";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -144,7 +144,11 @@
     card: "M20,4H4c-1.11,0 -1.99,0.89 -1.99,2L2,18c0,1.11 0.89,2 2,2h16c1.11,0 2,-0.89 2,-2V6c0,-1.11 -0.89,-2 -2,-2zM20,18H4v-6h16v6zM20,8H4V6h16v2z",
     store: "M20,4H4v2h16V4zM21,14v-2l-1,-5H4l-1,5v2h1v6h10v-6h4v6h2v-6h1zM12,18H6v-4h6v4z",
     product: "M18,6h-2c0,-2.21 -1.79,-4 -4,-4S8,3.79 8,6H6c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2zM12,4c1.1,0 2,0.9 2,2h-4c0,-1.1 0.9,-2 2,-2zM18,20H6V8h2v2c0,0.55 0.45,1 1,1s1,-0.45 1,-1V8h4v2c0,0.55 0.45,1 1,1s1,-0.45 1,-1V8h2v12z",
-    list: "M4,10.5c-0.83,0 -1.5,0.67 -1.5,1.5s0.67,1.5 1.5,1.5 1.5,-0.67 1.5,-1.5 -0.67,-1.5 -1.5,-1.5zM4,4.5c-0.83,0 -1.5,0.67 -1.5,1.5S3.17,7.5 4,7.5 5.5,6.83 5.5,6 4.83,4.5 4,4.5zM4,16.5c-0.83,0 -1.5,0.68 -1.5,1.5s0.68,1.5 1.5,1.5 1.5,-0.68 1.5,-1.5 -0.67,-1.5 -1.5,-1.5zM7,19h14v-2H7v2zM7,13h14v-2H7v2zM7,5v2h14V5H7z",
+    // Liste (0.6.24, demande de Greg) : la feuille au coin plié de l'icône des listes, avec des coches et des lignes, en traits [tracé, épaisseur].
+    list: [
+      ["M1.5,3.6H18.3L22.5,7.8V20.4H1.5zM18.3,3.6V7.8H22.5", 1.7],
+      ["M3.6,8.7l1.1,1.1l1.9,-2.1M3.6,12.5l1.1,1.1l1.9,-2.1M3.6,16.3l1.1,1.1l1.9,-2.1M9.2,8.7H15M9.2,12.5H19.4M9.2,16.3H19.4", 1.2],
+    ],
     search: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
     back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
     edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
@@ -166,16 +170,22 @@
     svg.setAttribute("height", String(size));
     svg.setAttribute("aria-hidden", "true");
     const add = name.endsWith("Add") && name !== "quickAdd";
-    const path = document.createElementNS(SVG, "path");
-    path.setAttribute("d", ICONS[add ? name.slice(0, -3) : name]);
-    path.setAttribute("fill", "currentColor");
+    const picto = document.createElementNS(SVG, "g");
+    const shape = ICONS[add ? name.slice(0, -3) : name];
+    for (const [d, stroke] of Array.isArray(shape) ? shape : [[shape, 0]]) {
+      const path = document.createElementNS(SVG, "path");
+      path.setAttribute("d", d);
+      path.setAttribute("fill", stroke ? "none" : "currentColor");
+      if (stroke) for (const [k, v] of [["stroke", "currentColor"], ["stroke-width", stroke], ["stroke-linecap", "round"], ["stroke-linejoin", "round"]]) path.setAttribute(k, String(v));
+      picto.append(path);
+    }
     if (add) {
-      path.setAttribute("transform", "scale(0.75)");
+      picto.setAttribute("transform", "scale(0.75)");
       const plus = document.createElementNS(SVG, "path");
       plus.setAttribute("d", ADD_BADGE);
       plus.setAttribute("fill", "currentColor");
-      svg.append(path, plus);
-    } else svg.append(path);
+      svg.append(picto, plus);
+    } else svg.append(picto);
     return svg;
   }
   /** Bouton retour rond, couleur d'accent, flèche couleur du fond (0.6.11, demande de Greg). Sans `onBack` : ferme le dialogue. */
@@ -306,7 +316,8 @@
   const ICON_SHAPES = {
     card: { width: 100, letterY: 49, fills: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z"], paths: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z", "M0 18 H100"] },
     store: { width: 100, letterY: 51, fills: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22 Z"], paths: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22"] },
-    list: { width: 100, letterY: 54, fills: ["M0 0 H80 L100 20 V80 H0 Z"], paths: ["M0 0 H80 L100 20 V80 H0 Z", "M80 0 V20 H100", "M10 16 l5 5 l10 -10", "M32 16 H50"] },
+    // Lettre à gauche, coches et lignes à droite (0.6.24, demande de Greg).
+    list: { width: 100, letterX: 27, letterY: 42, letterSize: 38, fills: ["M0 0 H80 L100 20 V80 H0 Z"], paths: ["M0 0 H80 L100 20 V80 H0 Z", "M80 0 V20 H100", "M52 30 l4 4 l7 -8", "M72 31 H88", "M52 52 l4 4 l7 -8", "M72 53 H88"] },
     product: { width: 100, letterY: 40, fills: ["M8 0 H92 A8 8 0 0 1 100 8 V72 A8 8 0 0 1 92 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"], paths: ["M8 0 H92 A8 8 0 0 1 100 8 V72 A8 8 0 0 1 92 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"] },
   };
 
@@ -365,11 +376,11 @@
     }
     const label = core.iconLabel(obj.name, obj.iconText);
     const text = document.createElementNS(SVG, "text");
-    text.setAttribute("x", String(shape.width / 2));
+    text.setAttribute("x", String(shape.letterX || shape.width / 2));
     text.setAttribute("y", String(shape.letterY));
     text.setAttribute("text-anchor", "middle");
     text.setAttribute("dominant-baseline", "central");
-    text.setAttribute("font-size", String(iconFontSize(label, inner.w)));
+    text.setAttribute("font-size", String(shape.letterSize || iconFontSize(label, inner.w)));
     text.setAttribute("font-weight", "700");
     text.setAttribute("fill", color(obj.textColor) || stroke);
     text.textContent = label;
@@ -2084,9 +2095,6 @@
     const productCategory = st.filter;
     const query = st.q;
     const products = filterProducts(all, query, productCategory);
-    const swipeTo = swipeList();
-    $("btn-swipe-list").hidden = !all.length;
-    $("btn-swipe-list").querySelector("span").textContent = swipeTo ? swipeTo.name : "Choisir une liste";
     const box = $("products");
     if (!products.length) {
       box.className = "entries";
@@ -2102,9 +2110,9 @@
       photo: core.photo(snapshot, "products", p.id, "photo"),
       // Un appui ouvre la fiche ; la modification passe par le crayon (0.6.11).
       onclick: () => openProduct(p.id),
-      // Appui long : modifier ; glisser vers la droite : ajouter à la liste choisie (0.6.23).
+      // Appui long : modifier ; glisser vers la droite : ajouter à une liste, demandée à chaque fois (0.6.24, demande de Greg).
       onhold: readOnly ? null : () => editProduct(p),
-      onswipe: readOnly ? null : () => swipeProduct(p),
+      onswipe: readOnly ? null : () => addToListDialog(p, swipeProduct),
       after: layoutName("products") === "rows" && el("button", { type: "button", class: "add-to-list edit-only", title: "Ajouter à une liste", onclick: () => addToListDialog(p) }, "+ Liste"),
     });
     renderEntries(
@@ -2448,8 +2456,11 @@
     }
   }
 
-  /** « Ajouter à une liste » : listes en cours, la dernière utilisée en premier. */
-  function addToListDialog(product) {
+  /**
+   * « Ajouter à une liste » : listes en cours, la dernière utilisée en premier. [add](liste, article) fait l'ajout à la
+   * place de l'ajout simple (article glissé).
+   */
+  function addToListDialog(product, add = null) {
     const last = lastListId();
     const lists = core.activeLists(snapshot).sort((a, b) => (b.id === last) - (a.id === last) || a.name.localeCompare(b.name, "fr"));
     const box = el(
@@ -2463,6 +2474,14 @@
           const v = name.value.trim();
           if (!v) return name.focus();
           $("edit-dialog").close();
+          if (add) {
+            let list = null;
+            if (await write(async () => (list = await core.saveList(folder, core.create({ name: v }))))) {
+              rememberList(list.id);
+              add(list, product);
+            }
+            return;
+          }
           await write(async () => {
             const list = await core.saveList(folder, core.create({ name: v }));
             rememberList(list.id);
@@ -2487,6 +2506,7 @@
               onclick: async () => {
                 $("edit-dialog").close();
                 rememberList(l.id);
+                if (add) return add(l, product);
                 await write(() => addItem(l.id, product, null, null));
                 toast(`« ${product.name} » ajouté à « ${l.name} ».`);
               },
@@ -2504,63 +2524,10 @@
 
   // --- Glisser un article vers la droite pour l'ajouter à une liste (0.6.23, demande de Greg) ---
 
-  /** Liste choisie dans ce navigateur, ou null si aucune ne l'est ou si elle a été archivée ou supprimée. */
-  function swipeList() {
-    const id = localStorage.getItem("markgo.swipeList");
-    return core.activeLists(snapshot).find((l) => l.id === id) || null;
-  }
-
-  /** Choix de cette liste (ou création) ; [then] : article déjà glissé, ajouté dès que la liste est choisie. */
-  function swipeListDialog(then) {
-    const current = swipeList();
-    const lists = core.activeLists(snapshot).sort((a, b) => a.name.localeCompare(b.name, "fr"));
-    const pick = (id) => {
-      localStorage.setItem("markgo.swipeList", id);
-      renderProducts();
-      if (then) swipeProduct(then);
-    };
-    const name = el("input", { placeholder: "Nom de la nouvelle liste", "aria-label": "Nom de la nouvelle liste" });
-    const create = async () => {
-      const v = name.value.trim();
-      if (!v) return name.focus();
-      $("edit-dialog").close();
-      let id = null;
-      if (await write(async () => (id = (await core.saveList(folder, core.create({ name: v }))).id))) pick(id);
-    };
-    name.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), create()));
-    const form = el("div", { class: "new-list", hidden: true }, name, el("button", { type: "button", class: "primary", onclick: create }, "Créer"));
-    const open = el("button", { type: "button", class: "link strong", onclick: () => ((open.hidden = true), (form.hidden = false), name.focus()) }, "+ Nouvelle liste…");
-    $("edit-dialog").replaceChildren(
-      el(
-        "div",
-        { class: "editor" },
-        dialogTitle("Liste des articles glissés"),
-        open,
-        form,
-        el(
-          "div",
-          { class: "rows" },
-          lists.map((l) =>
-            el(
-              "button",
-              { type: "button", class: "row tile", onclick: () => ($("edit-dialog").close(), pick(l.id)) },
-              icon("list", l, 32),
-              el("div", { class: "info" }, el("div", { class: "name" }, l.name, l === current && el("span", { class: "tag" }, "choisie")), el("div", { class: "sub" }, listSubtitle(l))),
-            ),
-          ),
-        ),
-        el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler")),
-      ),
-    );
-    $("edit-dialog").showModal();
-  }
-
   /** Glissements à la suite : un à la fois, chacun partant des données relues après le précédent. */
   let swipeQueue = Promise.resolve();
-  /** Ajoute l'article à la liste choisie, ou une unité de plus s'il y est déjà ; le message permet d'annuler. */
-  function swipeProduct(product) {
-    const list = swipeList();
-    if (!list) return swipeListDialog(product);
+  /** Ajoute l'article à [list], ou une unité de plus s'il y est déjà ; le message permet d'annuler. */
+  function swipeProduct(list, product) {
     swipeQueue = swipeQueue.then(async () => {
       const before = lineToBuy(list.id, product);
       if (!(await write(() => stepInList(list.id, product, 1)))) return;
@@ -4046,8 +4013,6 @@
   $("btn-new-card").addEventListener("click", () => editCard(null));
   $("btn-new-store").addEventListener("click", () => editStore(null));
   $("btn-new-product").addEventListener("click", () => editProduct(null));
-  $("btn-swipe-list").prepend(svgIcon("list", 20));
-  $("btn-swipe-list").addEventListener("click", () => swipeListDialog());
   $("btn-new-list").addEventListener("click", () => editList(null));
   $("menu-import").addEventListener("click", () => $("import-file").click());
   $("import-file").addEventListener("change", async (e) => {

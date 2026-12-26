@@ -284,9 +284,6 @@
     <string name="add_to_list_new">+ Nouvelle liste…</string>
     <string name="add_to_list_create">Créer et ajouter</string>
     <string name="add_to_list_last">dernière utilisée</string>
-    <string name="swipe_list_title">Liste des articles glissés</string>
-    <string name="swipe_list_none">Choisir une liste</string>
-    <string name="swipe_list_current">liste choisie</string>
     <string name="swipe_quantity">« %1$s » : %2$s dans « %3$s »</string>
     <string name="added_to_list">« %1$s » ajouté à « %2$s »</string>
     <string name="off_lookup">Chercher sur Open Food Facts</string>

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -29,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -49,7 +47,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Card as MarkGoCard
@@ -110,9 +107,8 @@ class HomeActions(
     val onEditStore: (String) -> Unit = {},
     val onEditProduct: (String) -> Unit = {},
     val onSaveList: (com.gregzero.markgo.core.Stored<ShoppingList>, String, String?) -> Unit = { _, _, _ -> },
-    /** Glisser un article vers la droite (0.6.23) : liste choisie, choix (ou création), ajout, message et annulation. */
-    val swipeListId: String? = null,
-    val onSetSwipeList: (String, Product?) -> Unit = { _, _ -> },
+    /** Glisser un article vers la droite (0.6.23) : ajout à la liste choisie (ou à créer), message et annulation. */
+    val lastListId: String? = null,
     val onSwipe: (String, Product) -> Unit = { _, _ -> },
     val swipeNotice: SwipeNotice? = null,
     val onSwipeNoticeShown: (SwipeNotice) -> Unit = {},
@@ -155,10 +151,7 @@ fun HomeScreen(
     /** Historique, pour les ouvertures des cartes (0.6.11). */
     history: com.gregzero.markgo.core.History = com.gregzero.markgo.core.History.EMPTY,
 ) {
-    // Liste des articles glissés : null si aucune n'est choisie, ou si elle a été archivée ou supprimée.
-    val swipeList = lists.firstOrNull { it.id == actions.swipeListId }
-    // Choix de cette liste : par son bouton flottant, ou au premier glissement (l'article attend alors le choix).
-    var pickSwipeList by remember { mutableStateOf(false) }
+    // Article glissé vers la droite, en attente du choix de la liste (demandé à chaque fois depuis 0.6.24, demande de Greg).
     var swiped by remember { mutableStateOf<Product?>(null) }
     var editList by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
@@ -307,29 +300,8 @@ fun HomeScreen(
                     Tab.Stores -> FloatingActionButton(onClick = actions.onAddStore) {
                         IconRes(R.drawable.ic_store_add, stringResource(R.string.action_add_store))
                     }
-                    Tab.Products -> Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // Liste où vont les articles glissés vers la droite (0.6.23, demande de Greg).
-                        if (snapshot.activeProducts().isNotEmpty()) {
-                            SmallFloatingActionButton(onClick = { pickSwipeList = true }, containerColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
-                                Row(
-                                    Modifier.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    IconRes(R.drawable.ic_list, stringResource(R.string.swipe_list_title), MaterialTheme.colorScheme.primary)
-                                    Text(
-                                        swipeList?.name ?: stringResource(R.string.swipe_list_none),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 180.dp),
-                                    )
-                                }
-                            }
-                        }
-                        FloatingActionButton(onClick = actions.onAddProduct) {
-                            IconRes(R.drawable.ic_product_add, stringResource(R.string.action_add_product))
-                        }
+                    Tab.Products -> FloatingActionButton(onClick = actions.onAddProduct) {
+                        IconRes(R.drawable.ic_product_add, stringResource(R.string.action_add_product))
                     }
                     Tab.Lists -> if (!actions.listsHistory) FloatingActionButton(onClick = { newList = true }) {
                         IconRes(R.drawable.ic_list_add, stringResource(R.string.list_new_title))
@@ -367,14 +339,14 @@ fun HomeScreen(
             )
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = if (tab == Tab.Products) 144.dp else 88.dp),
+                contentPadding = PaddingValues(bottom = 88.dp),
             ) {
                 item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { banners() } }
                 when (tab) {
                     Tab.Cards -> cards(snapshot, history, query, filter, actions.cardDisplay, actions.onSetCardDisplay, style("cards"), labels, actions.onOpenCard, actions.onEditCard.takeUnless { readOnly })
                     Tab.Stores -> stores(snapshot, query, filter, style("stores"), display("stores").info, labels, actions.onOpenStore, actions.onEditStore.takeUnless { readOnly })
                     Tab.Products -> products(snapshot, query, filter, style("products"), display("products").info, labels, actions.onOpenProduct, actions.onEditProduct.takeUnless { readOnly },
-                        onSwipe = if (readOnly) null else { p -> if (swipeList != null) actions.onSwipe(swipeList.id, p) else swiped = p },
+                        onSwipe = if (readOnly) null else { p -> swiped = p },
                     )
                     Tab.Lists -> {
                         // Sous-onglets Listes / Historique (0.6.15, demande de Greg) : les 4 onglets du bas restent.
@@ -404,15 +376,10 @@ fun HomeScreen(
         }
     }
 
-    if (pickSwipeList || swiped != null) {
-        val close = { pickSwipeList = false; swiped = null }
-        PickListDialog(
-            stringResource(R.string.swipe_list_title), lists, swipeList?.id, stringResource(R.string.swipe_list_current),
-            stringResource(R.string.create), close,
-        ) { choice ->
-            val product = swiped
-            close()
-            actions.onSetSwipeList(choice, product)
+    swiped?.let { product ->
+        AddToListDialog(product, lists, actions.lastListId, onDismiss = { swiped = null }) { choice ->
+            swiped = null
+            actions.onSwipe(choice, product)
         }
     }
     editList?.let { id ->

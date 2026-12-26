@@ -37,13 +37,13 @@ class Inner(val x: Float, val y: Float, val w: Float, val h: Float)
  * Icônes en contour (validées par Greg, 0.4.2), même dessin que la page web (web/js/app.js, ICON_SHAPES et ICON_INNER).
  * Coordonnées dans un repère de 80 de haut ; [width] en dépend.
  */
-enum class IconShape(val width: Float, val letterY: Float, val inner: Inner) {
+enum class IconShape(val width: Float, val letterY: Float, val inner: Inner, val letterX: Float = width / 2, val letterSize: Float? = null) {
     /** Rectangle arrondi avec une bande en haut. */
     Card(100f, 49f, Inner(8f, 25f, 84f, 48f)),
     /** Boutique : toit trapézoïdal au-dessus d'un corps ouvert. */
     Store(100f, 51f, Inner(14f, 28f, 72f, 46f)),
-    /** Page au coin corné, petite coche en haut, texte plus bas. */
-    List(100f, 54f, Inner(8f, 27f, 84f, 46f)),
+    /** Page au coin corné : lettre à gauche, coches et lignes à droite (0.6.24, demande de Greg). */
+    List(100f, 42f, Inner(8f, 27f, 84f, 46f), letterX = 27f, letterSize = 38f),
     /** Simple rectangle arrondi, pour un article du catalogue (0.5.1) ; même largeur que les cartes depuis 0.6.13. */
     Product(100f, 40f, Inner(8f, 8f, 84f, 64f)),
 }
@@ -65,8 +65,10 @@ private fun IconShape.paths(): kotlin.collections.List<Path> = when (this) {
     IconShape.List -> listOf(
         Path().apply { moveTo(0f, 0f); lineTo(80f, 0f); lineTo(100f, 20f); lineTo(100f, 80f); lineTo(0f, 80f); close() },
         Path().apply { moveTo(80f, 0f); lineTo(80f, 20f); lineTo(100f, 20f) },
-        Path().apply { moveTo(10f, 16f); lineTo(15f, 21f); lineTo(25f, 11f) },
-        Path().apply { moveTo(32f, 16f); lineTo(50f, 16f) },
+        Path().apply { moveTo(52f, 30f); lineTo(56f, 34f); lineTo(63f, 26f) },
+        Path().apply { moveTo(72f, 31f); lineTo(88f, 31f) },
+        Path().apply { moveTo(52f, 52f); lineTo(56f, 56f); lineTo(63f, 48f) },
+        Path().apply { moveTo(72f, 53f); lineTo(88f, 53f) },
     )
     IconShape.Product -> listOf(productRect())
 }
@@ -153,12 +155,12 @@ fun OutlineIcon(
             } else {
                 val layout = measurer.measure(
                     label,
-                    TextStyle(color = letterColor, fontWeight = FontWeight.Bold, fontSize = (fontSize(label, inner.w) * k).toSp()),
+                    TextStyle(color = letterColor, fontWeight = FontWeight.Bold, fontSize = ((shape.letterSize ?: fontSize(label, inner.w)) * k).toSp()),
                 )
                 drawText(
                     layout,
                     topLeft = Offset(
-                        shape.width / 2 * k - layout.size.width / 2f,
+                        shape.letterX * k - layout.size.width / 2f,
                         shape.letterY * k - layout.size.height / 2f,
                     ),
                 )

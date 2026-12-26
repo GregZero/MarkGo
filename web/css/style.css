@@ -558,7 +558,7 @@ ul.items li .item-label { -webkit-touch-callout: none; user-select: none; }
 .tab { padding-bottom: 72px; }
 .dialog-actions.round { justify-content: space-between; }
 
-/* 0.6.23 : appui long (couleur qui remplit la ligne), article glissé vers la droite, liste choisie, message avec Annuler. */
+/* 0.6.23 : appui long (couleur qui remplit la ligne), article glissé vers la droite, message avec Annuler. */
 .holdable { position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .holdable::after {
   content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--primary); opacity: .35;
@@ -580,14 +580,6 @@ ul.items li .item-label { -webkit-touch-callout: none; user-select: none; }
 .swipe-back svg { flex: none; }
 .swipe:has(.sliding) .swipe-back { visibility: visible; }
 .swipe.armed .swipe-back { background: var(--primary); color: var(--primary-text); }
-button#btn-swipe-list, body.mobile button#btn-swipe-list {
-  bottom: 92px; width: auto; height: 40px; max-width: 240px; padding: 0 14px; gap: 8px; border-radius: 12px;
-  background: var(--surface); color: var(--text); border-color: var(--primary); font-size: var(--text-sm); font-weight: 600;
-}
-body.mobile button#btn-swipe-list { bottom: calc(144px + env(safe-area-inset-bottom)); }
-#btn-swipe-list svg { flex: none; color: var(--primary); }
-#btn-swipe-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#tab-products { padding-bottom: 130px; }
 .toast button { margin-left: 14px; padding: 4px 12px; background: none; color: inherit; border-color: currentColor; font-weight: 600; }
 .toast { width: max-content; }
 /* Au-dessus des boutons flottants de l'onglet Articles, qui restent visibles. */
