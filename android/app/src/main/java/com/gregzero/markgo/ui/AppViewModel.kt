@@ -81,6 +81,8 @@ sealed interface Screen {
         val name: String? = null,
         val category: String? = null,
         val direct: Boolean = false,
+        /** Photo déjà prise dans l'ajout rapide (clé provisoire, 0.6.24). */
+        val photo: String? = null,
     ) : Screen
     data class ListView(val id: String) : Screen
     /** Passage en caisse de l'historique, à consulter ou modifier (0.6.15). */
@@ -519,6 +521,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Ajout rapide d'une liste : crée l'article [name] avec sa [photo] (clé provisoire, 0.6.24) et l'ajoute à la liste. Déjà au
+     * catalogue sous ce nom : on ajoute celui-là plutôt que d'en créer un double ; la photo ne remplace pas la sienne.
+     */
+    fun quickAdd(listId: String, name: String, category: String?, photo: String?) {
+        val snapshot = (_state.value.folder as? FolderState.Ready)?.snapshot ?: return
+        val known = snapshot.activeProducts().firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+        val now = Timestamps.now()
+        val product = known ?: Product(id = newId(), name = name.trim(), category = category, createdAt = now, updatedAt = now)
+        val keep = photo != null && snapshot.photo(MarkGoFolder.PRODUCTS, product.id, PhotoSlot.PHOTO) == null
+        val ops = photoOps(MarkGoFolder.PRODUCTS, product.id, if (keep) mapOf(PhotoSlot.PHOTO to photo) else emptyMap())
+        if (known == null || keep) {
+            optimistic(null, { s ->
+                s.copy(products = if (known == null) s.products + (product.id to Stored(product)) else s.products, photos = ops.applyTo(s.photos))
+            }) {
+                if (known == null) folder!!.saveProduct(product)
+                ops.write()
+            }
+        }
+        addItem(listId, product, null, null)
+    }
+
     /** « Ajouter à une liste » depuis l'onglet Articles ou la fiche d'un article. */
     fun addToList(listId: String, product: Product) {
         // Nouvelle liste créée depuis « Ajouter à une liste » (0.6.13) : nom seulement, puis l'article y est ajouté.
@@ -854,6 +878,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Photo d'article : recadrage libre, côté long 800 px. */
     fun addProductPhoto(source: PhotoSource, onSaved: (String) -> Unit) = stagePhoto(source, null, _state.value.photoSize.productSide, onSaved, PhotoSize.entries.map { it.productSide })
+
+    /** Photo simple de l'ajout rapide (0.6.24, demande de Greg) : entière, à la taille des photos d'article, sans recadrage. */
+    fun addQuickPhoto(source: PhotoSource, onSaved: (String) -> Unit) = io {
+        val uri = (source as? PhotoSource.Picked)?.uri ?: return@io
+        val size = _state.value.photoSize
+        val key = stage(PhotoProcessor.encode(PhotoProcessor.load(getApplication<Application>().contentResolver, uri), null, size.productSide, size.quality))
+        withContext(Dispatchers.Main) { onSaved(key) }
+    }
 
     /**
      * Charge l'image (prise, choisie, ou photo actuelle à retoucher) puis ouvre le recadrage ; la photo préparée

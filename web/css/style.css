@@ -594,6 +594,10 @@ button.back.float { width: 48px; height: 48px; z-index: 5; box-shadow: 0 4px 14p
 dialog button.back.float { position: sticky; bottom: 16px; display: flex; margin: 14px 0 16px; }
 .list-view button.back.float { position: fixed; left: 24px; bottom: 24px; }
 body.mobile .list-view button.back.float { left: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }
+/* Ajout rapide (0.6.24) : icônes fiche complète et photo, vignette de la photo prise. */
+.quick-icons { display: flex; justify-content: space-evenly; align-items: center; margin-top: 16px; }
+.quick-icons button.icon-button { width: 52px; height: 52px; color: var(--primary); overflow: hidden; border-radius: 12px; }
+.quick-icons img { width: 100%; height: 100%; object-fit: cover; }
 /* Liste en préparation : noms et détails comme dans les onglets (0.6.24, demande de Greg). */
 .list-view:not(.shopping) ul.items .item-label .label { font-weight: 600; }
 .list-view:not(.shopping) ul.items .item-label .qty { font-size: var(--text-xs); }

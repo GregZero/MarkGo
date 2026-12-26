@@ -151,6 +151,8 @@
     ],
     search: "M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
     back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
+    // Photo de l'ajout rapide (0.6.24), comme ic_camera sur Android.
+    camera: "M12,8.8a4.2,4.2 0 1,0 0,8.4a4.2,4.2 0 1,0 0,-8.4zM12,15.2a2.2,2.2 0 1,1 0,-4.4a2.2,2.2 0 1,1 0,4.4zM9,2L7.17,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2H9zM20,18H4V6h4.05l1.83,-2h4.24l1.83,2H20v12z",
     edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
     tag: "M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM13 20.01 4 11V4h7v-.01l9 9-7 7.02zM6.5 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
     more: "M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
@@ -2324,7 +2326,8 @@
   function editProduct(product, preset, onSaved, back) {
     const isNew = !product;
     const draft = product ? { ...product } : { ...(preset || {}) };
-    draft.photos = { photo: product ? core.photo(snapshot, "products", product.id, "photo") : null };
+    draft.photos = { photo: product ? core.photo(snapshot, "products", product.id, "photo") : (preset && preset.photo) || null };
+    delete draft.photo;
     const form = el("form", { method: "dialog", class: "editor" });
     const formats = [...new Set([...core.BARCODE_FORMATS, ...(draft.barcode ? [draft.barcode.format] : [])])];
     // « + Nouveau magasin… » comme dans la fiche carte (0.6.23, demande de Greg).
@@ -2546,8 +2549,9 @@
 
   /**
    * Ajout rapide (0.6.20, demande de Greg) : le nom, le rayon prérempli « À compléter » et modifiable ; l'article est créé
-   * dans le catalogue (ou repris s'il y est déjà sous ce nom) et ajouté à la liste. « Fiche complète » ouvre Nouvel
-   * article avec ce qui est déjà saisi.
+   * dans le catalogue (ou repris s'il y est déjà sous ce nom) et ajouté à la liste. Deux icônes (0.6.24, demande de
+   * Greg) : fiche complète (Nouvel article avec ce qui est déjà saisi), et photo prise d'un coup, sans recadrage, à refaire
+   * plus tard dans la fiche si besoin.
    */
   function quickAdd(listId) {
     const form = el("form", { method: "dialog", class: "editor" });
@@ -2556,14 +2560,39 @@
       const f = new FormData(form);
       return { name: (f.get("name") || "").toString().trim(), category: categoryField.read(f) };
     };
+    let photo = null;
+    const fileInput = el("input", { type: "file", accept: "image/*", capture: "environment", hidden: true });
+    const camera = el("button", { type: "button", class: "icon-button", title: "Prendre une photo", "aria-label": "Prendre une photo", onclick: () => fileInput.click() }, svgIcon("camera", 26));
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+      try {
+        photo = stagePhoto(await preparePhoto(file, photoSize().product));
+        // La vignette remplace l'icône ; un appui refait la photo.
+        camera.replaceChildren(el("img", { src: await photoUrl(photo), alt: "Photo prise" }));
+      } catch (e) {
+        toast(`Photo illisible : ${e.message}`, true);
+      }
+    });
     form.append(
       dialogTitle("Ajout rapide", null, svgIcon("quickAdd", 24)),
       input("Nom de l'article", "name", "", { required: true, autofocus: true }),
       categoryField,
       el(
         "div",
+        { class: "quick-icons" },
+        el(
+          "button",
+          { type: "button", class: "icon-button", title: "Fiche complète", "aria-label": "Fiche complète", onclick: () => editProduct(null, { ...read(), photo }, (p) => addItem(listId, p, null, null)) },
+          svgIcon("productAdd", 26),
+        ),
+        camera,
+        fileInput,
+      ),
+      el(
+        "div",
         { class: "dialog-actions" },
-        el("button", { type: "button", class: "link", onclick: () => editProduct(null, read(), (p) => addItem(listId, p, null, null)) }, "Fiche complète…"),
         el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
         el("button", { type: "submit", class: "primary" }, "Créer et ajouter"),
       ),
@@ -2574,7 +2603,12 @@
       if (!name) return;
       $("edit-dialog").close();
       const known = core.sortedProducts(snapshot).find((p) => p.name.toLocaleLowerCase("fr") === name.toLocaleLowerCase("fr"));
-      await write(async () => addItem(listId, known || (await core.save(folder, "products", core.create({ name, category }))), null, null));
+      await write(async () => {
+        const product = known || (await core.save(folder, "products", core.create({ name, category })));
+        // La photo ne remplace pas celle d'un article déjà au catalogue.
+        if (photo && !core.photo(snapshot, "products", product.id, "photo")) await applyPhotos("products", product.id, { photo });
+        await addItem(listId, product, null, null);
+      });
     });
     $("edit-dialog").replaceChildren(form);
     $("edit-dialog").showModal();

@@ -67,7 +67,7 @@ fun ProductEditScreen(
     preset: Barcode?,
     stores: List<Store>,
     categories: List<String>,
-    /** Photo actuelle de l'article (chemin), nulle pour un nouvel article. */
+    /** Photo actuelle de l'article (chemin), ou clé provisoire de celle prise dans l'ajout rapide (0.6.24). */
     photo: String?,
     onBack: () -> Unit,
     onSave: (Product, Stored<Product>?, Map<String, String?>) -> Unit,

@@ -95,8 +95,12 @@ class ListActions(
     val onOpenCheckout: (String) -> Unit = {},
     /** « + Nouveau magasin… » dans « Passer en caisse » (0.6.16) : crée le magasin, renvoie son id. */
     val onCreateStore: ((String) -> String)? = null,
-    /** Ajout rapide › Fiche complète (0.6.20) : nouvel article prérempli (nom, rayon), ajouté à la liste. */
-    val onFullProduct: (String, String?) -> Unit = { _, _ -> },
+    /** Ajout rapide › Fiche complète (0.6.20) : nouvel article prérempli (nom, rayon, photo), ajouté à la liste. */
+    val onFullProduct: (String, String?, String?) -> Unit = { _, _, _ -> },
+    /** Ajout rapide (0.6.20) : nom, rayon, photo prise (0.6.24). */
+    val onQuickAdd: (String, String?, String?) -> Unit = { _, _, _ -> },
+    /** Photo simple de l'ajout rapide (0.6.24) : réduite, sans recadrage ; renvoie sa clé provisoire. */
+    val onQuickPhoto: PhotoInput = { _, _ -> },
     /** Mode « En course » de cette liste sur cet appareil (0.6.20), sinon « Préparation ». */
     val shopping: Boolean = false,
     val onSetShopping: (Boolean) -> Unit = {},
@@ -369,7 +373,7 @@ fun ListScreen(
             onLayout = actions.onSetLayout,
             onDismiss = { adding = false },
             storeType = storeType,
-            onNewProduct = { adding = false; actions.onFullProduct("", null) },
+            onNewProduct = { adding = false; actions.onFullProduct("", null, null) },
             onCreate = { typed ->
                 if (BARCODE_RE.matches(typed)) {
                     adding = false
@@ -384,18 +388,18 @@ fun ListScreen(
         QuickAddDialog(
             com.gregzero.markgo.core.Categories.names(snapshot, com.gregzero.markgo.core.CategoryKind.AISLE),
             onDismiss = { quickAdd = false },
-            onFull = { name, category -> quickAdd = false; actions.onFullProduct(name, category) },
+            onFull = { name, category, photo -> quickAdd = false; actions.onFullProduct(name, category, photo) },
             onScan = { quickAdd = false; scanning = true },
-        ) { name, category ->
+            onPhoto = actions.onQuickPhoto,
+            loadPhoto = loadPhoto,
+        ) { name, category, photo ->
             quickAdd = false
-            // Article déjà au catalogue sous ce nom : on l'ajoute plutôt que d'en créer un double.
-            val known = snapshot.activeProducts().firstOrNull { it.name.equals(name, ignoreCase = true) }
-            if (known != null) actions.onAdd(known, null, null) else actions.onCreateProduct(name, null, category, null)
+            actions.onQuickAdd(name, category, photo)
         }
     }
     creating?.let { name ->
         val categories = com.gregzero.markgo.core.Categories.names(snapshot, com.gregzero.markgo.core.CategoryKind.AISLE)
-        QuickProductDialog(name, categories, onDismiss = { creating = null }, onFull = { n, c -> creating = null; adding = false; actions.onFullProduct(n, c) }) { n, brand, category ->
+        QuickProductDialog(name, categories, onDismiss = { creating = null }, onFull = { n, c -> creating = null; adding = false; actions.onFullProduct(n, c, null) }) { n, brand, category ->
             creating = null
             actions.onCreateProduct(n, brand, category, null)
         }
@@ -513,10 +517,21 @@ private fun ItemRow(
 
 /**
  * Ajout rapide (0.6.20, demande de Greg) : le nom, le rayon prérempli « À compléter » et modifiable ; l'article est créé
- * dans le catalogue et ajouté à la liste. « Fiche complète » ouvre Nouvel article avec ce qui est déjà saisi.
+ * dans le catalogue et ajouté à la liste. Trois icônes (0.6.24, demande de Greg) : fiche complète (Nouvel article avec ce
+ * qui est déjà saisi), scan, et photo prise d'un coup, sans recadrage, à refaire plus tard dans la fiche si besoin.
  */
 @Composable
-private fun QuickAddDialog(categories: List<String>, onDismiss: () -> Unit, onFull: (String, String?) -> Unit, onScan: () -> Unit, onAdd: (String, String?) -> Unit) {
+private fun QuickAddDialog(
+    categories: List<String>,
+    onDismiss: () -> Unit,
+    onFull: (String, String?, String?) -> Unit,
+    onScan: () -> Unit,
+    onPhoto: PhotoInput,
+    loadPhoto: PhotoLoader,
+    onAdd: (String, String?, String?) -> Unit,
+) {
+    var photo by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberPhotoPicker { uri -> onPhoto(PhotoSource.Picked(uri)) { photo = it } }
     var name by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(com.gregzero.markgo.core.AISLE_TO_COMPLETE) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -532,18 +547,20 @@ private fun QuickAddDialog(categories: List<String>, onDismiss: () -> Unit, onFu
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
                 CategoryPicker(category, (categories + com.gregzero.markgo.core.AISLE_TO_COMPLETE).distinct()) { category = it }
-                // Scan à côté de « Fiche complète » (0.6.21, demande de Greg).
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { onFull(name.trim(), category.clean()) }) { Text(stringResource(R.string.quick_add_full)) }
-                    TextButton(onClick = onScan) {
-                        IconRes(R.drawable.ic_scan, null)
-                        Text(stringResource(R.string.list_scan), modifier = Modifier.padding(start = 6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    val accent = MaterialTheme.colorScheme.primary
+                    IconButton(onClick = { onFull(name.trim(), category.clean(), photo) }) {
+                        IconRes(R.drawable.ic_product_add, stringResource(R.string.quick_add_full), accent)
                     }
+                    IconButton(onClick = onScan) { IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan), accent) }
+                    // Photo prise : sa vignette remplace l'icône ; un appui la refait.
+                    photo?.let { PhotoThumb(it, loadPhoto, Modifier.height(48.dp), 1f, onClick = camera.take) }
+                        ?: IconButton(onClick = camera.take) { IconRes(R.drawable.ic_camera, stringResource(R.string.photo_take), accent) }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onAdd(name.trim(), category.clean()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.list_create_and_add)) }
+            TextButton(onClick = { onAdd(name.trim(), category.clean(), photo) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.list_create_and_add)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
