@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,8 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.drawText
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -291,45 +288,14 @@ fun DetailButtons(
 }
 
 /**
- * Modules du code-barres Code 128 (jeu B) qui encode « MarkGo » : 1 = barre, 0 = espace, 101 modules, zone de silence
- * à ajouter de chaque côté. Même motif sur la page web (LOGO_BARS) et dans l'icône de l'appli (0.6.11).
- */
-const val LOGO_BARS = "11010010000101110110001001011000010010011110110000100101101000100010001111010110111000101100011101011"
-
-/**
  * Logo MarkGo (0.6.11) : le mot en gras dans une carte de fidélité en contour, avec dans la bande du haut un vrai
- * code-barres lisible. Couleurs du thème : contour et texte à l'accent ; en sombre, la bande est pleine et les barres
- * sont de la couleur du fond, pour rester foncées sur clair (lisibles par un scanner).
+ * code-barres Code 128 « MarkGo ».
  */
 @Composable
 fun MarkGoLogo(height: androidx.compose.ui.unit.Dp = 48.dp, modifier: Modifier = Modifier) {
-    // 0.6.14 (aperçu validé par Greg) : carte en contour couleur d'accent sur fond transparent, vrai Code 128 « MarkGo »
-    // dans la bande haute, mot en gras dessous ; un tiers plus large que les icônes de cartes, dans la hauteur de la barre.
-    val accent = MaterialTheme.colorScheme.primary
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    androidx.compose.foundation.Canvas(modifier.size(height * (150f / 88f), height)) {
-        // Repère de 150 × 88, comme le SVG de la page web.
-        val k = size.height / 88f
-        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 4f * k)
-        drawRoundRect(
-            accent,
-            topLeft = androidx.compose.ui.geometry.Offset(2f * k, 2f * k),
-            size = androidx.compose.ui.geometry.Size(146f * k, 84f * k),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(12f * k),
-            style = stroke,
-        )
-        drawLine(accent, androidx.compose.ui.geometry.Offset(2f * k, 31f * k), androidx.compose.ui.geometry.Offset(148f * k, 31f * k), strokeWidth = 4f * k)
-        val module = 1.1f
-        val x0 = (150f - LOGO_BARS.length * module) / 2f
-        LOGO_BARS.forEachIndexed { i, ch ->
-            if (ch == '1') drawRect(accent, androidx.compose.ui.geometry.Offset((x0 + i * module) * k, 8f * k), androidx.compose.ui.geometry.Size(module * k + 0.01f, 17f * k))
-        }
-        val layout = measurer.measure(
-            "MarkGo",
-            androidx.compose.ui.text.TextStyle(color = accent, fontWeight = FontWeight.ExtraBold, fontSize = (31f * k).toSp()),
-        )
-        drawText(layout, topLeft = androidx.compose.ui.geometry.Offset((size.width - layout.size.width) / 2f, 59f * k - layout.size.height / 2f))
-    }
+    // 0.6.25 (proposition 2, validée par Greg) : même dessin et mêmes proportions que l'icône de l'appli (240 × 160), en
+    // contour couleur d'accent sur fond transparent.
+    Icon(painterResource(R.drawable.logo_markgo), "MarkGo", modifier.size(height * 1.5f, height), tint = MaterialTheme.colorScheme.primary)
 }
 
 /**
@@ -386,4 +352,106 @@ fun AlertDialog(
         text = text,
         properties = properties,
     )
+}
+
+/** Accent adouci des contours de champs et de pavés dans les écrans de modification (0.6.25, choix de Greg : « Contours »). */
+@Composable
+fun softAccent(): Color = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.primary, 0.55f)
+
+/**
+ * Champ de saisie de MarkGo : celui de Material, avec le contour en accent adouci et le libellé en accent ; le libellé
+ * d'un champ vide reste gris, comme un texte d'aide (0.6.25, demande de Greg). Tout le module l'utilise à la place de
+ * androidx.compose.material3.OutlinedTextField.
+ */
+@Composable
+fun OutlinedTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
+    textStyle: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current,
+    label: @Composable (() -> Unit)? = null,
+    placeholder: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    suffix: @Composable (() -> Unit)? = null,
+    supportingText: @Composable (() -> Unit)? = null,
+    isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+) {
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.material3.OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        readOnly = readOnly,
+        textStyle = textStyle,
+        label = label,
+        placeholder = placeholder,
+        trailingIcon = trailingIcon,
+        suffix = suffix,
+        supportingText = supportingText,
+        isError = isError,
+        keyboardOptions = keyboardOptions,
+        singleLine = singleLine,
+        minLines = minLines,
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            unfocusedBorderColor = softAccent(),
+            unfocusedLabelColor = if (value.isEmpty()) colors.onSurfaceVariant else colors.primary,
+            focusedTrailingIconColor = colors.primary,
+            unfocusedTrailingIconColor = colors.primary,
+        ),
+    )
+}
+
+/** Titre d'une partie d'un écran de modification, en accent (0.6.25). */
+@Composable
+fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+}
+
+/** Bouton rempli à l'accent des écrans de modification (0.6.25), avec une petite icône facultative. */
+@Composable
+fun AccentButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    @DrawableRes icon: Int? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.material3.FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+    ) {
+        if (icon != null) Icon(painterResource(icon), null, Modifier.padding(end = 6.dp).size(18.dp))
+        Text(text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** Bouton carré « Scanner » à droite du champ du code-barres, à sa hauteur (0.6.25). */
+@Composable
+fun ScanFieldButton(onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.material3.FilledTonalIconButton(
+        onClick = onClick,
+        // Le champ garde 8 dp au-dessus de son contour pour le libellé.
+        modifier = Modifier.padding(start = 8.dp, top = 8.dp).size(56.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer),
+    ) { IconRes(R.drawable.ic_scan, androidx.compose.ui.res.stringResource(R.string.scan_action)) }
+}
+
+/** Adresse web d'un texte (« https://… », « www.… » ou « site.fr »), ou null si c'est autre chose (adresse postale…). */
+fun webLink(text: String?): String? {
+    val t = text?.trim().orEmpty()
+    return when {
+        Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(t) -> t
+        Regex("^[\\w-]+(\\.[\\w-]+)*\\.[a-z]{2,}(/\\S*)?$", RegexOption.IGNORE_CASE).matches(t) -> "https://$t"
+        else -> null
+    }
 }

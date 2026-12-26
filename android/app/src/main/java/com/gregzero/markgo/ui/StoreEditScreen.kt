@@ -10,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,7 +89,7 @@ fun StoreEditScreen(
     Scaffold(
         topBar = {
             DetailTopBar(
-                stringResource(if (store == null) R.string.store_new_title else R.string.store_edit_title),
+                if (store == null) stringResource(R.string.store_new_title) else stringResource(R.string.edit_title, store.name),
                 icon = {
                     // Suit en direct le nom, le texte, la photo et les couleurs choisis (0.6.24, demande de Greg).
                     EntityIcon(IconShape.Store, name.ifBlank { "?" }, color, textColor, iconText, iconPhoto, loadPhoto, height = 40.dp, bgColor = bgColor)
@@ -132,7 +131,7 @@ fun StoreEditScreen(
                 label = { Text(stringResource(R.string.store_address)) },
                 modifier = Modifier.fillMaxWidth(),
             )
-            IconEditor(IconShape.Store, name, IconDraft(color, textColor, iconText, iconPhoto, bgColor), loadPhoto, onAddIconPhoto, iconPhoto, onExtractColors) {
+            IconEditor(name, IconDraft(color, textColor, iconText, iconPhoto, bgColor), loadPhoto, onAddIconPhoto, iconPhoto, onExtractColors) {
                 bgColor = it.bgColor
                 color = it.color
                 textColor = it.textColor

@@ -7,7 +7,6 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,11 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -202,7 +198,7 @@ fun ProductEditScreen(
     Scaffold(
         topBar = {
             DetailTopBar(
-                stringResource(if (product == null) R.string.product_new_title else R.string.product_edit_title),
+                if (product == null) stringResource(R.string.product_new_title) else stringResource(R.string.edit_title, product.name),
                 icon = {
                     // Suit en direct le nom, le texte, la photo et les couleurs choisis (0.6.24, demande de Greg).
                     EntityIcon(IconShape.Product, name.ifBlank { "?" }, color, textColor, null, photoKey, loadPhoto, height = 40.dp, bgColor = bgColor)
@@ -262,20 +258,13 @@ fun ProductEditScreen(
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
-                FilledTonalButton(onClick = { scanning = true }, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) {
-                    Text(stringResource(R.string.scan_action))
-                }
+                ScanFieldButton { scanning = true }
             }
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(onClick = ::lookup, enabled = barcodeValue.isNotBlank()) {
-                    Text(stringResource(R.string.off_lookup))
-                }
-                OutlinedButton(onClick = { photoKey?.let(::openLens) }, enabled = photoKey != null) {
-                    Text(stringResource(R.string.lens_search))
-                }
+            // Deux boutons égaux qui tiennent dans la largeur (0.6.25, demande de Greg).
+            SectionTitle(stringResource(R.string.search_with))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AccentButton(stringResource(R.string.off_lookup), ::lookup, Modifier.weight(1f), enabled = barcodeValue.isNotBlank(), icon = R.drawable.ic_search)
+                AccentButton(stringResource(R.string.lens_search), { photoKey?.let(::openLens) }, Modifier.weight(1f), enabled = photoKey != null, icon = R.drawable.ic_camera)
             }
             offStatus?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -318,10 +307,6 @@ fun ProductEditScreen(
             )
             // Couleurs de l'icône, comme les cartes et les magasins (0.6.13, demande de Greg) ; « depuis une photo » part
             // de la photo de l'article.
-            Text(stringResource(R.string.icon_title), style = MaterialTheme.typography.titleSmall)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                EntityIcon(IconShape.Product, name.ifBlank { "?" }, color, textColor, null, photoKey, loadPhoto, height = 48.dp, bgColor = bgColor)
-            }
             ColorEditor(IconDraft(color, textColor, "", null, bgColor), photoKey, onExtractColors) {
                 color = it.color
                 textColor = it.textColor
@@ -335,9 +320,7 @@ fun ProductEditScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (original != null) {
-                OutlinedButton(onClick = { addToList = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.add_to_list_action))
-                }
+                AccentButton(stringResource(R.string.add_to_list_action), { addToList = true }, Modifier.fillMaxWidth())
             }
             if (preset != null && original == null) {
                 Text(

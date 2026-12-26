@@ -122,6 +122,8 @@
     <string name="photo_edit_short">Retoucher</string>
     <string name="photo_take_short">Reprendre</string>
     <string name="photo_pick_short">Remplacer</string>
+    <string name="action_open_link">Ouvrir le lien</string>
+    <string name="action_open_map">Voir sur la carte</string>
     <string name="scan_action">Scanner</string>
     <string name="scan_hint">Placez le code-barres dans le cadre</string>
     <string name="scan_permission_denied">MarkGo a besoin de la caméra pour scanner. Autorisez-la, ou saisissez le code à la main.</string>
@@ -158,7 +160,8 @@
 
     <!-- Édition -->
     <string name="edit_new_title">Nouvelle carte</string>
-    <string name="edit_title">Modifier la carte</string>
+    <!-- Titre des écrans de modification : « Modifier » et le nom de l'entrée (0.6.25) -->
+    <string name="edit_title">Modifier %1$s</string>
     <string name="edit_name">Nom de la carte</string>
     <string name="edit_name_required">Le nom est obligatoire.</string>
     <string name="edit_barcode_value">Valeur du code-barres</string>
@@ -186,7 +189,6 @@
     <string name="stores_empty">Aucune enseigne pour l\'instant. Touchez + pour en ajouter une.</string>
     <string name="action_add_store">Ajouter une enseigne</string>
     <string name="store_new_title">Nouvelle enseigne</string>
-    <string name="store_edit_title">Modifier l\'enseigne</string>
     <string name="store_address">Adresse</string>
     <string name="store_notes">Notes (horaires, rayons…)</string>
     <string name="store_delete_title">Supprimer cette enseigne ?</string>
@@ -230,7 +232,6 @@
     <string name="products_empty">Aucun article. Ajoutez ceux que vous achetez souvent.</string>
     <string name="products_no_match">Aucun article ne correspond.</string>
     <string name="product_new_title">Nouvel article</string>
-    <string name="product_edit_title">Modifier l\'article</string>
     <string name="product_name">Nom de l\'article</string>
     <string name="product_photo">Photo</string>
     <string name="product_barcode">Code-barres</string>
@@ -287,7 +288,8 @@
     <string name="add_to_list_last">dernière utilisée</string>
     <string name="swipe_quantity">« %1$s » : %2$s dans « %3$s »</string>
     <string name="added_to_list">« %1$s » ajouté à « %2$s »</string>
-    <string name="off_lookup">Chercher sur Open Food Facts</string>
+    <string name="search_with">Rechercher avec</string>
+    <string name="off_lookup">Open Food Facts</string>
     <string name="off_searching">Recherche dans Open Food Facts et ses bases sœurs…</string>
     <string name="off_found">Trouvé sur</string>
     <string name="off_unknown">Code inconnu d’Open Food, Beauty, Pet Food et Products Facts : complétez la fiche à la main.</string>
@@ -295,7 +297,7 @@
     <string name="product_facts">Open Food Facts</string>
     <string name="product_facts_source">Source : Open Food Facts (base libre), selon le code-barres.</string>
     <string name="off_unreachable">Open Food Facts injoignable</string>
-    <string name="lens_search">Rechercher avec Google Lens</string>
+    <string name="lens_search">Google Lens</string>
     <string name="lens_missing">Google Lens n’est pas installé.</string>
 
     <!-- 0.5.3 -->
@@ -459,7 +461,7 @@
         <item quantity="one">%1$d élément</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
-    <string name="color_title">Couleurs</string>
+    <string name="color_title">Couleurs de l\'icône</string>
     <string name="color_outline">Contour</string>
     <string name="color_letter">Lettre</string>
     <string name="color_background">Fond</string>

@@ -9,8 +9,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
@@ -36,7 +34,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -48,6 +45,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.foundation.text.KeyboardOptions
@@ -63,7 +68,6 @@ import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Stored
 import com.gregzero.markgo.core.iconLabel
 import com.gregzero.markgo.core.PhotoColors
-import androidx.compose.material3.OutlinedButton
 
 @Composable
 fun CardEditScreen(
@@ -153,7 +157,7 @@ fun CardEditScreen(
     Scaffold(
         topBar = {
             DetailTopBar(
-                stringResource(if (card == null) R.string.edit_new_title else R.string.edit_title),
+                if (card == null) stringResource(R.string.edit_new_title) else stringResource(R.string.edit_title, card.name),
                 icon = {
                     // Suit en direct le nom, le texte, la photo et les couleurs choisis (0.6.24, demande de Greg).
                     EntityIcon(IconShape.Card, name.ifBlank { "?" }, color, textColor, iconText, iconPhoto, loadPhoto, height = 40.dp, bgColor = bgColor)
@@ -213,9 +217,7 @@ fun CardEditScreen(
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
-                FilledTonalButton(onClick = { scanning = true }, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) {
-                    Text(stringResource(R.string.scan_action))
-                }
+                ScanFieldButton { scanning = true }
             }
             Picker(
                 label = stringResource(R.string.edit_barcode_format),
@@ -232,13 +234,13 @@ fun CardEditScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Text(stringResource(R.string.card_photos), style = MaterialTheme.typography.titleSmall)
+            SectionTitle(stringResource(R.string.card_photos))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PhotoSlot(stringResource(R.string.photo_front), photoFront, loadPhoto, onAddPhoto, Modifier.weight(1f)) { photoFront = it }
                 PhotoSlot(stringResource(R.string.photo_back), photoBack, loadPhoto, onAddPhoto, Modifier.weight(1f)) { photoBack = it }
             }
 
-            IconEditor(IconShape.Card, name, IconDraft(color, textColor, iconText, iconPhoto, bgColor), loadPhoto, onAddIconPhoto, photoFront, onExtractColors) {
+            IconEditor(name, IconDraft(color, textColor, iconText, iconPhoto, bgColor), loadPhoto, onAddIconPhoto, photoFront, onExtractColors) {
                 bgColor = it.bgColor
                 color = it.color
                 textColor = it.textColor
@@ -358,6 +360,8 @@ internal fun PhotoSlot(
     whole: Boolean = false,
     /** Sans photo, un appui ouvre directement l'appareil photo, sans le choix d'une image (ticket en caisse, 0.6.22). */
     cameraOnly: Boolean = false,
+    /** Libellé sous la photo ; sans photo, il est dans le cadre. */
+    caption: Boolean = true,
     onChange: (String?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -380,14 +384,30 @@ internal fun PhotoSlot(
             if (hash != null) {
                 PhotoThumb(hash, loadPhoto, Modifier.fillMaxWidth(), aspect, whole) { viewer = true }
             } else {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().aspectRatio(aspect).clickable {
-                        if (cameraOnly) cameraPermission.launch(Manifest.permission.CAMERA) else menu = true
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                // Cadre en pointillés et libellé en accent (0.6.25, demande de Greg).
+                val line = softAccent()
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(12.dp))
+                        .clickable { if (cameraOnly) cameraPermission.launch(Manifest.permission.CAMERA) else menu = true }
+                        .drawBehind {
+                            val w = 1.dp.toPx()
+                            drawRoundRect(
+                                line,
+                                topLeft = Offset(w / 2, w / 2),
+                                size = Size(size.width - w, size.height - w),
+                                cornerRadius = CornerRadius(12.dp.toPx()),
+                                style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(contentAlignment = Alignment.Center) { IconRes(R.drawable.ic_add, label) }
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(4.dp),
+                    )
                 }
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -411,7 +431,7 @@ internal fun PhotoSlot(
                 }
             }
         }
-        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+        if (hash != null && caption) Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
     }
     // Toucher une photo l'affiche en grand, avec ses options en bas (0.6.4).
     if (viewer && hash != null) {
@@ -456,6 +476,7 @@ internal fun <T> Picker(label: String, selected: String, options: List<Pair<T, S
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
+            trailingIcon = { Text(if (open) "▴" else "▾") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -489,10 +510,9 @@ class IconDraft(
     val bgColor: String? = null,
 )
 
-/** Section « Icône » : aperçu, texte libre, petite photo, puis les trois couleurs nommées (0.6.11). */
+/** Section « Icône » : texte libre, petite photo, puis les trois couleurs nommées (0.6.11). L'aperçu est dans la barre du haut (0.6.25). */
 @Composable
 internal fun IconEditor(
-    shape: IconShape,
     name: String,
     draft: IconDraft,
     loadPhoto: PhotoLoader,
@@ -502,9 +522,8 @@ internal fun IconEditor(
     onExtractColors: ((PhotoSource, (PhotoColors.Result?) -> Unit) -> Unit)? = null,
     onChange: (IconDraft) -> Unit,
 ) {
-    Text(stringResource(R.string.icon_title), style = MaterialTheme.typography.titleSmall)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        EntityIcon(shape, name.ifBlank { "?" }, draft.color, draft.textColor, draft.iconText, draft.iconPhoto, loadPhoto, height = 56.dp, bgColor = draft.bgColor)
+    SectionTitle(stringResource(R.string.icon_title))
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = draft.iconText,
             onValueChange = { onChange(IconDraft(draft.color, draft.textColor, it.take(12), draft.iconPhoto, draft.bgColor)) },
@@ -513,7 +532,7 @@ internal fun IconEditor(
             singleLine = true,
             modifier = Modifier.weight(1f),
         )
-        PhotoSlot(stringResource(R.string.icon_photo), draft.iconPhoto, loadPhoto, onAddIconPhoto, Modifier.width(88.dp)) {
+        PhotoSlot(stringResource(R.string.icon_photo), draft.iconPhoto, loadPhoto, onAddIconPhoto, Modifier.width(88.dp).padding(top = 8.dp), aspect = 88f / 56f, caption = false) {
             onChange(IconDraft(draft.color, draft.textColor, draft.iconText, it, draft.bgColor))
         }
     }
@@ -540,18 +559,19 @@ internal fun ColorEditor(
         extracted = true
     }
     val picker = rememberPhotoPicker { uri -> onExtractColors?.invoke(PhotoSource.Picked(uri), ::applyColors) }
-    Text(stringResource(R.string.color_title), style = MaterialTheme.typography.titleSmall)
-    Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))) {
+    SectionTitle(stringResource(R.string.color_title))
+    Column(Modifier.fillMaxWidth().border(1.dp, softAccent(), RoundedCornerShape(12.dp))) {
         ColorLine(stringResource(R.string.color_outline), draft.color, stringResource(R.string.edit_no_color)) { picking = 0 }
         ColorLine(stringResource(R.string.color_letter), draft.textColor, stringResource(R.string.edit_text_color_same)) { picking = 1 }
         ColorLine(stringResource(R.string.color_background), draft.bgColor, stringResource(R.string.edit_bg_none)) { picking = 2 }
     }
     if (onExtractColors != null) {
         Box {
-            OutlinedButton(
+            AccentButton(
+                stringResource(R.string.color_from_photo),
                 onClick = { if (colorPhoto != null) onExtractColors(PhotoSource.Existing(colorPhoto), ::applyColors) else fromPhotoMenu = true },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(stringResource(R.string.color_from_photo)) }
+            )
             DropdownMenu(expanded = fromPhotoMenu, onDismissRequest = { fromPhotoMenu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.photo_take)) }, onClick = { fromPhotoMenu = false; picker.take() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.photo_pick)) }, onClick = { fromPhotoMenu = false; picker.pick() })
@@ -591,7 +611,7 @@ private fun ColorLine(label: String, hex: String?, none: String, onClick: () -> 
         } else {
             Swatch(hex, 26.dp, selected = false)
         }
-        Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 10.dp))
+        Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 10.dp))
     }
 }
 

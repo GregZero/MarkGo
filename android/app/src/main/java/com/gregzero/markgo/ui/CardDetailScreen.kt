@@ -54,6 +54,9 @@ fun CardDetailScreen(
     var fullscreen by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     var viewing by remember { mutableStateOf<String?>(null) }
+    // Site de la carte : aussi une icône dans la barre du haut (0.6.25, demande de Greg).
+    val link = card.account?.url?.trim()?.takeUnless { it.isEmpty() }
+    val openLink = { link?.let { runCatching { uriHandler.openUri(if ("://" in it) it else "https://$it") } }; Unit }
     if (fullscreen && card.barcode != null) {
         BarcodeFullscreen(card) { fullscreen = false }
         return
@@ -65,6 +68,7 @@ fun CardDetailScreen(
                 card.name,
                 icon = { EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, photo(PhotoSlot.ICON), loadPhoto, height = 40.dp, bgColor = card.bgColor) },
                 actions = {
+                    if (link != null) IconButton(onClick = openLink) { IconRes(R.drawable.ic_link, stringResource(R.string.action_open_link)) }
                     if (!readOnly) {
                         IconButton(onClick = onToggleFavorite) {
                             IconRes(
@@ -98,13 +102,13 @@ fun CardDetailScreen(
             }
 
             Field(stringResource(R.string.card_number), card.cardNumber)
-            card.account?.url?.takeUnless { it.isBlank() }?.let { url ->
+            link?.let { url ->
                 Column {
                     Text(stringResource(R.string.card_url), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         url,
                         style = externalLinkStyle(),
-                        modifier = Modifier.clickable { runCatching { uriHandler.openUri(if ("://" in url) url else "https://$url") } },
+                        modifier = Modifier.clickable(onClick = openLink),
                     )
                 }
             }

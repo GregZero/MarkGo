@@ -26,7 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -732,7 +731,7 @@ fun ListEditDialog(list: ShoppingList?, stores: List<Store>, onDismiss: () -> Un
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { OutlineIcon(IconShape.List, name.ifBlank { "?" }, null, height = 40.dp) },
-        title = { Text(stringResource(if (list == null) R.string.list_new_title else R.string.list_edit)) },
+        title = { Text(if (list == null) stringResource(R.string.list_new_title) else stringResource(R.string.edit_title, list.name)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(

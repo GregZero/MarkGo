@@ -98,6 +98,13 @@ fun StoreDetailScreen(
     }
     val lists = forStore.filter { (l, n) -> n > 0 || l.storeId == store.id }.keys.sortedBy { it.name.lowercase() }
     val usual = snapshot.activeProducts().count { it.storeId == store.id }
+    // Site web ou adresse : aussi une icône dans la barre du haut (0.6.25, demande de Greg).
+    val site = webLink(store.address)
+    val openAddress = {
+        val target = site ?: ("geo:0,0?q=" + Uri.encode(store.address))
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+        Unit
+    }
     Scaffold(
         topBar = {
             DetailTopBar(
@@ -109,6 +116,12 @@ fun StoreDetailScreen(
                     )
                 },
                 actions = {
+                    if (!store.address.isNullOrBlank()) {
+                        IconButton(onClick = openAddress) {
+                            if (site != null) IconRes(R.drawable.ic_link, stringResource(R.string.action_open_link))
+                            else IconRes(R.drawable.ic_place, stringResource(R.string.action_open_map))
+                        }
+                    }
                     if (!readOnly) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
                 },
             )
@@ -121,10 +134,8 @@ fun StoreDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             store.type?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            // Adresse : un appui l'ouvre dans l'application de cartes.
-            InfoField(stringResource(R.string.store_address), store.address) {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(store.address)))) }
-            }
+            // Adresse : un appui l'ouvre dans l'application de cartes, ou dans le navigateur si c'est un site web.
+            InfoField(stringResource(R.string.store_address), store.address, openAddress)
             InfoField(stringResource(R.string.store_notes), store.notes)
             if (usual > 0) Text(pluralStringResource(R.plurals.store_products, usual, usual), style = MaterialTheme.typography.bodyMedium)
             if (cards.isNotEmpty()) {

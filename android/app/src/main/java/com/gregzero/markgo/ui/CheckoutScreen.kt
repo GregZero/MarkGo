@@ -22,8 +22,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -393,7 +391,7 @@ fun CheckoutScreen(
             }
             if (!readOnly) {
                 // Ajout une fois rentré (demande de Greg) : depuis le catalogue, ou en texte libre.
-                OutlinedButton(onClick = { browsing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.checkout_add_items)) }
+                AccentButton(stringResource(R.string.checkout_add_items), { browsing = true }, Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = newItem, onValueChange = { newItem = it }, label = { Text(stringResource(R.string.checkout_free_item)) },

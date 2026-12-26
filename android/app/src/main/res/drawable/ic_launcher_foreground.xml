@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Logo MarkGo (0.6.11) : carte de fidélité en contour, code-barres Code 128 lisible « MarkGo » dans la bande du haut,
-     le nom en gras. Dans la zone sûre de 66 dp. Même dessin que web/img/icon.svg. -->
+     le nom en gras. Réduit de 10 % en 0.6.25 : les coins restent entiers sur les icônes rondes. Même dessin que web/img/icon.svg. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:scaleX="0.2667" android:scaleY="0.2667" android:translateX="22" android:translateY="32.67">
+    <group android:scaleX="0.24" android:scaleY="0.24" android:translateX="25.2" android:translateY="34.8">
         <path android:fillColor="#FFFFFF" android:pathData="M20 4H220A16 16 0 0 1 236 20V50H4V20A16 16 0 0 1 20 4Z" />
         <path android:strokeColor="#FFFFFF" android:strokeWidth="8" android:pathData="M20 4H220A16 16 0 0 1 236 20V140A16 16 0 0 1 220 156H20A16 16 0 0 1 4 140V20A16 16 0 0 1 20 4Z" />
         <path android:fillColor="#2E7D32" android:pathData="M29.1 13h3.6v30h-3.6zM34.5 13h1.8v30h-1.8zM39.9 13h1.8v30h-1.8zM48.9 13h1.8v30h-1.8zM52.5 13h5.4v30h-5.4zM59.7 13h3.6v30h-3.6zM68.7 13h1.8v30h-1.8zM74.1 13h1.8v30h-1.8zM77.7 13h3.6v30h-3.6zM88.5 13h1.8v30h-1.8zM93.9 13h1.8v30h-1.8zM99.3 13h7.2v30h-7.2zM108.3 13h3.6v30h-3.6zM119.1 13h1.8v30h-1.8zM124.5 13h1.8v30h-1.8zM128.1 13h3.6v30h-3.6zM133.5 13h1.8v30h-1.8zM140.7 13h1.8v30h-1.8zM147.9 13h1.8v30h-1.8zM155.1 13h7.2v30h-7.2zM164.1 13h1.8v30h-1.8zM167.7 13h3.6v30h-3.6zM173.1 13h5.4v30h-5.4zM183.9 13h1.8v30h-1.8zM187.5 13h3.6v30h-3.6zM196.5 13h5.4v30h-5.4zM203.7 13h1.8v30h-1.8zM207.3 13h3.6v30h-3.6z" />
