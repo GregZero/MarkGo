@@ -603,10 +603,13 @@ body.readonly .float-bar button.save { display: none; }
 /* « Passer en caisse » centré en bas de l'écran (0.6.24, demande de Greg), entre le retour et l'ajout rapide. */
 .fabs button.fab.checkout {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); justify-content: center; padding: 0 14px; line-height: 1.15;
+  width: max-content;
   max-width: calc(100vw / var(--zoom) - 152px);
 }
 body.mobile .fabs button.fab.checkout { bottom: calc(80px + env(safe-area-inset-bottom)); }
 body.mobile.no-tab-names :is(.fabs, .fabs button.fab.checkout, .list-view button.back.float) { bottom: calc(60px + env(safe-area-inset-bottom)); }
+.inline-add input { min-width: 0; }
+.inline-add button { flex: none; }
 /* Ajout rapide (0.6.24) : icônes fiche complète et photo, vignette de la photo prise. */
 .quick-icons { display: flex; justify-content: space-evenly; align-items: center; margin-top: 16px; }
 .quick-icons button.icon-button { width: 52px; height: 52px; color: var(--primary); overflow: hidden; border-radius: 12px; }
