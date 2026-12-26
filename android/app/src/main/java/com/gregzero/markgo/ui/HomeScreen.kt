@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -121,6 +122,8 @@ class HomeActions(
     val onShrinkPhotos: () -> Unit,
     val uiScale: UiScale,
     val onSetUiScale: (UiScale) -> Unit,
+    val tabNames: Boolean,
+    val onSetTabNames: (Boolean) -> Unit,
     val theme: com.gregzero.markgo.ui.theme.ThemeSettings,
     val onSetTheme: (com.gregzero.markgo.ui.theme.ThemeSettings) -> Unit,
     /** Affichage des listes (0.6.7), même réglage que « Parcourir ». */
@@ -279,13 +282,16 @@ fun HomeScreen(
           }
         },
         bottomBar = {
-            NavigationBar {
+            // Icônes seules par défaut (0.6.24, demande de Greg) : barre moins haute, nom gardé pour les lecteurs d'écran.
+            val insets = androidx.compose.material3.NavigationBarDefaults.windowInsets
+            val bottom = with(androidx.compose.ui.platform.LocalDensity.current) { insets.getBottom(this).toDp() }
+            NavigationBar(if (actions.tabNames) Modifier else Modifier.height(60.dp + bottom), windowInsets = insets) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = t == tab,
                         onClick = { actions.onSelectTab(t) },
-                        icon = { IconRes(t.icon, null) },
-                        label = { Text(stringResource(t.label)) },
+                        icon = { IconRes(t.icon, if (actions.tabNames) null else stringResource(t.label)) },
+                        label = if (actions.tabNames) ({ Text(stringResource(t.label)) }) else null,
                     )
                 }
             }
@@ -396,6 +402,8 @@ fun HomeScreen(
             onSetTheme = actions.onSetTheme,
             uiScale = actions.uiScale,
             onSetUiScale = actions.onSetUiScale,
+            tabNames = actions.tabNames,
+            onSetTabNames = actions.onSetTabNames,
             photoSize = actions.photoSize,
             onSetPhotoSize = actions.onSetPhotoSize,
             onDismiss = { settingsDialog = false },

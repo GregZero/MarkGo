@@ -70,6 +70,10 @@
     else root.setAttribute("data-accent", accentName());
   };
   applyTheme();
+  // Noms sous les icônes de la barre d'onglets : masqués par défaut (0.6.24, demande de Greg).
+  const tabNames = () => localStorage.getItem("markgo.tabNames") === "1";
+  const applyTabNames = () => document.body.classList.toggle("no-tab-names", !tabNames());
+  applyTabNames();
   const photoSizeName = () => (PHOTO_SIZES[localStorage.getItem("markgo.photoSize")] ? localStorage.getItem("markgo.photoSize") : "NORMAL");
   const photoSize = () => PHOTO_SIZES[photoSizeName()];
   /** Résolutions proposées au recadrage (0.6.16, demande de Greg) : celles des trois tailles, ou du ticket. */
@@ -3910,6 +3914,13 @@
       el("h3", {}, "Taille de l'interface"),
       el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
       el("div", { class: "choices" }, scales),
+      el("h3", {}, "Barre d'onglets"),
+      el(
+        "label",
+        { class: "check" },
+        el("input", { type: "checkbox", checked: tabNames(), onchange: (e) => (localStorage.setItem("markgo.tabNames", e.target.checked ? "1" : "0"), applyTabNames()) }),
+        " Afficher le nom sous chaque icône",
+      ),
       // Réglages propres à la page web, bien séparés (0.6.19, demande de Greg).
       el("h2", { class: "part" }, "Page web"),
       el("h3", {}, "Disposition"),
@@ -4103,6 +4114,7 @@
   const TAB_ICONS = { cards: "card", stores: "store", products: "product", lists: "list" };
   for (const tab of document.querySelectorAll(".tabs button")) {
     tab.prepend(svgIcon(TAB_ICONS[tab.dataset.tab], 22));
+    tab.title = tab.ariaLabel = tab.querySelector(".tab-label").textContent; // le nom peut être masqué
     tab.addEventListener("click", () => {
       for (const t of document.querySelectorAll(".tabs button")) t.setAttribute("aria-selected", String(t === tab));
       for (const name of ["cards", "stores", "products", "lists"]) $(`tab-${name}`).hidden = name !== tab.dataset.tab;

@@ -122,7 +122,7 @@ button.primary { background: var(--primary); color: var(--primary-text); border-
 .tabs button:hover svg { background: color-mix(in srgb, var(--primary) 12%, transparent); }
 .tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; }
 .tabs button[aria-selected="true"] svg { background: color-mix(in srgb, var(--primary) 28%, transparent); color: var(--primary); }
-.tabs .tab-count { display: none; }
+.tabs .tab-count, .no-tab-names .tab-label { display: none; }
 
 /* Version smartphone (0.6.18) : en-tête réduit, barre d'onglets en bas comme l'APK, boutons plus petits. */
 body.mobile .topbar { gap: 10px; padding: 4px 10px; }
@@ -140,6 +140,8 @@ body.mobile .toolbar button.primary { height: 34px; padding: 0 12px; font-size: 
 body.mobile .toolbar button.icon-button, body.mobile .layout-toggle { width: 34px; height: 34px; }
 body.mobile button.fab { right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }
 body.mobile .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+body.mobile.no-tab-names button.fab { bottom: calc(60px + env(safe-area-inset-bottom)); }
+body.mobile.no-tab-names .toast { bottom: calc(64px + env(safe-area-inset-bottom)); }
 
 /* Champs de recherche compacts (0.6.10, demande de Greg) */
 #card-search, .search {
