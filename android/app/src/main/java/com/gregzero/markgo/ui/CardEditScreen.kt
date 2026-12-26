@@ -34,7 +34,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,7 +41,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +65,6 @@ import com.gregzero.markgo.core.iconLabel
 import com.gregzero.markgo.core.PhotoColors
 import androidx.compose.material3.OutlinedButton
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CardEditScreen(
     original: Stored<Card>?,
@@ -155,18 +152,21 @@ fun CardEditScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(if (card == null) R.string.edit_new_title else R.string.edit_title)) },
-                navigationIcon = {
-                    BackButton(back, alert = dirty)
+            DetailTopBar(
+                stringResource(if (card == null) R.string.edit_new_title else R.string.edit_title),
+                icon = {
+                    // Suit en direct le nom, le texte, la photo et les couleurs choisis (0.6.24, demande de Greg).
+                    EntityIcon(IconShape.Card, name.ifBlank { "?" }, color, textColor, iconText, iconPhoto, loadPhoto, height = 40.dp, bgColor = bgColor)
                 },
                 actions = { TextButton(onClick = ::save) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) } },
             )
         },
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+        floatingActionButton = { DetailButtons(back, alert = dirty) },
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).imePadding()
-                .verticalScroll(rememberScrollState()).padding(16.dp),
+                .verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             OutlinedTextField(

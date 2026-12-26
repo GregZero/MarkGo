@@ -728,6 +728,7 @@ fun ListEditDialog(list: ShoppingList?, stores: List<Store>, onDismiss: () -> Un
     var storeId by rememberSaveable { mutableStateOf(list?.storeId) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = { OutlineIcon(IconShape.List, name.ifBlank { "?" }, null, height = 40.dp) },
         title = { Text(stringResource(if (list == null) R.string.list_new_title else R.string.list_edit)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

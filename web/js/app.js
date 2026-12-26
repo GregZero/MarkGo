@@ -218,7 +218,7 @@
     form.dirty = () => sign() !== start;
     // Flèche retour rouge tant que la fiche a des modifications non enregistrées (0.6.17, demande de Greg).
     const refresh = () => {
-      const back = form.querySelector(".dialog-title .back");
+      const back = form.querySelector(".back");
       if (back) back.classList.toggle("alert", !readOnly && form.dirty());
     };
     for (const type of ["input", "change", "focusin"]) form.addEventListener(type, refresh);
@@ -283,11 +283,17 @@
     return el("div", { class: "dialog-title" }, backButton(onBack), el("h2", {}, text), extra.length ? el("div", { class: "title-actions" }, extra) : null);
   }
   /**
-   * Bande grisée en haut d'une fiche (carte, magasin, article ; 0.6.24, demande de Greg) : icône et nom de l'élément, boutons à
-   * droite, comme DetailTopBar sur Android. Le retour flotte en bas à gauche : `floatingBack`, dernier élément de la fiche.
+   * Bande grisée en haut d'une fiche, affichée ou en modification (0.6.24, demande de Greg) : icône et nom de l'élément,
+   * boutons à droite, comme DetailTopBar sur Android. Le retour flotte en bas à gauche : `floatingBack`, dernier élément de la fiche.
    */
   function detailBand(logo, name, ...actions) {
     return el("div", { class: "detail-band" }, logo, el("h2", {}, name), actions);
+  }
+  /** Icône de la bande d'un formulaire, qui suit en direct le nom, la photo et les couleurs : `paintBandIcon` la redessine. */
+  const bandIcon = () => el("span", { class: "band-icon" });
+  function paintBandIcon(form, kind, obj) {
+    const holder = form.querySelector(".band-icon");
+    if (holder) holder.replaceChildren(icon(kind, obj, 40));
   }
   function floatingBack(onBack) {
     const button = backButton(onBack);
@@ -1384,7 +1390,9 @@
         return input ? input.value : null;
       };
       // Article (0.6.13) : couleurs seulement, l'icône montre la photo de l'article.
-      preview.replaceChildren(icon(kind, { ...draft, name: val("name") || draft.name || "?", iconText: simple ? null : val("iconText"), iconSrc: simple ? draft.photos.photo : draft.photos.icon }, 48));
+      const shown = { ...draft, name: val("name") || "?", iconText: simple ? null : val("iconText"), iconSrc: simple ? draft.photos.photo : draft.photos.icon };
+      preview.replaceChildren(icon(kind, shown, 48));
+      paintBandIcon(form, kind, shown);
       for (const line of lines.children) line.paint && line.paint();
     };
     const line = (label, key, noneTitle) => {
@@ -1690,7 +1698,7 @@
     });
     const error = el("p", { class: "error", hidden: true }, "Le nom est obligatoire.");
     form.append(
-      dialogTitle(isNew ? "Nouvelle carte" : "Modifier la carte", back),
+      detailBand(bandIcon(), isNew ? "Nouvelle carte" : "Modifier la carte"),
       input("Nom de la carte", "name", draft.name, { required: true, autofocus: true }),
       el("label", { class: "input" }, el("span", {}, "Magasin"), storeSelect),
       newStore,
@@ -1731,6 +1739,7 @@
         el("button", { type: "button", onclick: () => ($("edit-dialog").close(), back && back()) }, "Annuler"),
         saveButton(),
       ),
+      floatingBack(back),
     );
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1837,7 +1846,7 @@
       });
     }
     form.append(
-      dialogTitle(isNew ? "Nouveau magasin" : "Modifier le magasin", back),
+      detailBand(bandIcon(), isNew ? "Nouveau magasin" : "Modifier le magasin"),
       input("Nom du magasin", "name", draft.name, { required: true, autofocus: true }),
       typeField,
       input("Adresse", "address", draft.address),
@@ -1850,6 +1859,7 @@
         el("button", { type: "button", onclick: () => ($("edit-dialog").close(), back && back()) }, "Annuler"),
         saveButton(),
       ),
+      floatingBack(back),
     );
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -2332,7 +2342,7 @@
     const formats = [...new Set([...core.BARCODE_FORMATS, ...(draft.barcode ? [draft.barcode.format] : [])])];
     // « + Nouveau magasin… » comme dans la fiche carte (0.6.23, demande de Greg).
     const storeSelect = storeField(draft.storeId, "", "Magasin habituel", "Aucun magasin habituel");
-    const photoField = photoSlot("Photo", draft.photos.photo, (h) => (draft.photos.photo = h), photoSize().product, false, null, { sides: photoSides("product") });
+    const photoField = photoSlot("Photo", draft.photos.photo, (h) => ((draft.photos.photo = h), form.dispatchEvent(new Event("input"))), photoSize().product, false, null, { sides: photoSides("product") });
     // Photo entière, sans rognage (0.6.10).
     photoField.classList.add("whole");
     const categoryField = categoryPicker(draft.category);
@@ -2371,12 +2381,13 @@
           }
         }
         offStatus.textContent = `Trouvé sur ${found.source} : ${[found.name, found.brand].filter(Boolean).join(" · ")}${photo}. Vérifiez avant d'enregistrer.`;
+        form.dispatchEvent(new Event("input")); // icône de la bande
       } catch (e) {
         offStatus.textContent = `Open Food Facts injoignable (${e.message}).`;
       }
     };
     form.append(
-      dialogTitle(isNew ? "Nouvel article" : "Modifier l'article", back),
+      detailBand(bandIcon(), isNew ? "Nouvel article" : "Modifier l'article"),
       // Photo à gauche, nom et marque à droite, alignés en haut (0.6.10, demande de Greg).
       el(
         "div",
@@ -2408,6 +2419,7 @@
         el("button", { type: "button", onclick: () => ($("edit-dialog").close(), back && back()) }, "Annuler"),
         saveButton(),
       ),
+      floatingBack(back),
     );
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -3252,7 +3264,7 @@
       });
     };
     const parts = [
-      dialogTitle(checkoutDay(c), null, !readOnly && saveButton({ type: "submit" })),
+      detailBand(bandIcon(), checkoutDay(c), !readOnly && saveButton({ type: "submit" })),
       c.listName && el("p", { class: "hint" }, `Liste : ${c.listName}`),
       storeField(state.storeId, state.newStore),
       // Total du ticket en couleur d'accent (0.6.21, demande de Greg).
@@ -3274,8 +3286,13 @@
           el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
           el("button", { type: "submit", class: "primary" }, "Enregistrer"),
         ),
+      floatingBack(),
     ];
     form.append(...parts.flat(Infinity).filter((x) => x != null && x !== false));
+    // Icône du magasin choisi.
+    const paintStore = () => paintBandIcon(form, "store", core.ref(snapshot.stores, form.elements.namedItem("storeId").value) || { name: "?" });
+    form.addEventListener("change", paintStore);
+    paintStore();
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       if (readOnly) return;
@@ -3424,7 +3441,7 @@
     const form = el("form", { method: "dialog", class: "editor" });
     const storeSelect = el("select", { name: "storeId" }, storeOptions(list && list.storeId).filter((o) => o.value !== "__new__"));
     form.append(
-      dialogTitle(isNew ? "Nouvelle liste" : "Modifier la liste"),
+      detailBand(bandIcon(), isNew ? "Nouvelle liste" : "Modifier la liste"),
       input("Nom de la liste", "name", list ? list.name : "", { required: true, autofocus: true }),
       el("label", { class: "input" }, el("span", {}, "Magasin"), storeSelect),
       el(
@@ -3438,7 +3455,11 @@
         el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
         isNew ? el("button", { type: "submit", class: "primary" }, "Créer") : saveButton(),
       ),
+      floatingBack(),
     );
+    const paint = () => paintBandIcon(form, "list", { name: form.elements.namedItem("name").value.trim() || "?" });
+    form.addEventListener("input", paint);
+    paint();
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = new FormData(form);

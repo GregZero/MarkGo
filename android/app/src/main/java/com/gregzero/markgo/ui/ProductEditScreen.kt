@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +28,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,7 +58,6 @@ import com.gregzero.markgo.core.newId
 private const val YUKA_PACKAGE = "io.yuka.android"
 
 /** Création ([original] nul, éventuellement avec un code-barres [preset]) ou modification d'un article du catalogue. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductEditScreen(
     original: Stored<Product>?,
@@ -204,10 +201,11 @@ fun ProductEditScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(if (product == null) R.string.product_new_title else R.string.product_edit_title)) },
-                navigationIcon = {
-                    BackButton(back, alert = dirty)
+            DetailTopBar(
+                stringResource(if (product == null) R.string.product_new_title else R.string.product_edit_title),
+                icon = {
+                    // Suit en direct le nom, le texte, la photo et les couleurs choisis (0.6.24, demande de Greg).
+                    EntityIcon(IconShape.Product, name.ifBlank { "?" }, color, textColor, null, photoKey, loadPhoto, height = 40.dp, bgColor = bgColor)
                 },
                 actions = {
                     if (original != null) {
@@ -219,10 +217,12 @@ fun ProductEditScreen(
                 },
             )
         },
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+        floatingActionButton = { DetailButtons(back, alert = dirty) },
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).imePadding()
-                .verticalScroll(rememberScrollState()).padding(16.dp),
+                .verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Photo entière à gauche, nom et marque à droite, alignés en haut (0.6.10, demande de Greg).

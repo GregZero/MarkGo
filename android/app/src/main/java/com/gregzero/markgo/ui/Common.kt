@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -209,7 +210,7 @@ fun BackButton(onBack: () -> Unit, alert: Boolean = false) {
 }
 
 /**
- * Barre du haut d'une fiche (carte, magasin, article, liste ; 0.6.24, demande de Greg) : l'icône et le nom de l'élément à
+ * Barre du haut d'une fiche, affichée ou en modification (0.6.24, demande de Greg) : l'icône et le nom de l'élément à
  * la place du logo MarkGo, sur la même bande légèrement grisée que les onglets. Le retour est en bas ([DetailButtons]).
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -237,24 +238,28 @@ fun DetailTopBar(name: String, icon: @Composable () -> Unit, actions: @Composabl
 
 /**
  * Boutons flottants d'une fiche (0.6.24, demande de Greg) : le retour rond en bas à gauche, [others] en bas à droite.
- * À placer avec FabPosition.Center.
+ * À placer avec FabPosition.Center. [alert] : rouge, modifications non enregistrées. Pendant la saisie au clavier, le
+ * retour se cache pour ne pas couvrir les champs.
  */
 @Composable
-fun DetailButtons(onBack: () -> Unit, others: @Composable () -> Unit = {}) {
+fun DetailButtons(onBack: () -> Unit, alert: Boolean = false, others: @Composable () -> Unit = {}) {
     val colors = MaterialTheme.colorScheme
+    val typing = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
-        androidx.compose.material3.FloatingActionButton(
-            onClick = onBack,
-            shape = androidx.compose.foundation.shape.CircleShape,
-            containerColor = colors.primary,
-            contentColor = colors.background,
-        ) {
-            Icon(painterResource(R.drawable.ic_back), androidx.compose.ui.res.stringResource(R.string.action_back))
+        if (!typing) {
+            androidx.compose.material3.FloatingActionButton(
+                onClick = onBack,
+                shape = androidx.compose.foundation.shape.CircleShape,
+                containerColor = if (alert) Color(0xFFD32F2F) else colors.primary,
+                contentColor = if (alert) Color.White else colors.background,
+            ) {
+                Icon(painterResource(R.drawable.ic_back), androidx.compose.ui.res.stringResource(R.string.action_back))
+            }
         }
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
         others()
     }
 }

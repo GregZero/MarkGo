@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -28,7 +27,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -278,7 +276,6 @@ internal fun CheckoutRow(snapshot: Snapshot, c: Checkout, loadPhoto: PhotoLoader
  * Un passage en caisse, modifiable ensuite (demande de Greg) : magasin, total, articles hors liste, notes, photo du
  * ticket, et les articles achetés (quantités, retrait, ajout depuis le catalogue ou en texte libre).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CheckoutScreen(
     original: Stored<Checkout>,
@@ -323,9 +320,15 @@ fun CheckoutScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(day(c.at), maxLines = 1) },
-                navigationIcon = { BackButton(back, alert = dirty) },
+            DetailTopBar(
+                day(c.at),
+                icon = {
+                    val shop = snapshot.store(storeId)
+                    EntityIcon(
+                        IconShape.Store, shop?.name ?: "?", shop?.color, shop?.textColor, shop?.iconText,
+                        shop?.let { snapshot.photo(MarkGoFolder.STORES, it.id, Slot.ICON) }, loadPhoto, height = 40.dp, bgColor = shop?.bgColor,
+                    )
+                },
                 actions = {
                     if (!readOnly) {
                         // Disquette en couleur d'accent (0.6.21, demande de Greg).
@@ -340,9 +343,11 @@ fun CheckoutScreen(
                 },
             )
         },
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+        floatingActionButton = { DetailButtons(back, alert = dirty) },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             c.listName?.let { InfoField(stringResource(R.string.checkout_list), it) }
