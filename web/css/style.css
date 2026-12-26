@@ -600,6 +600,8 @@ body.mobile .list-view button.back.float { left: 16px; bottom: calc(80px + env(s
 .float-bar { position: sticky; bottom: 16px; z-index: 5; display: flex; justify-content: space-between; margin: 14px 0 16px; pointer-events: none; }
 .float-bar button { pointer-events: auto; }
 button.save.float { padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+button.save.float { background: color-mix(in srgb, var(--text) 18%, var(--surface)); border-color: transparent; color: var(--text); }
+button.save.float.ready { background: #2e7d32; color: #fff; } /* modifications à enregistrer */
 body.readonly .float-bar button.save { display: none; }
 /* « Passer en caisse » centré en bas de l'écran (0.6.24, demande de Greg), entre le retour et l'ajout rapide. */
 .fabs button.fab.checkout {

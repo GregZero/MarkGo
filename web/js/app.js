@@ -232,8 +232,12 @@
     form.dirty = () => sign() !== start;
     // Flèche retour rouge tant que la fiche a des modifications non enregistrées (0.6.17, demande de Greg).
     const refresh = () => {
+      const dirty = !readOnly && form.dirty();
       const back = form.querySelector(".back");
-      if (back) back.classList.toggle("alert", !readOnly && form.dirty());
+      if (back) back.classList.toggle("alert", dirty);
+      // Disquette flottante grise tant qu'il n'y a rien à enregistrer, verte ensuite (retour de Greg sur la 0.6.24).
+      const save = form.querySelector(".save.float");
+      if (save) save.classList.toggle("ready", dirty);
     };
     for (const type of ["input", "change", "focusin"]) form.addEventListener(type, refresh);
     form.addEventListener("click", () => setTimeout(refresh, 0));
@@ -1416,10 +1420,12 @@
       paintBandIcon(form, kind, shown);
       for (const line of lines.children) line.paint && line.paint();
     };
+    // Les couleurs se choisissent dans une autre fenêtre : la fiche doit être prévenue pour colorer la flèche et la disquette.
+    const changed = () => form.dispatchEvent(new Event("change"));
     const line = (label, key, noneTitle) => {
       const dot = el("span", { class: "swatch small" });
       const name = el("span", { class: "sub" });
-      const b = el("button", { type: "button", class: "color-line", onclick: () => openPalette(label, draft[key], noneTitle, (c) => ((draft[key] = c), paint())) }, el("span", { class: "label" }, label), dot, name);
+      const b = el("button", { type: "button", class: "color-line", onclick: () => openPalette(label, draft[key], noneTitle, (c) => ((draft[key] = c), paint(), changed())) }, el("span", { class: "label" }, label), dot, name);
       b.paint = () => {
         const c = color(draft[key]);
         dot.classList.toggle("none", !c);
@@ -1440,6 +1446,7 @@
         draft.textColor = found.letter;
         draft.bgColor = found.background;
         paint();
+        changed();
         status.hidden = false;
         status.textContent = "Couleurs reprises de la photo : modifiables ci-dessus.";
       } catch (e) {

@@ -4,6 +4,14 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [Non publié]
+
+### Modifié
+- Fiches en modification : la disquette est grise tant qu'il n'y a rien à enregistrer et verte dès qu'il y a une modification, en face de la flèche rouge.
+
+### Corrigé
+- Page web : choisir une couleur d'icône, ou les couleurs depuis une photo, ne passait pas la flèche au rouge.
+
 ## [0.6.24] - 2026-12-26
 
 Retours de Greg sur la 0.6.23 (Android et web).

@@ -242,7 +242,7 @@ fun DetailTopBar(name: String, icon: @Composable () -> Unit, actions: @Composabl
 /**
  * Boutons flottants d'une fiche (0.6.24, demande de Greg) : le retour rond en bas à gauche, [center] au milieu de l'écran,
  * [others] ou la disquette ronde ([onSave]) en bas à droite. À placer avec FabPosition.Center.
- * [alert] : retour rouge, modifications non enregistrées. Pendant la saisie au clavier, le retour se cache pour ne pas
+ * [alert] : modifications non enregistrées, retour rouge et disquette verte (grise tant qu'il n'y a rien à enregistrer). Pendant la saisie au clavier, le retour se cache pour ne pas
  * couvrir les champs, et la disquette, plus petite, passe au-dessus du clavier.
  */
 @Composable
@@ -279,10 +279,12 @@ fun DetailButtons(
         others()
         if (onSave != null) {
             val icon = @Composable { Icon(painterResource(R.drawable.ic_save), androidx.compose.ui.res.stringResource(R.string.save)) }
+            val saveColor = if (alert) Color(0xFF2E7D32) else colors.surfaceContainerHighest
+            val saveIcon = if (alert) Color.White else colors.onSurfaceVariant
             if (typing) {
-                androidx.compose.material3.SmallFloatingActionButton(onSave, shape = round, containerColor = colors.primary, contentColor = colors.onPrimary, content = icon)
+                androidx.compose.material3.SmallFloatingActionButton(onSave, shape = round, containerColor = saveColor, contentColor = saveIcon, content = icon)
             } else {
-                androidx.compose.material3.FloatingActionButton(onSave, shape = round, containerColor = colors.primary, contentColor = colors.onPrimary, content = icon)
+                androidx.compose.material3.FloatingActionButton(onSave, shape = round, containerColor = saveColor, contentColor = saveIcon, content = icon)
             }
         }
     }
