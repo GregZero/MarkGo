@@ -805,17 +805,11 @@
         [snapshot, history] = await Promise.all([core.load(memory), core.loadHistory(memory)]);
         render();
         show("content");
-        $("folder-name").textContent = `${adapter.name} · mise à jour…`;
-        setLoading(true);
       } catch (e) {
         console.warn("Copie locale illisible", e);
       }
     }
-    try {
-      await refresh();
-    } finally {
-      $("folder-name").textContent = adapter.name;
-    }
+    await refresh();
   }
 
   /**
@@ -842,12 +836,15 @@
   }
 
   /**
-   * Indicateur de lecture du dossier (0.6.20, demande de Greg) : barre animée sous l'en-tête ; tant que rien n'est
-   * affiché (premier chargement, sans copie locale), aussi le nombre de fichiers lus au milieu de l'écran.
+   * Indicateur de lecture du dossier (0.6.20, demande de Greg) : tant que rien n'est affiché (premier chargement, sans
+   * copie locale), barre animée sous l'en-tête et nombre de fichiers lus au milieu de l'écran. Une fois la page
+   * affichée, la relecture en arrière-plan n'est signalée que par « mise à jour… » à côté du nom du dossier.
    */
   function setLoading(on) {
-    $("loading").hidden = !on;
-    $("loading").classList.toggle("full", on && $("content").hidden);
+    const empty = $("content").hidden;
+    $("loading").hidden = !on || !empty;
+    $("loading").classList.toggle("full", on && empty);
+    if (folder) $("folder-name").textContent = on && !empty ? `${folder.name} · mise à jour…` : folder.name;
     if (on) loadingProgress(0);
   }
   function loadingProgress(n) {
