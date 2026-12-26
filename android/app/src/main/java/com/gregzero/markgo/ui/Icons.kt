@@ -50,6 +50,20 @@ enum class IconShape(val width: Float, val letterY: Float, val inner: Inner, val
 
 private fun productRect() = Path().apply { addRoundRect(RoundRect(0f, 0f, 100f, 80f, CornerRadius(8f))) }
 
+/** Enseigne : toit et corps aux coins arrondis (0.6.24, demande de Greg). */
+private fun storeRoof() = Path().apply {
+    moveTo(6f, 22f); quadraticTo(0f, 22f, 3.4f, 17f)
+    lineTo(11.1f, 5.8f); quadraticTo(15f, 0f, 22f, 0f)
+    lineTo(78f, 0f); quadraticTo(85f, 0f, 88.9f, 5.8f)
+    lineTo(96.6f, 17f); quadraticTo(100f, 22f, 94f, 22f)
+    close()
+}
+
+private fun storeBody() = Path().apply {
+    moveTo(7f, 22f); lineTo(7f, 70f); quadraticTo(7f, 80f, 17f, 80f)
+    lineTo(83f, 80f); quadraticTo(93f, 80f, 93f, 70f); lineTo(93f, 22f)
+}
+
 private const val VIEW_HEIGHT = 80f
 private const val STROKE = 4f
 
@@ -59,8 +73,8 @@ private fun IconShape.paths(): kotlin.collections.List<Path> = when (this) {
         Path().apply { moveTo(0f, 18f); lineTo(100f, 18f) },
     )
     IconShape.Store -> listOf(
-        Path().apply { moveTo(0f, 22f); lineTo(15f, 0f); lineTo(85f, 0f); lineTo(100f, 22f); close() },
-        Path().apply { moveTo(7f, 22f); lineTo(7f, 80f); lineTo(93f, 80f); lineTo(93f, 22f) },
+        storeRoof(),
+        storeBody(),
     )
     IconShape.List -> listOf(
         Path().apply { moveTo(0f, 0f); lineTo(80f, 0f); lineTo(100f, 20f); lineTo(100f, 80f); lineTo(0f, 80f); close() },
@@ -77,8 +91,8 @@ private fun IconShape.paths(): kotlin.collections.List<Path> = when (this) {
 private fun IconShape.fills(): kotlin.collections.List<Path> = when (this) {
     IconShape.Card -> listOf(Path().apply { addRoundRect(RoundRect(0f, 0f, 100f, 80f, CornerRadius(12f))) })
     IconShape.Store -> listOf(
-        Path().apply { moveTo(0f, 22f); lineTo(15f, 0f); lineTo(85f, 0f); lineTo(100f, 22f); close() },
-        Path().apply { moveTo(7f, 22f); lineTo(7f, 80f); lineTo(93f, 80f); lineTo(93f, 22f); close() },
+        storeRoof(),
+        storeBody().apply { close() },
     )
     IconShape.List -> listOf(
         Path().apply { moveTo(0f, 0f); lineTo(80f, 0f); lineTo(100f, 20f); lineTo(100f, 80f); lineTo(0f, 80f); close() },

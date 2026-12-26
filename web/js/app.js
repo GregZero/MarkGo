@@ -146,7 +146,7 @@
     quickAdd: "M3,1h2v3h3v2h-3v3h-2v-3h-3v-2h3zM16.49,5.48c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12.89,19.38l1,-4.4 2.1,2v6h2v-7.5l-2.1,-2 0.6,-3c1.3,1.5 3.3,2.5 5.5,2.5v-2c-1.9,0 -3.5,-1 -4.3,-2.4l-1,-1.6c-0.4,-0.6 -1,-1 -1.7,-1 -0.3,0 -0.5,0.1 -0.8,0.1l-5.2,2.2v4.7h2v-3.4l1.8,-0.7 -1.6,8.1 -4.9,-1 -0.4,2 7,1.4z",
     // Icônes des onglets, les mêmes que la barre du bas de l'APK (0.6.18, demande de Greg).
     card: "M20,4H4c-1.11,0 -1.99,0.89 -1.99,2L2,18c0,1.11 0.89,2 2,2h16c1.11,0 2,-0.89 2,-2V6c0,-1.11 -0.89,-2 -2,-2zM20,18H4v-6h16v6zM20,8H4V6h16v2z",
-    store: "M20,4H4v2h16V4zM21,14v-2l-1,-5H4l-1,5v2h1v6h10v-6h4v6h2v-6h1zM12,18H6v-4h6v4z",
+    store: "M5,4h14a1,1 0 0,1 0,2H5a1,1 0 0,1 0,-2zM20.16,7.8C20.07,7.34 19.66,7 19.18,7H4.82C4.34,7 3.93,7.34 3.84,7.8L3,12v1c0,0.55 0.45,1 1,1v5c0,0.55 0.45,1 1,1h8c0.55,0 1,-0.45 1,-1v-5h4v5c0,0.55 0.45,1 1,1s1,-0.45 1,-1v-5c0.55,0 1,-0.45 1,-1v-1zM12,18H6v-4h6z",
     product: "M18,6h-2c0,-2.21 -1.79,-4 -4,-4S8,3.79 8,6H6c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2zM12,4c1.1,0 2,0.9 2,2h-4c0,-1.1 0.9,-2 2,-2zM18,20H6V8h2v2c0,0.55 0.45,1 1,1s1,-0.45 1,-1V8h4v2c0,0.55 0.45,1 1,1s1,-0.45 1,-1V8h2v12z",
     // Liste (0.6.24, demande de Greg) : la feuille au coin plié de l'icône des listes, avec des coches et des lignes, en traits [tracé, épaisseur].
     list: [
@@ -313,6 +313,10 @@
   function saveButton(attrs) {
     return el("button", { type: "submit", class: "primary save", title: "Enregistrer", "aria-label": "Enregistrer", ...attrs }, svgIcon("save", 22));
   }
+  /** Bas d'un formulaire (0.6.24, demande de Greg) : retour flottant à gauche, disquette flottante à droite. */
+  function floatingBar(onBack) {
+    return el("div", { class: "float-bar" }, floatingBack(onBack), saveButton({ class: "primary save float" }));
+  }
   /** Bouton crayon « Modifier ». */
   function editButton(onclick) {
     return el("button", { type: "button", class: "icon-button edit-only", title: "Modifier", "aria-label": "Modifier", onclick }, svgIcon("edit"));
@@ -345,7 +349,8 @@
   const SVG = "http://www.w3.org/2000/svg";
   const ICON_SHAPES = {
     card: { width: 100, letterY: 49, fills: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z"], paths: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z", "M0 18 H100"] },
-    store: { width: 100, letterY: 51, fills: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22 Z"], paths: ["M0 22 L15 0 H85 L100 22 Z", "M7 22 V80 H93 V22"] },
+    // Coins arrondis (0.6.24, demande de Greg).
+    store: { width: 100, letterY: 51, fills: ["M6 22 Q0 22 3.4 17 L11.1 5.8 Q15 0 22 0 H78 Q85 0 88.9 5.8 L96.6 17 Q100 22 94 22 Z", "M7 22 V70 Q7 80 17 80 H83 Q93 80 93 70 V22 Z"], paths: ["M6 22 Q0 22 3.4 17 L11.1 5.8 Q15 0 22 0 H78 Q85 0 88.9 5.8 L96.6 17 Q100 22 94 22 Z", "M7 22 V70 Q7 80 17 80 H83 Q93 80 93 70 V22"] },
     // Lettre à gauche, coches et lignes à droite (0.6.24, demande de Greg).
     list: { width: 100, letterX: 27, letterY: 42, letterSize: 38, fills: ["M0 0 H80 L100 20 V80 H0 Z"], paths: ["M0 0 H80 L100 20 V80 H0 Z", "M80 0 V20 H100", "M52 30 l4 4 l7 -8", "M72 31 H88", "M52 52 l4 4 l7 -8", "M72 53 H88"] },
     product: { width: 100, letterY: 40, fills: ["M8 0 H92 A8 8 0 0 1 100 8 V72 A8 8 0 0 1 92 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"], paths: ["M8 0 H92 A8 8 0 0 1 100 8 V72 A8 8 0 0 1 92 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"] },
@@ -1744,13 +1749,7 @@
       input("Site web", "url", draft.account && draft.account.url, { type: "url" }),
       textarea("Notes", "notes", draft.notes),
       error,
-      el(
-        "div",
-        { class: "dialog-actions" },
-        el("button", { type: "button", onclick: () => ($("edit-dialog").close(), back && back()) }, "Annuler"),
-        saveButton(),
-      ),
-      floatingBack(back),
+      floatingBar(back),
     );
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1867,10 +1866,8 @@
         "div",
         { class: "dialog-actions" },
         deleteBtn,
-        el("button", { type: "button", onclick: () => ($("edit-dialog").close(), back && back()) }, "Annuler"),
-        saveButton(),
       ),
-      floatingBack(back),
+      floatingBar(back),
     );
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -2427,10 +2424,8 @@
         "div",
         { class: "dialog-actions" },
         !isNew && deleteButton(() => write(() => core.remove(folder, "products", product))),
-        el("button", { type: "button", onclick: () => ($("edit-dialog").close(), back && back()) }, "Annuler"),
-        saveButton(),
       ),
-      floatingBack(back),
+      floatingBar(back),
     );
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -3262,7 +3257,7 @@
       });
     };
     const parts = [
-      detailBand(bandIcon(), checkoutDay(c), !readOnly && saveButton({ type: "submit" })),
+      detailBand(bandIcon(), checkoutDay(c)),
       c.listName && el("p", { class: "hint" }, `Liste : ${c.listName}`),
       storeField(state.storeId, state.newStore),
       // Total du ticket en couleur d'accent (0.6.21, demande de Greg).
@@ -3281,10 +3276,8 @@
           "div",
           { class: "dialog-actions" },
           deleteButton(() => write(() => core.remove(folder, "checkouts", c))),
-          el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
-          el("button", { type: "submit", class: "primary" }, "Enregistrer"),
         ),
-      floatingBack(),
+      readOnly ? floatingBack() : floatingBar(),
     ];
     form.append(...parts.flat(Infinity).filter((x) => x != null && x !== false));
     // Icône du magasin choisi.
@@ -3450,10 +3443,8 @@
             openListId = null;
             await write(() => core.saveList(folder, { ...list, deletedAt: core.now() }));
           }),
-        el("button", { type: "button", onclick: () => $("edit-dialog").close() }, "Annuler"),
-        isNew ? el("button", { type: "submit", class: "primary" }, "Créer") : saveButton(),
       ),
-      floatingBack(),
+      floatingBar(),
     );
     const paint = () => paintBandIcon(form, "list", { name: form.elements.namedItem("name").value.trim() || "?" });
     form.addEventListener("input", paint);

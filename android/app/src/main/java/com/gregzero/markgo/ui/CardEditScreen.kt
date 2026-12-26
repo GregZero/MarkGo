@@ -158,11 +158,11 @@ fun CardEditScreen(
                     // Suit en direct le nom, le texte, la photo et les couleurs choisis (0.6.24, demande de Greg).
                     EntityIcon(IconShape.Card, name.ifBlank { "?" }, color, textColor, iconText, iconPhoto, loadPhoto, height = 40.dp, bgColor = bgColor)
                 },
-                actions = { TextButton(onClick = ::save) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) } },
+                actions = {},
             )
         },
         floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
-        floatingActionButton = { DetailButtons(back, alert = dirty) },
+        floatingActionButton = { DetailButtons(back, alert = dirty, onSave = ::save) },
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).imePadding()

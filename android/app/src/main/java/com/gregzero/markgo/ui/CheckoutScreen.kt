@@ -331,8 +331,6 @@ fun CheckoutScreen(
                 },
                 actions = {
                     if (!readOnly) {
-                        // Disquette en couleur d'accent (0.6.21, demande de Greg).
-                        IconButton(onClick = { save() }) { IconRes(R.drawable.ic_save, stringResource(R.string.save), MaterialTheme.colorScheme.primary) }
                         Box {
                             IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.list_options)) }
                             FramedMenu(expanded = menu, onDismiss = { menu = false }) {
@@ -344,7 +342,7 @@ fun CheckoutScreen(
             )
         },
         floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
-        floatingActionButton = { DetailButtons(back, alert = dirty) },
+        floatingActionButton = { DetailButtons(back, alert = dirty, onSave = { save() }.takeUnless { readOnly }) },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),

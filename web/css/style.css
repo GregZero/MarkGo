@@ -592,10 +592,21 @@ dialog:has(.detail-band) { padding-top: 0; padding-bottom: 0; }
 .detail-band .thumb, .band-icon { flex: none; }
 .band-icon { line-height: 0; }
 .detail-band + .sub, .list-view > .sub { color: var(--muted); margin: 0 0 12px; }
-button.back.float { width: 48px; height: 48px; z-index: 5; box-shadow: 0 4px 14px rgb(0 0 0 / .25); }
-dialog button.back.float { position: sticky; bottom: 16px; display: flex; margin: 14px 0 16px; }
+button.float { width: 48px; height: 48px; z-index: 5; box-shadow: 0 4px 14px rgb(0 0 0 / .25); }
+dialog > button.back.float, dialog :not(.float-bar) > button.back.float { position: sticky; bottom: 16px; display: flex; margin: 14px 0 16px; }
 .list-view button.back.float { position: fixed; left: 24px; bottom: 24px; }
 body.mobile .list-view button.back.float { left: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); width: 52px; height: 52px; }
+.float-bar { position: sticky; bottom: 16px; z-index: 5; display: flex; justify-content: space-between; margin: 14px 0 16px; pointer-events: none; }
+.float-bar button { pointer-events: auto; }
+button.save.float { padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+body.readonly .float-bar button.save { display: none; }
+/* « Passer en caisse » centré en bas de l'écran (0.6.24, demande de Greg), entre le retour et l'ajout rapide. */
+.fabs button.fab.checkout {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); justify-content: center; padding: 0 14px; line-height: 1.15;
+  max-width: calc(100vw / var(--zoom) - 152px);
+}
+body.mobile .fabs button.fab.checkout { bottom: calc(80px + env(safe-area-inset-bottom)); }
+body.mobile.no-tab-names :is(.fabs, .fabs button.fab.checkout, .list-view button.back.float) { bottom: calc(60px + env(safe-area-inset-bottom)); }
 /* Ajout rapide (0.6.24) : icônes fiche complète et photo, vignette de la photo prise. */
 .quick-icons { display: flex; justify-content: space-evenly; align-items: center; margin-top: 16px; }
 .quick-icons button.icon-button { width: 52px; height: 52px; color: var(--primary); overflow: hidden; border-radius: 12px; }

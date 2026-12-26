@@ -253,21 +253,24 @@ fun ListScreen(
         // Le retour est en bas à gauche (0.6.24, demande de Greg).
         floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
         floatingActionButton = {
-            DetailButtons(actions.onBack) {
+            // En course (0.6.21, demande de Greg) : « Passer en caisse » toujours visible, grisé tant que rien n'est coché,
+            // centré en bas de l'écran (0.6.24) ; à droite, l'ajout rapide en pictogramme seul.
+            val checkout: (@Composable () -> Unit)? = if (!editable || !shopping) null else {
+                {
+                    androidx.compose.material3.Button(
+                        onClick = { checkingOut = true },
+                        enabled = basket.isNotEmpty(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.height(56.dp),
+                    ) { Text(stringResource(R.string.checkout_action_count, basket.size), textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+                }
+            }
+            DetailButtons(actions.onBack, center = checkout) {
                 if (editable) {
                     if (shopping) {
-                        // En course (0.6.21, demande de Greg) : « Passer en caisse » toujours visible en bas, grisé tant que rien
-                        // n'est coché ; à côté, l'ajout rapide en pictogramme seul.
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            androidx.compose.material3.Button(
-                                onClick = { checkingOut = true },
-                                enabled = basket.isNotEmpty(),
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                                modifier = Modifier.height(56.dp),
-                            ) { Text(stringResource(R.string.checkout_action_count, basket.size)) }
-                            androidx.compose.material3.FloatingActionButton(onClick = { quickAdd = true }) {
-                                IconRes(R.drawable.ic_quick_add, stringResource(R.string.quick_add))
-                            }
+                        androidx.compose.material3.FloatingActionButton(onClick = { quickAdd = true }) {
+                            IconRes(R.drawable.ic_quick_add, stringResource(R.string.quick_add))
                         }
                     } else {
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {

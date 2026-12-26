@@ -101,12 +101,11 @@ fun StoreEditScreen(
                             IconRes(R.drawable.ic_delete, stringResource(R.string.action_delete))
                         }
                     }
-                    TextButton(onClick = ::save) { IconRes(R.drawable.ic_save, stringResource(R.string.save)) }
                 },
             )
         },
         floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
-        floatingActionButton = { DetailButtons(back, alert = dirty) },
+        floatingActionButton = { DetailButtons(back, alert = dirty, onSave = ::save) },
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).imePadding()

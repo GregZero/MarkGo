@@ -12,6 +12,9 @@ Retours de Greg sur la 0.6.23 (Android et web).
 - Icône des listes redessinée : une feuille au coin plié avec des coches et des lignes, dans la barre d'onglets, le bouton « Nouvelle liste » et partout où il est question de listes. L'icône de chaque liste garde sa lettre, à côté des coches.
 - Articles : glisser un article vers la droite demande à chaque fois dans quelle liste l'ajouter (la dernière utilisée en premier, ou une nouvelle). Le message permet toujours d'annuler.
 - Fiches d'une carte, d'un magasin, d'un article, et liste ouverte : l'icône et le nom de l'élément prennent la place du logo MarkGo, dans une bande légèrement grisée comme sur les onglets, sans être répétés en dessous. La flèche de retour flotte en bas à gauche.
+- Icônes d'enseigne aux coins arrondis.
+- La disquette d'enregistrement flotte en bas à droite des fiches en modification, en face de la flèche (sur Android, elle reste au-dessus du clavier pendant la saisie).
+- En course, « Passer en caisse » reste centré en bas de l'écran.
 - Nouvel onglet « Achats » (portefeuille avec un €) : l'historique des passages en caisse, avant dans l'onglet Listes.
 - Barre d'onglets : icônes seules par défaut ; les noms s'affichent avec l'option « Noms des onglets » des Réglages généraux.
 - « Magasin » devient « Enseigne » dans tous les textes affichés, pour convenir aussi à un restaurant ou un autre commerce. Les fichiers du dossier ne changent pas.

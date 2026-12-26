@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -237,30 +240,51 @@ fun DetailTopBar(name: String, icon: @Composable () -> Unit, actions: @Composabl
 }
 
 /**
- * Boutons flottants d'une fiche (0.6.24, demande de Greg) : le retour rond en bas à gauche, [others] en bas à droite.
- * À placer avec FabPosition.Center. [alert] : rouge, modifications non enregistrées. Pendant la saisie au clavier, le
- * retour se cache pour ne pas couvrir les champs.
+ * Boutons flottants d'une fiche (0.6.24, demande de Greg) : le retour rond en bas à gauche, [center] au milieu de l'écran,
+ * [others] ou la disquette ronde ([onSave]) en bas à droite. À placer avec FabPosition.Center.
+ * [alert] : retour rouge, modifications non enregistrées. Pendant la saisie au clavier, le retour se cache pour ne pas
+ * couvrir les champs, et la disquette, plus petite, passe au-dessus du clavier.
  */
 @Composable
-fun DetailButtons(onBack: () -> Unit, alert: Boolean = false, others: @Composable () -> Unit = {}) {
+fun DetailButtons(
+    onBack: () -> Unit,
+    alert: Boolean = false,
+    onSave: (() -> Unit)? = null,
+    center: (@Composable () -> Unit)? = null,
+    others: @Composable () -> Unit = {},
+) {
     val colors = MaterialTheme.colorScheme
-    val typing = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    val ime = androidx.compose.foundation.layout.WindowInsets.ime
+    val typing = ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    val round = androidx.compose.foundation.shape.CircleShape
+    // Le Scaffold tient déjà compte de la barre de navigation du système.
+    val aboveKeyboard = if (onSave == null) Modifier else Modifier.windowInsetsPadding(ime.exclude(androidx.compose.foundation.layout.WindowInsets.navigationBars))
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).then(aboveKeyboard),
         verticalAlignment = Alignment.Bottom,
     ) {
         if (!typing) {
             androidx.compose.material3.FloatingActionButton(
                 onClick = onBack,
-                shape = androidx.compose.foundation.shape.CircleShape,
+                shape = round,
                 containerColor = if (alert) Color(0xFFD32F2F) else colors.primary,
                 contentColor = if (alert) Color.White else colors.background,
             ) {
                 Icon(painterResource(R.drawable.ic_back), androidx.compose.ui.res.stringResource(R.string.action_back))
             }
+        } else if (center != null) {
+            androidx.compose.foundation.layout.Spacer(Modifier.size(56.dp)) // garde le bouton du milieu au centre
         }
-        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { center?.invoke() }
         others()
+        if (onSave != null) {
+            val icon = @Composable { Icon(painterResource(R.drawable.ic_save), androidx.compose.ui.res.stringResource(R.string.save)) }
+            if (typing) {
+                androidx.compose.material3.SmallFloatingActionButton(onSave, shape = round, containerColor = colors.primary, contentColor = colors.onPrimary, content = icon)
+            } else {
+                androidx.compose.material3.FloatingActionButton(onSave, shape = round, containerColor = colors.primary, contentColor = colors.onPrimary, content = icon)
+            }
+        }
     }
 }
 
