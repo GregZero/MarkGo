@@ -23,7 +23,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -224,7 +223,7 @@ fun ProductEditScreen(
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PhotoSlot(
                     stringResource(R.string.product_photo), photoKey, loadPhoto, onAddPhoto,
-                    Modifier.width(112.dp).padding(top = 8.dp), aspect = 1f, whole = true,
+                    Modifier.width(112.dp).padding(top = labelSpace()), aspect = 1f, whole = true,
                 ) { photoKey = it }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(

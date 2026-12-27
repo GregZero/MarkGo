@@ -1,5 +1,6 @@
 package com.gregzero.markgo.ui
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,12 +9,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,9 +94,10 @@ fun TrashScreen(
             }
             if (cards.isNotEmpty()) {
                 item { Section(stringResource(R.string.trash_cards, cards.size)) }
-                items(cards, key = { "c" + it.value.id }) { stored ->
+                itemsIndexed(cards, key = { _, it -> "c" + it.value.id }) { i, stored ->
                     val c = stored.value
                     TrashRow(
+                        i, cards.size,
                         icon = { EntityIcon(IconShape.Card, c.name, c.color, c.textColor, c.iconText, snapshot.photo(MarkGoFolder.CARDS, c.id, PhotoSlot.ICON), loadPhoto, height = 32.dp, bgColor = c.bgColor) },
                         name = c.name,
                         date = day(c.deletedAt),
@@ -108,9 +107,10 @@ fun TrashScreen(
             }
             if (stores.isNotEmpty()) {
                 item { Section(stringResource(R.string.trash_stores, stores.size)) }
-                items(stores, key = { "s" + it.value.id }) { stored ->
+                itemsIndexed(stores, key = { _, it -> "s" + it.value.id }) { i, stored ->
                     val s = stored.value
                     TrashRow(
+                        i, stores.size,
                         icon = { EntityIcon(IconShape.Store, s.name, s.color, s.textColor, s.iconText, snapshot.photo(MarkGoFolder.STORES, s.id, PhotoSlot.ICON), loadPhoto, height = 32.dp, bgColor = s.bgColor) },
                         name = s.name,
                         date = day(s.deletedAt),
@@ -120,9 +120,10 @@ fun TrashScreen(
             }
             if (products.isNotEmpty()) {
                 item { Section(stringResource(R.string.trash_products, products.size)) }
-                items(products, key = { "p" + it.value.id }) { stored ->
+                itemsIndexed(products, key = { _, it -> "p" + it.value.id }) { i, stored ->
                     val p = stored.value
                     TrashRow(
+                        i, products.size,
                         icon = { EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO), loadPhoto, height = 32.dp, bgColor = p.bgColor) },
                         name = p.name,
                         date = day(p.deletedAt),
@@ -132,9 +133,10 @@ fun TrashScreen(
             }
             if (lists.isNotEmpty()) {
                 item { Section(stringResource(R.string.trash_lists, lists.size)) }
-                items(lists, key = { "l" + it.value.id }) { stored ->
+                itemsIndexed(lists, key = { _, it -> "l" + it.value.id }) { i, stored ->
                     val l = stored.value
                     TrashRow(
+                        i, lists.size,
                         icon = { OutlineIcon(IconShape.List, l.name, null, height = 32.dp) },
                         name = l.name,
                         date = day(l.deletedAt),
@@ -162,10 +164,13 @@ private fun Section(text: String) {
 }
 
 @Composable
-private fun TrashRow(icon: @Composable () -> Unit, name: String, date: String, onRestore: () -> Unit) {
-    ListItem(
-        leadingContent = icon,
-        supportingContent = { Text(stringResource(R.string.trash_deleted_on, date)) },
-        trailingContent = { TextButton(onClick = onRestore) { Text(stringResource(R.string.trash_restore)) } },
-    ) { Text(name, maxLines = 1) }
+private fun TrashRow(index: Int, count: Int, icon: @Composable () -> Unit, name: String, date: String, onRestore: () -> Unit) {
+    val row = @Composable {
+        ListItem(
+            leadingContent = icon,
+            supportingContent = { Text(stringResource(R.string.trash_deleted_on, date)) },
+            trailingContent = { TextButton(onClick = onRestore) { Text(stringResource(R.string.trash_restore)) } },
+        ) { Text(name, maxLines = 1) }
+    }
+    if (wallet) PanelRow(index, count, 68.dp, content = row) else row()
 }

@@ -1,5 +1,9 @@
 package com.gregzero.markgo.ui
 
+import com.gregzero.markgo.ui.theme.Accent
+import com.gregzero.markgo.ui.theme.Style
+import com.gregzero.markgo.ui.theme.ThemeMode
+import com.gregzero.markgo.ui.theme.ThemeSettings
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -181,14 +185,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 tabNames = prefs.getBoolean(KEY_TAB_NAMES, false),
                 bigTabIcons = prefs.getBoolean(KEY_BIG_TAB_ICONS, false),
                 uiScale = runCatching { UiScale.valueOf(prefs.getString(KEY_UI_SCALE, null)!!) }.getOrDefault(UiScale.NORMAL),
-                theme = com.gregzero.markgo.ui.theme.ThemeSettings(
-                    mode = runCatching { com.gregzero.markgo.ui.theme.ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, null)!!) }
-                        .getOrDefault(com.gregzero.markgo.ui.theme.ThemeMode.AUTO),
-                    black = prefs.getBoolean(KEY_THEME_BLACK, false),
-                    dynamic = prefs.getBoolean(KEY_THEME_DYNAMIC, true),
-                    accent = runCatching { com.gregzero.markgo.ui.theme.Accent.valueOf(prefs.getString(KEY_THEME_ACCENT, null)!!) }
-                        .getOrDefault(com.gregzero.markgo.ui.theme.Accent.GREEN),
-                ),
+                theme = readTheme(savedStyle()),
                 cardDisplay = CardDisplay(
                     info = runCatching { CardInfo.valueOf(prefs.getString(KEY_CARD_INFO, null)!!) }.getOrDefault(CardInfo.NONE),
                     compact = prefs.getBoolean(KEY_CARD_COMPACT, false),
@@ -202,10 +199,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         compact = prefs.getBoolean("compact_${screen.key}", prefs.getBoolean(KEY_CARD_COMPACT, false)),
                     )
                 },
-                layouts = LayoutScreen.entries.associateWith { screen ->
-                    val saved = prefs.getString(screen.key, null) ?: prefs.getString(LayoutScreen.BROWSE.key, null)
-                    runCatching { BrowseLayout.valueOf(saved!!) }.getOrDefault(BrowseLayout.ROWS)
-                },
+                layouts = readLayouts(savedStyle()),
             )
         }
         val saved = prefs.getString(KEY_TREE, null)?.toUri()
@@ -841,18 +835,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(uiScale = scale) }
     }
 
-    fun setTheme(theme: com.gregzero.markgo.ui.theme.ThemeSettings) {
+    /**
+     * Réglages du thème. Chaque style (0.7.0) garde sa propre couleur de boutons et son choix « Couleurs du fond d'écran » :
+     * Classique ceux d'avant, Portefeuille noir par défaut.
+     */
+    private fun readTheme(style: Style) = ThemeSettings(
+        mode = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, null)!!) }.getOrDefault(ThemeMode.AUTO),
+        black = prefs.getBoolean(KEY_THEME_BLACK, false),
+        dynamic = prefs.getBoolean(styleKey(KEY_THEME_DYNAMIC, style), style == Style.CLASSIC),
+        accent = runCatching { Accent.valueOf(prefs.getString(styleKey(KEY_THEME_ACCENT, style), null)!!) }
+            .getOrDefault(if (style == Style.CLASSIC) Accent.GREEN else Accent.INK),
+        style = style,
+    )
+
+    private fun savedStyle() = runCatching { Style.valueOf(prefs.getString(KEY_STYLE, null)!!) }.getOrDefault(Style.WALLET)
+
+    private fun styleKey(key: String, style: Style) = if (style == Style.CLASSIC) key else "${key}_${style.name.lowercase()}"
+
+    fun setTheme(theme: ThemeSettings) {
+        if (theme.style != _state.value.theme.style) {
+            prefs.edit { putString(KEY_STYLE, theme.style.name) }
+            _state.update { it.copy(theme = readTheme(theme.style), layouts = readLayouts(theme.style)) }
+            return
+        }
         prefs.edit {
             putString(KEY_THEME_MODE, theme.mode.name)
             putBoolean(KEY_THEME_BLACK, theme.black)
-            putBoolean(KEY_THEME_DYNAMIC, theme.dynamic)
-            putString(KEY_THEME_ACCENT, theme.accent.name)
+            putBoolean(styleKey(KEY_THEME_DYNAMIC, theme.style), theme.dynamic)
+            putString(styleKey(KEY_THEME_ACCENT, theme.style), theme.accent.name)
         }
         _state.update { it.copy(theme = theme) }
     }
 
+    /** L'onglet Cartes a son propre affichage en Portefeuille : les cartes pleines par défaut. */
+    private fun layoutKey(screen: LayoutScreen, style: Style) = if (screen == LayoutScreen.CARDS) styleKey(screen.key, style) else screen.key
+
+    private fun readLayouts(style: Style) = LayoutScreen.entries.associateWith { screen ->
+        val ownCards = screen == LayoutScreen.CARDS && style != Style.CLASSIC
+        val saved = prefs.getString(layoutKey(screen, style), null) ?: if (ownCards) null else prefs.getString(LayoutScreen.BROWSE.key, null)
+        runCatching { BrowseLayout.valueOf(saved!!) }.getOrDefault(if (ownCards) BrowseLayout.GRID else BrowseLayout.ROWS)
+    }
+
     fun setLayout(screen: LayoutScreen, layout: BrowseLayout) {
-        prefs.edit { putString(screen.key, layout.name) }
+        prefs.edit { putString(layoutKey(screen, _state.value.theme.style), layout.name) }
         _state.update { it.copy(layouts = it.layouts + (screen to layout)) }
     }
 
@@ -1239,6 +1264,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_UI_SCALE = "uiScale"
         const val KEY_TAB_NAMES = "tabNames"
         const val KEY_BIG_TAB_ICONS = "bigTabIcons"
+        const val KEY_STYLE = "style"
         const val KEY_THEME_MODE = "themeMode"
         const val KEY_THEME_BLACK = "themeBlack"
         const val KEY_THEME_DYNAMIC = "themeDynamic"

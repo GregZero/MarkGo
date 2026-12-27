@@ -17,12 +17,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -491,7 +489,7 @@ private fun ImportZipDialog(onDismiss: () -> Unit, onImport: (com.gregzero.markg
             }
         },
         dismissButton = {
-            androidx.compose.foundation.layout.Row {
+            DialogButtons {
                 TextButton(onClick = onDismiss) { Text(androidx.compose.ui.res.stringResource(R.string.cancel)) }
                 TextButton(onClick = { if (armed) onImport(com.gregzero.markgo.core.FolderImport.Mode.REPLACE) else armed = true }) {
                     Text(

@@ -1,5 +1,8 @@
 package com.gregzero.markgo.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -19,8 +22,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -59,6 +60,12 @@ internal class Entry(
     val onLongClick: (() -> Unit)? = null,
     /** Glissement vers la droite : ajouter à la liste choisie (articles, 0.6.23). */
     val onSwipe: (() -> Unit)? = null,
+    /** Carte pleine (onglet Cartes du style Portefeuille, 0.7.0). */
+    val plastic: Plastic? = null,
+    /** Avancement d'une liste, de 0 à 1, en Portefeuille. */
+    val progress: Float? = null,
+    /** Montant à droite de la ligne, en Portefeuille. */
+    val aside: String? = null,
 )
 
 /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
@@ -75,6 +82,10 @@ internal class EntriesStyle(
     val onToggle: (String) -> Unit,
     /** Lignes serrées, petites icônes (réglage des cartes, 0.6.11). */
     val compact: Boolean = false,
+    /** Style Portefeuille (0.7.0) : pavés, cartes pleines. */
+    val wallet: Boolean = false,
+    /** Favorites empilées en pleine largeur (téléphone), sinon en grille. */
+    val stack: Boolean = false,
 )
 
 @Composable
@@ -95,7 +106,13 @@ internal fun LazyListScope.entries(
     count: @Composable (Int) -> String,
     headers: Boolean = false,
     expandAll: Boolean = false,
+    /** Complément de chaque titre (total du mois), à droite en Portefeuille. */
+    asides: Map<String, String> = emptyMap(),
 ) {
+    if (style.wallet) {
+        walletEntries(scope, groups, style, count, headers, expandAll, asides)
+        return
+    }
     groups.forEachIndexed { gi, (rawTitle, group) ->
         // Pas de trait fin sous la dernière ligne avant la séparation favorites / autres (0.6.13, demande de Greg).
         val beforeSeparator = groups.getOrNull(gi + 1)?.first == SEPARATOR
@@ -108,12 +125,12 @@ internal fun LazyListScope.entries(
         if (style.layout == BrowseLayout.SECTIONS && title.isNotEmpty()) {
             val expanded = expandAll || title in style.open
             item(key = "$scope:h:$title") {
-                SectionHeader(title, count(group.size), expanded) { style.onToggle(title) }
+                SectionHeader(listOfNotNull(title, asides[title]).joinToString(" · "), count(group.size), expanded) { style.onToggle(title) }
             }
             if (expanded) items(group, key = { "$scope:${it.key}" }) { EntryRow(it, 32.dp) }
             return@forEachIndexed
         }
-        if (headers && title.isNotEmpty()) item(key = "$scope:h:$title") { GroupHeader(title) }
+        if (headers && title.isNotEmpty()) item(key = "$scope:h:$title") { GroupHeader(listOfNotNull(title, asides[title]).joinToString(" · ")) }
         if (style.layout == BrowseLayout.GRID) {
             val rows = group.chunked(style.columns)
             items(rows, key = { "$scope:g:${it.first().key}" }) { row ->
@@ -136,6 +153,59 @@ internal fun LazyListScope.entries(
     }
 }
 
+/** [entries] en Portefeuille : lignes réunies dans un pavé par groupe, cartes pleines empilées ou en grille. */
+private fun LazyListScope.walletEntries(
+    scope: String,
+    groups: List<Pair<String, List<Entry>>>,
+    style: EntriesStyle,
+    count: @Composable (Int) -> String,
+    headers: Boolean,
+    expandAll: Boolean,
+    asides: Map<String, String>,
+) {
+    fun rows(group: List<Entry>, inset: Dp) = itemsIndexed(group, key = { _, e -> "$scope:${e.key}" }) { i, e ->
+        PanelRow(i, group.size, inset) { SwipeToAdd(e.onSwipe) { if (style.compact) CompactRow(e) else EntryLine(e, 40.dp) } }
+    }
+    val inset = if (style.compact) 58.dp else 78.dp
+    groups.forEach { (title, group) ->
+        if (group.isEmpty()) return@forEach
+        if (style.layout == BrowseLayout.SECTIONS && title.isNotEmpty()) {
+            val expanded = expandAll || title in style.open
+            item(key = "$scope:h:$title") { SectionHeader(listOfNotNull(title, asides[title]).joinToString(" · "), count(group.size), expanded) { style.onToggle(title) } }
+            if (expanded) rows(group, inset)
+            return@forEach
+        }
+        if (headers && title.isNotEmpty()) item(key = "$scope:h:$title") { GroupHeader(title, aside = asides[title]) }
+        when {
+            style.layout != BrowseLayout.GRID -> rows(group, inset)
+            style.stack && group.all { it.star && it.plastic != null } -> item(key = "$scope:stack") {
+                // Chaque favorite laisse voir le nom de celle du dessous ; en compact, elles sont plus serrées.
+                val (height, step) = if (style.compact) 112.dp to 58.dp else 138.dp to 70.dp
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(step - height)) {
+                    group.forEach { e -> PlasticEntry(e, style.loadPhoto, Modifier.fillMaxWidth().height(height), stacked = true) }
+                }
+            }
+            else -> {
+                val plastic = group.all { it.plastic != null }
+                val columns = if (plastic) (style.columns * 2 / 3).coerceAtLeast(2) else style.columns
+                items(group.chunked(columns), key = { "$scope:g:${it.first().key}" }) { row ->
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { e ->
+                            if (plastic) PlasticEntry(e, style.loadPhoto, Modifier.weight(1f).aspectRatio(if (style.compact) 2.4f else 1.586f), stacked = false)
+                            else SwipeToAdd(e.onSwipe, Modifier.weight(1f), MaterialTheme.shapes.medium) { EntryTile(e, style.loadPhoto, Modifier.fillMaxWidth()) }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlasticEntry(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier, stacked: Boolean) =
+    PlasticCard(e.plastic!!, e.title, e.subtitle, e.star, loadPhoto, modifier, stacked = stacked) { shape -> entryClick(e, shape) }
+
 @Composable
 internal fun EntryRow(e: Entry, iconHeight: Dp, divider: Boolean = true) {
     SwipeToAdd(e.onSwipe) { EntryLine(e, iconHeight) }
@@ -148,12 +218,17 @@ private fun EntryLine(e: Entry, iconHeight: Dp) {
         modifier = Modifier.entryClick(e),
         leadingContent = { e.icon(iconHeight) },
         // Détails plus petits que le nom (0.6.10, demande de Greg).
-        supportingContent = e.subtitle?.takeIf { it.isNotEmpty() }?.let {
-            { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
-        },
+        supportingContent = if (!e.subtitle.isNullOrEmpty() || e.progress != null) {
+            {
+                Column {
+                    if (!e.subtitle.isNullOrEmpty()) Text(e.subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                    e.progress?.let { ProgressBar(it, Modifier.padding(top = 6.dp)) }
+                }
+            }
+        } else null,
         trailingContent = if (e.star) {
             { IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
-        } else null,
+        } else e.aside?.let { { Aside(it) } },
         headlineContent = { Text(e.title) },
     )
 }
@@ -176,6 +251,7 @@ internal fun CompactRow(e: Entry) {
             }
         }
         if (e.star) IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary)
+        e.aside?.let { Aside(it) }
     }
 }
 
@@ -184,9 +260,7 @@ internal fun CompactRow(e: Entry) {
 internal fun SectionHeader(title: String, count: String, expanded: Boolean, onToggle: () -> Unit) {
     Column {
         Row(
-            Modifier.fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickable(onClick = onToggle)
+            Modifier.sectionBand().clickable(onClick = onToggle)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -194,15 +268,26 @@ internal fun SectionHeader(title: String, count: String, expanded: Boolean, onTo
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
             Text(count, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        HorizontalDivider()
+        if (!wallet) HorizontalDivider()
     }
+}
+
+/** Fond du bandeau d'un groupe repliable : une bande grisée, ou un pavé en Portefeuille. */
+@Composable
+internal fun Modifier.sectionBand(): Modifier {
+    val colors = MaterialTheme.colorScheme
+    return if (wallet) padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surface)
+    else fillMaxWidth().background(colors.surfaceContainer)
 }
 
 /** Vignette de la grille : photo (ou grande icône), nom, détail ; étoile pour une carte favorite. */
 @Composable
 private fun EntryTile(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier) {
     val image by produceState<ImageBitmap?>(null, e.photo) { value = e.photo?.let { loadPhoto(it, ICON_DECODE_SIDE * 2) } }
-    OutlinedCard(modifier = modifier.entryClick(e, CardDefaults.outlinedShape), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    OutlinedCard(
+        modifier = modifier.entryClick(e, CardDefaults.outlinedShape),
+        border = BorderStroke(if (wallet) 0.dp else 1.dp, if (wallet) Color.Transparent else MaterialTheme.colorScheme.outlineVariant),
+    ) {
         Box {
             Box(
                 Modifier.fillMaxWidth().aspectRatio(if (e.wide) 1.586f else 1f).background(MaterialTheme.colorScheme.surfaceVariant),
@@ -231,6 +316,8 @@ private fun EntryTile(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            e.progress?.let { ProgressBar(it, Modifier.padding(top = 4.dp, bottom = 2.dp)) }
+            e.aside?.let { Aside(it) }
         }
     }
 }

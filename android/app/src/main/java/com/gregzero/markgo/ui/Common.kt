@@ -1,5 +1,8 @@
 package com.gregzero.markgo.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.clip
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,9 +90,7 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
         modifier = modifier,
         decorationBox = { inner ->
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                    .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
-                    .padding(start = 12.dp, end = 4.dp),
+                Modifier.fillMaxWidth().compactField().padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(painterResource(R.drawable.ic_search), null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
@@ -107,6 +108,14 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
             }
         },
     )
+}
+
+/** Cadre des champs compacts : contour arrondi, ou pavé plein en Portefeuille (0.7.0). */
+@Composable
+private fun Modifier.compactField(): Modifier {
+    val colors = MaterialTheme.colorScheme
+    return if (wallet) heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(colors.surface)
+    else heightIn(min = 40.dp).border(1.dp, colors.outline, RoundedCornerShape(20.dp))
 }
 
 /**
@@ -131,8 +140,7 @@ fun <T> Dropdown(
         if (compact) {
             val colors = MaterialTheme.colorScheme
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                    .border(1.dp, colors.outline, RoundedCornerShape(20.dp))
+                Modifier.fillMaxWidth().compactField()
                     .clickable { expanded = true }
                     .padding(start = 14.dp, end = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -176,6 +184,20 @@ fun <T> Dropdown(
  */
 @Composable
 fun FramedMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    if (wallet) {
+        DialogColors {
+            val colors = MaterialTheme.colorScheme
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = onDismiss,
+                shape = PANEL_SHAPE,
+                containerColor = if (colors.background.luminance() > 0.5f) colors.surface else colors.background,
+                shadowElevation = 12.dp,
+                content = content,
+            )
+        }
+        return
+    }
     val colors = MaterialTheme.colorScheme
     DropdownMenu(
         expanded = expanded,
@@ -185,6 +207,20 @@ fun FramedMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable an
         content = content,
     )
 }
+
+/** Rouge des modifications non enregistrées et de l'annulation, vert de l'enregistrement, et ce qui est écrit dessus. */
+@Composable
+internal fun alertColor(): Color = if (wallet) MaterialTheme.colorScheme.error else Color(0xFFD32F2F)
+
+@Composable
+private fun readyColor(): Color = if (wallet) MaterialTheme.colorScheme.tertiary else Color(0xFF2E7D32)
+
+@Composable
+private fun onStateColor(): Color = if (wallet) MaterialTheme.colorScheme.onError else Color.White
+
+/** Dessin posé sur la couleur d'accent des boutons retour. */
+@Composable
+private fun accentInk(): Color = if (wallet) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.background
 
 /**
  * Bouton retour de chaque écran (0.6.11, demande de Greg) : rond plein à la couleur d'accent du thème, flèche de la
@@ -196,13 +232,13 @@ fun BackButton(onBack: () -> Unit, alert: Boolean = false) {
     androidx.compose.material3.IconButton(onClick = onBack) {
         // Rouge tant que la fiche a des modifications non enregistrées (0.6.17, demande de Greg).
         Box(
-            Modifier.size(34.dp).background(if (alert) Color(0xFFD32F2F) else colors.primary, androidx.compose.foundation.shape.CircleShape),
+            Modifier.size(if (wallet) 40.dp else 34.dp).background(if (alert) alertColor() else colors.primary, androidx.compose.foundation.shape.CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painterResource(R.drawable.ic_back),
                 androidx.compose.ui.res.stringResource(R.string.action_back),
-                tint = if (alert) Color.White else colors.background,
+                tint = if (alert) onStateColor() else accentInk(),
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -225,7 +261,7 @@ fun DetailTopBar(name: String, icon: @Composable () -> Unit, actions: @Composabl
                 // Un nom long passe sur plusieurs lignes, en plus petit, sans agrandir la barre.
                 Text(
                     name,
-                    style = if (name.length <= 14) type.titleLarge else if (name.length <= 36) type.titleMedium else type.titleSmall,
+                    style = if (wallet) type.titleMedium.copy(fontSize = 18.sp) else if (name.length <= 14) type.titleLarge else if (name.length <= 36) type.titleMedium else type.titleSmall,
                     maxLines = if (name.length <= 36) 2 else 3,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 12.dp),
@@ -261,11 +297,11 @@ fun DetailButtons(
         verticalAlignment = Alignment.Bottom,
     ) {
         if (!typing) {
-            androidx.compose.material3.FloatingActionButton(
+            FloatingActionButton(
                 onClick = onBack,
                 shape = round,
-                containerColor = if (alert) Color(0xFFD32F2F) else colors.primary,
-                contentColor = if (alert) Color.White else colors.background,
+                containerColor = if (alert) alertColor() else colors.primary,
+                contentColor = if (alert) onStateColor() else accentInk(),
             ) {
                 Icon(painterResource(R.drawable.ic_back), androidx.compose.ui.res.stringResource(R.string.action_back))
             }
@@ -276,12 +312,12 @@ fun DetailButtons(
         others()
         if (onSave != null) {
             val icon = @Composable { Icon(painterResource(R.drawable.ic_save), androidx.compose.ui.res.stringResource(R.string.save)) }
-            val saveColor = if (alert) Color(0xFF2E7D32) else colors.surfaceContainerHighest
-            val saveIcon = if (alert) Color.White else colors.onSurfaceVariant
+            val saveColor = if (alert) readyColor() else colors.surfaceContainerHighest
+            val saveIcon = if (alert) onStateColor() else colors.onSurfaceVariant
             if (typing) {
                 androidx.compose.material3.SmallFloatingActionButton(onSave, shape = round, containerColor = saveColor, contentColor = saveIcon, content = icon)
             } else {
-                androidx.compose.material3.FloatingActionButton(onSave, shape = round, containerColor = saveColor, contentColor = saveIcon, content = icon)
+                FloatingActionButton(onSave, shape = round, containerColor = saveColor, contentColor = saveIcon, content = icon)
             }
         }
     }
@@ -313,17 +349,24 @@ fun leaveGuard(dirty: Boolean, onSave: () -> Unit, onLeave: () -> Unit): () -> U
             title = { Text(androidx.compose.ui.res.stringResource(R.string.unsaved_title)) },
             text = { Text(androidx.compose.ui.res.stringResource(R.string.unsaved_text)) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { asking = false; onSave() }) { Text(androidx.compose.ui.res.stringResource(R.string.save)) }
+                TextButton(onClick = { asking = false; onSave() }) { Text(androidx.compose.ui.res.stringResource(R.string.save)) }
             },
             dismissButton = {
-                Row {
-                    androidx.compose.material3.TextButton(onClick = { asking = false; onLeave() }) { Text(androidx.compose.ui.res.stringResource(R.string.unsaved_leave)) }
-                    androidx.compose.material3.TextButton(onClick = { asking = false }) { Text(androidx.compose.ui.res.stringResource(R.string.cancel)) }
+                DialogButtons {
+                    TextButton(onClick = { asking = false; onLeave() }) { Text(androidx.compose.ui.res.stringResource(R.string.unsaved_leave)) }
+                    TextButton(onClick = { asking = false }) { Text(androidx.compose.ui.res.stringResource(R.string.cancel)) }
                 }
             },
         )
     }
     return { if (dirty) asking = true else onLeave() }
+}
+
+/** Deux boutons secondaires d'une petite fenêtre : côte à côte, ou l'un sous l'autre en Portefeuille. */
+@Composable
+internal fun DialogButtons(content: @Composable () -> Unit) {
+    if (wallet) androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) { content() }
+    else Row { content() }
 }
 
 /**
@@ -342,6 +385,10 @@ fun AlertDialog(
     text: @Composable (() -> Unit)? = null,
     properties: androidx.compose.ui.window.DialogProperties = androidx.compose.ui.window.DialogProperties(),
 ) {
+    if (wallet) {
+        WalletDialog(onDismissRequest, confirmButton, modifier, dismissButton, icon, title, text, properties)
+        return
+    }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = confirmButton,
@@ -356,7 +403,7 @@ fun AlertDialog(
 
 /** Accent adouci des contours de champs et de pavés dans les écrans de modification (0.6.25, choix de Greg : « Contours »). */
 @Composable
-fun softAccent(): Color = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.primary, 0.55f)
+fun softAccent(): Color = if (wallet) MaterialTheme.colorScheme.outline else androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.primary, 0.55f)
 
 /**
  * Champ de saisie de MarkGo : celui de Material, avec le contour en accent adouci et le libellé en accent ; le libellé
@@ -381,6 +428,24 @@ fun OutlinedTextField(
     minLines: Int = 1,
 ) {
     val colors = MaterialTheme.colorScheme
+    if (wallet) {
+        // Portefeuille : champ plein, sans contour, le libellé en petit dedans.
+        val none = Color.Transparent
+        androidx.compose.material3.TextField(
+            value = value, onValueChange = onValueChange, modifier = modifier, readOnly = readOnly,
+            textStyle = textStyle.copy(fontWeight = textStyle.fontWeight?.takeIf { it > FontWeight.SemiBold } ?: FontWeight.SemiBold),
+            label = label, placeholder = placeholder, trailingIcon = trailingIcon, suffix = suffix, supportingText = supportingText,
+            isError = isError, keyboardOptions = keyboardOptions, singleLine = singleLine, minLines = minLines,
+            shape = RoundedCornerShape(14.dp),
+            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                focusedContainerColor = colors.surface, unfocusedContainerColor = colors.surface, errorContainerColor = colors.surface,
+                focusedIndicatorColor = none, unfocusedIndicatorColor = none, errorIndicatorColor = none,
+                focusedLabelColor = colors.onSurfaceVariant, unfocusedLabelColor = colors.onSurfaceVariant,
+                focusedTrailingIconColor = colors.onSurface, unfocusedTrailingIconColor = colors.onSurface,
+            ),
+        )
+        return
+    }
     androidx.compose.material3.OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -408,6 +473,10 @@ fun OutlinedTextField(
 /** Titre d'une partie d'un écran de modification, en accent (0.6.25). */
 @Composable
 fun SectionTitle(text: String) {
+    if (wallet) {
+        GroupHeader(text, start = 0.dp)
+        return
+    }
     Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 }
 
@@ -420,6 +489,13 @@ fun AccentButton(
     enabled: Boolean = true,
     @DrawableRes icon: Int? = null,
 ) {
+    if (wallet) {
+        WalletButton(onClick, modifier, enabled, primary = false) {
+            if (icon != null) Icon(painterResource(icon), null, Modifier.padding(end = 6.dp).size(18.dp))
+            Text(text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        return
+    }
     val colors = MaterialTheme.colorScheme
     androidx.compose.material3.FilledTonalButton(
         onClick = onClick,
@@ -433,15 +509,18 @@ fun AccentButton(
     }
 }
 
+/** Le champ en contour garde 8 dp au-dessus de lui pour son libellé, pas le champ plein du style Portefeuille. */
+@Composable
+internal fun labelSpace(): androidx.compose.ui.unit.Dp = if (wallet) 0.dp else 8.dp
+
 /** Bouton carré « Scanner » à droite du champ du code-barres, à sa hauteur (0.6.25). */
 @Composable
 fun ScanFieldButton(onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     androidx.compose.material3.FilledTonalIconButton(
         onClick = onClick,
-        // Le champ garde 8 dp au-dessus de son contour pour le libellé.
-        modifier = Modifier.padding(start = 8.dp, top = 8.dp).size(56.dp),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.padding(start = 8.dp, top = labelSpace()).size(56.dp),
+        shape = RoundedCornerShape(if (wallet) 14.dp else 16.dp),
         colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer),
     ) { IconRes(R.drawable.ic_scan, androidx.compose.ui.res.stringResource(R.string.scan_action)) }
 }

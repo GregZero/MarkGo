@@ -61,7 +61,8 @@ object DemoData {
             copy(barcode = Barcode(ean("9638507"), "EAN_8"), color = "#FFFFFF", bgColor = "#388E3C", type = "Santé")
         }
         val bakeryCard = card("Boulangerie Martin") {
-            copy(storeId = bakery.id, cardNumber = "0815", color = "#F57C00", notes = "10 tampons = 1 baguette")
+            // Deuxième favorite (0.7.0) : montre la pile des favorites du style Portefeuille.
+            copy(storeId = bakery.id, cardNumber = "0815", color = "#F57C00", favorite = true, notes = "10 tampons = 1 baguette")
         }
 
         // Articles, listes et historique (0.5.0, complétés en 0.5.1) : tous les modules ont des exemples.

@@ -1,5 +1,9 @@
 package com.gregzero.markgo.ui
 
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -17,19 +21,15 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -38,8 +38,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +46,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -243,11 +240,11 @@ internal fun BrowseDialog(
     fun add(p: Product) = step(p, 1.0)
     fun remove(p: Product) = step(p, -qty(p))
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FullScreenDialog(onDismiss) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(stringResource(R.string.browse_title_list, listName), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    title = { Text(stringResource(R.string.browse_title_list, listName), maxLines = if (wallet) 2 else 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         BackButton(onDismiss)
                     },
@@ -255,7 +252,7 @@ internal fun BrowseDialog(
                 )
             },
             bottomBar = {
-                Surface(tonalElevation = 3.dp) {
+                Surface(tonalElevation = 3.dp, color = if (wallet) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(pluralStringResource(R.plurals.browse_added, added, added), modifier = Modifier.weight(1f))
                         Button(onClick = onDismiss) { Text(stringResource(R.string.browse_done)) }
@@ -263,7 +260,7 @@ internal fun BrowseDialog(
                 }
             },
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize().padding(padding).then(if (wallet) Modifier.consumeWindowInsets(padding).imePadding() else Modifier)) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = if (onNewProduct != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     SearchField(query, { query = it }, stringResource(R.string.browse_filter), Modifier.weight(1f))
                     if (onNewProduct != null) {
@@ -297,20 +294,20 @@ internal fun BrowseDialog(
                         groups.forEach { (c, group) ->
                             if (c == firstOther) item(key = "other") { OtherAislesHeader(otherLabel) }
                             if (chosen == null) item(key = "h:$c") { GroupHeader(c.ifEmpty { noCategory }) }
-                            items(group, key = { it.id }) { p ->
+                            itemsIndexed(group, key = { _, p -> p.id }) { i, p -> BrowseRow(i, group.size) {
                                 val ph = photo(p)
                                 ListItem(
                                     leadingContent = {
                                         Box(if (ph != null) Modifier.clickable { viewing = ph to p.name } else Modifier) {
-                                            EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, ph, loadPhoto, height = 52.dp, bgColor = p.bgColor)
+                                            EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, ph, loadPhoto, height = if (wallet) 38.dp else 52.dp, bgColor = p.bgColor)
                                         }
                                     },
                                     headlineContent = { Text(p.name) },
                                     supportingContent = listOfNotNull(p.brand, p.defaultUnit).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
                                     trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }, units[p.id], onSetQuantity?.let { { unitFor = p } }) },
                                 )
-                                HorizontalDivider()
-                            }
+                                if (!wallet) HorizontalDivider()
+                            } }
                         }
                     }
                     BrowseLayout.GRID -> LazyVerticalGrid(
@@ -345,8 +342,7 @@ internal fun BrowseDialog(
                             val expanded = query.isNotBlank() || c in open
                             item(key = "h:$c") {
                                 Row(
-                                    Modifier.fillMaxWidth()
-                                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    Modifier.sectionBand()
                                         .clickable { open = if (c in open) open - c else open + c }
                                         .padding(horizontal = 16.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -359,16 +355,16 @@ internal fun BrowseDialog(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                HorizontalDivider()
+                                if (!wallet) HorizontalDivider()
                             }
                             if (expanded) {
-                                items(group, key = { it.id }) { p ->
+                                itemsIndexed(group, key = { _, p -> p.id }) { i, p -> BrowseRow(i, group.size) {
                                     ListItem(
                                         leadingContent = { EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, photo(p), loadPhoto, height = 36.dp, bgColor = p.bgColor) },
                                         headlineContent = { Text(p.name) },
                                         trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }, units[p.id], onSetQuantity?.let { { unitFor = p } }) },
                                     )
-                                }
+                                } }
                             }
                         }
                     }
@@ -385,6 +381,12 @@ internal fun BrowseDialog(
     }
 }
 
+/** Ligne de Parcourir, dans le pavé de son rayon en Portefeuille. */
+@Composable
+private fun BrowseRow(index: Int, count: Int, content: @Composable () -> Unit) {
+    if (wallet) PanelRow(index, count, 74.dp, content = content) else Column { content() }
+}
+
 /** Vignette de la grille : photo (ou initiale), nom, quantité ; cadre et coche verts si l'article est dans la liste. */
 @Composable
 private fun GridTile(p: Product, photo: String?, quantity: Double, loadPhoto: PhotoLoader, modifier: Modifier) {
@@ -393,7 +395,7 @@ private fun GridTile(p: Product, photo: String?, quantity: Double, loadPhoto: Ph
     val primary = MaterialTheme.colorScheme.primary
     OutlinedCard(
         modifier = modifier,
-        border = BorderStroke(if (inList) 2.dp else 1.dp, if (inList) primary else MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(if (inList) 2.dp else 1.dp, if (inList) primary else if (wallet) Color.Transparent else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Box {
             Box(
@@ -440,6 +442,10 @@ internal fun QuantityStepper(
     onQuantity: (() -> Unit)? = null,
     minusEnabled: Boolean = quantity > 0.0,
 ) {
+    if (wallet) {
+        WalletStepper(quantity, onMinus, onPlus, unit, onQuantity, minusEnabled)
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedIconButton(onClick = onMinus, enabled = minusEnabled) { Text("−", style = MaterialTheme.typography.titleMedium) }
         if (onQuantity != null && quantity > 0.0) {
@@ -470,6 +476,31 @@ internal fun QuantityStepper(
         } else {
             FilledIconButton(onClick = onPlus) { Text("+", style = MaterialTheme.typography.titleMedium) }
         }
+    }
+}
+
+/** [QuantityStepper] en Portefeuille : ronds doux, pastille en contour, et « + » plein tant que l'article n'y est pas. */
+@Composable
+private fun WalletStepper(quantity: Double, onMinus: () -> Unit, onPlus: () -> Unit, unit: String?, onQuantity: (() -> Unit)?, minusEnabled: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val soft = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+        containerColor = colors.surfaceContainerHighest, contentColor = colors.onSurface,
+        disabledContainerColor = colors.surfaceContainerHighest, disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.6f),
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        FilledIconButton(onClick = onMinus, enabled = minusEnabled, colors = soft, modifier = Modifier.size(38.dp)) { Text("−", style = MaterialTheme.typography.titleMedium) }
+        if (onQuantity != null && quantity > 0.0) {
+            Surface(onClick = onQuantity, shape = CircleShape, color = Color.Transparent, border = BorderStroke(1.5.dp, colors.onSurface), modifier = Modifier.padding(horizontal = 5.dp)) {
+                Text(unitLabel(quantity, unit) + " ▾", style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+            }
+        } else {
+            Text(
+                quantityText(quantity, null).orEmpty(), style = MaterialTheme.typography.titleSmall,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(min = 32.dp).padding(horizontal = 4.dp),
+            )
+        }
+        if (quantity > 0.0) FilledIconButton(onClick = onPlus, colors = soft, modifier = Modifier.size(38.dp)) { Text("+", style = MaterialTheme.typography.titleMedium) }
+        else FilledIconButton(onClick = onPlus, modifier = Modifier.size(38.dp)) { Text("+", style = MaterialTheme.typography.titleMedium) }
     }
 }
 
@@ -518,7 +549,7 @@ internal fun UnitDialog(title: String, quantity: Double, unit: String?, onDismis
 @Composable
 private fun OtherAislesHeader(text: String) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        HorizontalDivider(thickness = 2.dp)
+        if (!wallet) HorizontalDivider(thickness = 2.dp)
         Text(
             text,
             style = MaterialTheme.typography.titleSmall,
@@ -533,7 +564,15 @@ private fun OtherAislesHeader(text: String) {
  * comme `h3.group` sur la page web (0.6.7). [start] : 0 dans un contenu déjà décalé.
  */
 @Composable
-internal fun GroupHeader(text: String, start: androidx.compose.ui.unit.Dp = 16.dp) {
+internal fun GroupHeader(text: String, start: androidx.compose.ui.unit.Dp = 16.dp, aside: String? = null, strongAside: Boolean = true) {
+    // Portefeuille (0.7.0) : en gris, sans capitales, le complément (total, nombre) à droite.
+    if (wallet) {
+        Row(Modifier.fillMaxWidth().padding(start = start + 4.dp, end = start + 4.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            aside?.let { Aside(it, strongAside) }
+        }
+        return
+    }
     Text(
         text.uppercase(java.util.Locale.FRANCE),
         style = MaterialTheme.typography.labelMedium,

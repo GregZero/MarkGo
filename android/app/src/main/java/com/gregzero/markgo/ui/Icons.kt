@@ -1,5 +1,7 @@
 package com.gregzero.markgo.ui
 
+import com.gregzero.markgo.core.contrastRatio
+import com.gregzero.markgo.core.filledColors
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +89,14 @@ private fun IconShape.paths(): kotlin.collections.List<Path> = when (this) {
     IconShape.Product -> listOf(productRect())
 }
 
+/** Traits posés sur une icône pleine (style Portefeuille) : la bande, le bas du toit, le coin plié et les coches. */
+private fun IconShape.lines(): kotlin.collections.List<Path> = when (this) {
+    IconShape.Card -> listOf(Path().apply { moveTo(2f, 18f); lineTo(98f, 18f) })
+    IconShape.Store -> listOf(Path().apply { moveTo(8f, 22f); lineTo(92f, 22f) })
+    IconShape.List -> paths().drop(1)
+    IconShape.Product -> emptyList()
+}
+
 /** Surfaces à remplir avec la couleur de fond. */
 private fun IconShape.fills(): kotlin.collections.List<Path> = when (this) {
     IconShape.Card -> listOf(Path().apply { addRoundRect(RoundRect(0f, 0f, 100f, 80f, CornerRadius(12f))) })
@@ -120,9 +130,15 @@ fun OutlineIcon(
     height: Dp = 40.dp,
     bgColor: String? = null,
 ) {
-    val fill = parseColor(bgColor)
-    val stroke = parseColor(color) ?: MaterialTheme.colorScheme.onSurfaceVariant
-    val letterColor = parseColor(textColor) ?: stroke
+    // Portefeuille (0.7.0) : icône pleine, lettre et traits par-dessus ; gris neutre sans couleur choisie.
+    val solid = if (wallet) filledColors(color, textColor, bgColor) else null
+    val scheme = MaterialTheme.colorScheme
+    val fill = if (solid != null) parseColor(solid.fill) ?: scheme.secondary else parseColor(bgColor)
+    val stroke = if (solid != null) parseColor(solid.ink) ?: scheme.onSecondary else parseColor(color) ?: scheme.onSurfaceVariant
+    val letterColor = if (solid != null) stroke else parseColor(textColor) ?: stroke
+    // Un liseré pour une icône presque blanche ou presque noire, qui se perdrait sur le fond.
+    val edge = solid?.fill?.let { contrastRatio(it, "#FFFFFF") < 1.3 || contrastRatio(it, "#000000") < 1.5 } == true
+    val font = MaterialTheme.typography.bodyLarge.fontFamily.takeIf { solid != null }
     val label = iconLabel(name, iconText)
     val measurer = rememberTextMeasurer()
     val width = height * ((shape.width + STROKE) / (VIEW_HEIGHT + STROKE))
@@ -131,21 +147,24 @@ fun OutlineIcon(
         val style = Stroke(width = STROKE * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
         translate(STROKE / 2 * k, STROKE / 2 * k) {
             val matrix = Matrix().apply { scale(k, k) }
-            if (fill != null) {
+            // La photo d'un article remplit toute l'icône pleine.
+            val full = solid != null && photo != null && shape == IconShape.Product
+            if (fill != null && !full) {
                 shape.fills().forEach { p ->
                     p.transform(matrix)
                     drawPath(p, fill)
+                    if (edge) drawPath(p, scheme.onSurfaceVariant.copy(alpha = 0.6f), style = Stroke(2f * k))
                 }
             }
-            shape.paths().forEach { p ->
+            (if (solid != null) shape.lines() else shape.paths()).forEach { p ->
                 p.transform(matrix)
-                drawPath(p, stroke, style = style)
+                drawPath(p, stroke, alpha = if (solid != null) 0.75f else 1f, style = style)
             }
-            val inner = shape.inner
+            val inner = if (full) Inner(0f, 0f, 100f, 80f) else shape.inner
             if (photo != null) {
                 // Remplit la zone intérieure en recadrant l'image au centre.
                 val clip = Path().apply {
-                    addRoundRect(RoundRect(inner.x * k, inner.y * k, (inner.x + inner.w) * k, (inner.y + inner.h) * k, CornerRadius(6f * k)))
+                    addRoundRect(RoundRect(inner.x * k, inner.y * k, (inner.x + inner.w) * k, (inner.y + inner.h) * k, CornerRadius((if (full) 14f else 6f) * k)))
                 }
                 val target = inner.w / inner.h
                 val srcW: Int
@@ -169,7 +188,7 @@ fun OutlineIcon(
             } else {
                 val layout = measurer.measure(
                     label,
-                    TextStyle(color = letterColor, fontWeight = FontWeight.Bold, fontSize = ((shape.letterSize ?: fontSize(label, inner.w)) * k).toSp()),
+                    TextStyle(color = letterColor, fontFamily = font, fontWeight = FontWeight.Bold, fontSize = ((shape.letterSize ?: fontSize(label, inner.w)) * k).toSp()),
                 )
                 drawText(
                     layout,

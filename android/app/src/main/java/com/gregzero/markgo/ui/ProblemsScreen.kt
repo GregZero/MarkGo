@@ -10,15 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,7 +100,7 @@ fun ProblemsScreen(
                     Hint(stringResource(R.string.problems_files_hint))
                 }
                 items(snapshot.problems, key = { "p" + it.path }) { problem ->
-                    OutlinedCard(Modifier.fillMaxWidth()) {
+                    ToolCard {
                         Column(Modifier.padding(12.dp)) {
                             Text(problem.path, style = MaterialTheme.typography.labelMedium)
                             Text(problem.message, modifier = Modifier.padding(top = 4.dp))
@@ -158,7 +153,7 @@ private fun ConflictCard(
     LaunchedEffect(conflict) { detail = loadDetail(conflict) }
     val d = detail
 
-    OutlinedCard(Modifier.fillMaxWidth()) {
+    ToolCard {
         Column(Modifier.padding(12.dp)) {
             Text(title(snapshot, d), style = MaterialTheme.typography.titleMedium)
             Text(conflict.originalPath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

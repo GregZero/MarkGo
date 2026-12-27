@@ -1,5 +1,8 @@
 package com.gregzero.markgo.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.luminance
 import android.content.Intent
 import android.net.Uri
@@ -15,10 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -58,7 +58,7 @@ internal fun InfoField(label: String, value: String?, onClick: (() -> Unit)? = n
         if (onClick != null) {
             Text(value, style = externalLinkStyle(), modifier = Modifier.clickable(onClick = onClick))
         } else {
-            SelectionContainer { Text(value, style = MaterialTheme.typography.bodyLarge) }
+            SelectionContainer { Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = if (wallet) FontWeight.SemiBold else null) }
         }
     }
 }
@@ -98,7 +98,6 @@ fun StoreDetailScreen(
     }
     val lists = forStore.filter { (l, n) -> n > 0 || l.storeId == store.id }.keys.sortedBy { it.name.lowercase() }
     val usual = snapshot.activeProducts().count { it.storeId == store.id }
-    // Site web ou adresse : aussi une icône dans la barre du haut (0.6.25, demande de Greg).
     val site = webLink(store.address)
     val openAddress = {
         val target = site ?: ("geo:0,0?q=" + Uri.encode(store.address))
@@ -116,12 +115,6 @@ fun StoreDetailScreen(
                     )
                 },
                 actions = {
-                    if (!store.address.isNullOrBlank()) {
-                        IconButton(onClick = openAddress) {
-                            if (site != null) IconRes(R.drawable.ic_link, stringResource(R.string.action_open_link))
-                            else IconRes(R.drawable.ic_place, stringResource(R.string.action_open_map))
-                        }
-                    }
                     if (!readOnly) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
                 },
             )
@@ -133,15 +126,32 @@ fun StoreDetailScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            store.type?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             // Adresse : un appui l'ouvre dans l'application de cartes, ou dans le navigateur si c'est un site web.
-            InfoField(stringResource(R.string.store_address), store.address, openAddress)
-            InfoField(stringResource(R.string.store_notes), store.notes)
-            if (usual > 0) Text(pluralStringResource(R.plurals.store_products, usual, usual), style = MaterialTheme.typography.bodyMedium)
+            if (wallet) {
+                FieldsPanel(
+                    listOfNotNull(
+                        infoField(R.string.store_type, store.type),
+                        infoField(R.string.store_address, store.address, openAddress),
+                        infoField(R.string.store_notes, store.notes),
+                    ),
+                )
+            } else {
+                store.type?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                InfoField(stringResource(R.string.store_address), store.address, openAddress)
+                InfoField(stringResource(R.string.store_notes), store.notes)
+            }
+            if (usual > 0) Text(pluralStringResource(R.plurals.store_products, usual, usual), style = MaterialTheme.typography.bodyMedium, color = if (wallet) MaterialTheme.colorScheme.onSurfaceVariant else androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.padding(horizontal = if (wallet) 4.dp else 0.dp))
             if (cards.isNotEmpty()) {
                 Column {
                     GroupHeader(stringResource(R.string.store_detail_cards), start = 0.dp)
-                    cards.forEach { c ->
+                    if (wallet) {
+                        // La carte elle-même, en petit.
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            cards.forEach { c ->
+                                PlasticCard(c.plastic(snapshot), c.name, null, c.favorite, loadPhoto, Modifier.fillMaxWidth().height(82.dp), mini = true) { shape -> clip(shape).clickable { onOpenCard(c.id) } }
+                            }
+                        }
+                    } else cards.forEach { c ->
                         ListItem(
                             modifier = Modifier.clickable { onOpenCard(c.id) },
                             leadingContent = {
@@ -156,14 +166,13 @@ fun StoreDetailScreen(
             if (lists.isNotEmpty()) {
                 Column {
                     GroupHeader(stringResource(R.string.store_detail_lists), start = 0.dp)
-                    lists.forEach { l ->
+                    RowGroup(lists, 70.dp) { l ->
                         ListItem(
                             modifier = Modifier.clickable { onOpenList(l.id) },
                             leadingContent = { OutlineIcon(IconShape.List, l.name, null, height = 32.dp) },
                             headlineContent = { Text(l.name) },
                             supportingContent = forStore[l]?.takeIf { it > 0 }?.let { n -> { Text(pluralStringResource(R.plurals.store_list_items, n, n)) } },
                         )
-                        HorizontalDivider()
                     }
                 }
             }
@@ -171,7 +180,7 @@ fun StoreDetailScreen(
             if (recent.isNotEmpty()) {
                 Column {
                     GroupHeader(stringResource(R.string.recent_purchases), start = 0.dp)
-                    recent.forEach { c -> CheckoutRow(snapshot, c, loadPhoto) { onOpenCheckout(c.id) } }
+                    RowGroup(recent, 72.dp, divider = {}) { c -> CheckoutRow(snapshot, c, loadPhoto) { onOpenCheckout(c.id) } }
                 }
             }
         }
@@ -204,6 +213,23 @@ private fun FactsRow(f: com.gregzero.markgo.core.OffProduct) {
         }
         Text(stringResource(R.string.product_facts_source), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** Photo, marque, rayon et autres champs d'un article en Classique. */
+@Composable
+private fun ClassicProductFields(product: Product, snapshot: Snapshot, photo: String?, loadPhoto: PhotoLoader, onPhoto: () -> Unit) {
+    if (photo != null || product.brand != null) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Un appui sur la photo l'affiche en grand.
+            if (photo != null) PhotoThumb(photo, loadPhoto, Modifier.width(120.dp), 1f, true) { onPhoto() }
+            product.brand?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+    InfoField(stringResource(R.string.product_category), product.category)
+    InfoField(stringResource(R.string.product_barcode), product.barcode?.let { "${it.value} (${it.format})" })
+    InfoField(stringResource(R.string.product_unit), product.defaultUnit)
+    InfoField(stringResource(R.string.product_store), snapshot.store(product.storeId)?.name)
+    InfoField(stringResource(R.string.product_notes), product.notes)
 }
 
 /** Nombre de « Derniers achats » montrés sur les fiches magasin et article. */
@@ -248,19 +274,27 @@ fun ProductDetailScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (photo != null || product.brand != null) {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    // Un appui sur la photo l'affiche en grand.
-                    if (photo != null) PhotoThumb(photo, loadPhoto, Modifier.width(120.dp), 1f, true) { viewing = true }
-                    product.brand?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (wallet) {
+                // Portefeuille (0.7.0) : photo à gauche, marque et rayon à côté, le reste dans un second pavé.
+                val top = listOfNotNull(infoField(R.string.product_brand, product.brand), infoField(R.string.product_category, product.category))
+                if (photo != null) {
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        PhotoThumb(photo, loadPhoto, Modifier.width(124.dp), 1f, true) { viewing = true }
+                        FieldsPanel(top, Modifier.weight(1f))
+                    }
+                } else {
+                    FieldsPanel(top)
                 }
-            }
-            InfoField(stringResource(R.string.product_category), product.category)
-            InfoField(stringResource(R.string.product_barcode), product.barcode?.let { "${it.value} (${it.format})" })
-            InfoField(stringResource(R.string.product_unit), product.defaultUnit)
-            InfoField(stringResource(R.string.product_store), snapshot.store(product.storeId)?.name)
-            InfoField(stringResource(R.string.product_notes), product.notes)
-            facts?.takeIf { it.nutriScore != null || it.nova != null || it.additives.isNotEmpty() }?.let { FactsRow(it) }
+                FieldsPanel(
+                    listOfNotNull(
+                        infoField(R.string.product_barcode, product.barcode?.let { "${it.value} (${it.format})" }),
+                        infoField(R.string.product_unit, product.defaultUnit),
+                        infoField(R.string.product_store, snapshot.store(product.storeId)?.name),
+                        infoField(R.string.product_notes, product.notes),
+                    ),
+                )
+            } else ClassicProductFields(product, snapshot, photo, loadPhoto) { viewing = true }
+            facts?.takeIf { it.nutriScore != null || it.nova != null || it.additives.isNotEmpty() }?.let { f -> if (wallet) Panel { Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) { FactsRow(f) } } else FactsRow(f) }
             if (purchases.isNotEmpty()) {
                 val times = pluralStringResource(R.plurals.times, purchases.size, purchases.size)
                 Text(
@@ -272,7 +306,7 @@ fun ProductDetailScreen(
                 Column {
                     GroupHeader(stringResource(R.string.recent_purchases), start = 0.dp)
                     val format = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM yyyy", java.util.Locale.FRANCE)
-                    purchases.asReversed().take(RECENT_PURCHASES).forEach { p ->
+                    RowGroup(purchases.asReversed().take(RECENT_PURCHASES), 74.dp) { p ->
                         // Icône du magasin du passage (0.6.20, elle manquait).
                         val store = snapshot.store(p.storeId)
                         ListItem(
@@ -291,7 +325,6 @@ fun ProductDetailScreen(
                             supportingContent = listOfNotNull(snapshot.store(p.storeId)?.name, quantityText(p.quantity, null))
                                 .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
                         )
-                        HorizontalDivider()
                     }
                 }
             }

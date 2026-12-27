@@ -122,8 +122,6 @@
     <string name="photo_edit_short">Retoucher</string>
     <string name="photo_take_short">Reprendre</string>
     <string name="photo_pick_short">Remplacer</string>
-    <string name="action_open_link">Ouvrir le lien</string>
-    <string name="action_open_map">Voir sur la carte</string>
     <string name="scan_action">Scanner</string>
     <string name="scan_hint">Placez le code-barres dans le cadre</string>
     <string name="scan_permission_denied">MarkGo a besoin de la caméra pour scanner. Autorisez-la, ou saisissez le code à la main.</string>
@@ -256,6 +254,8 @@
     <string name="list_suggestions">À racheter :</string>
     <string name="list_empty_add">Liste vide. Ajoutez des articles avec + en haut.</string>
     <string name="list_other">Autres</string>
+    <string name="list_basket_title">Dans le panier</string>
+    <string name="list_paid_title">Déjà acheté</string>
     <string name="list_basket">Dans le panier (%1$d)</string>
     <string name="list_add_hint">Article ou code-barres</string>
     <string name="list_qty">Qté</string>
@@ -355,6 +355,11 @@
     <string name="theme_dynamic_hint">Android 12 et plus</string>
     <string name="theme_accent">Sinon, accent :</string>
     <string name="theme_accent_only">Couleur d\'accent :</string>
+    <string name="accent_ink">Noir</string>
+    <string name="style_title">Style</string>
+    <string name="style_wallet">Portefeuille</string>
+    <string name="style_classic">Classique</string>
+    <string name="theme_buttons">Couleur des boutons</string>
     <string name="accent_green">Vert</string>
     <string name="accent_blue">Bleu</string>
     <string name="accent_orange">Orange</string>
@@ -379,6 +384,8 @@
     <string name="layout_sections">Groupes</string>
     <string name="layout_browse">Parcourir (depuis une liste)</string>
     <string name="layout_toggle">Affichage : %1$s. Toucher pour passer en %2$s</string>
+    <string name="cards_favorites">Favoris</string>
+    <string name="cards_others">Autres</string>
     <string name="group_favorites">★ Favorites</string>
     <string name="group_no_store">Sans enseigne</string>
     <plurals name="count_cards">

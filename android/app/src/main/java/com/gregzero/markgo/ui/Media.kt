@@ -88,7 +88,8 @@ fun BarcodeImage(barcode: Barcode, modifier: Modifier = Modifier) {
             Text(
                 barcode.value,
                 color = Color.Black,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = if (wallet) MaterialTheme.typography.bodyLarge.fontFamily else FontFamily.Monospace,
+                fontWeight = if (wallet) FontWeight.SemiBold else null,
                 fontSize = if (bitmap == null) 26.sp else 16.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 6.dp),
@@ -145,7 +146,7 @@ fun PhotoThumb(
 ) {
     val image by produceState<ImageBitmap?>(null, hash) { value = load(hash, FULL_DECODE_SIDE) }
     Surface(
-        modifier = modifier.aspectRatio(aspect).clip(RoundedCornerShape(10.dp))
+        modifier = modifier.aspectRatio(aspect).clip(RoundedCornerShape(if (wallet) 14.dp else 10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {

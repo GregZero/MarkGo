@@ -16,13 +16,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -177,6 +174,7 @@ private fun LazyListScope.section(
     }
     itemsIndexed(entries, key = { _, e -> "$kind:${e.name}" }) { i, e ->
         var menu by remember { mutableStateOf(false) }
+        CategoryPanelRow(i, entries.size) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(e.name, style = MaterialTheme.typography.bodyLarge)
@@ -216,13 +214,20 @@ private fun LazyListScope.section(
                 }
             }
         }
-        HorizontalDivider(Modifier.padding(start = 16.dp))
+        if (!wallet) HorizontalDivider(Modifier.padding(start = 16.dp))
+        }
     }
     if (!readOnly) item(key = "a:$kind") {
         TextButton(onClick = { onDialog(CategoryDialog.Add(kind)) }, modifier = Modifier.padding(horizontal = 8.dp)) {
             Text(stringResource(R.string.category_add))
         }
     }
+}
+
+/** Ligne d'une catégorie, dans un pavé en Portefeuille. */
+@Composable
+private fun CategoryPanelRow(index: Int, count: Int, content: @Composable () -> Unit) {
+    if (wallet) PanelRow(index, count, 16.dp, content = content) else Column { content() }
 }
 
 @Composable

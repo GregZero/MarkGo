@@ -16,7 +16,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,7 +53,6 @@ fun CardDetailScreen(
     var fullscreen by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     var viewing by remember { mutableStateOf<String?>(null) }
-    // Site de la carte : aussi une icône dans la barre du haut (0.6.25, demande de Greg).
     val link = card.account?.url?.trim()?.takeUnless { it.isEmpty() }
     val openLink = { link?.let { runCatching { uriHandler.openUri(if ("://" in it) it else "https://$it") } }; Unit }
     if (fullscreen && card.barcode != null) {
@@ -68,7 +66,6 @@ fun CardDetailScreen(
                 card.name,
                 icon = { EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, photo(PhotoSlot.ICON), loadPhoto, height = 40.dp, bgColor = card.bgColor) },
                 actions = {
-                    if (link != null) IconButton(onClick = openLink) { IconRes(R.drawable.ic_link, stringResource(R.string.action_open_link)) }
                     if (!readOnly) {
                         IconButton(onClick = onToggleFavorite) {
                             IconRes(
@@ -92,31 +89,26 @@ fun CardDetailScreen(
             modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            store?.let { Text(it.name, style = MaterialTheme.typography.bodyLarge) }
-
-            card.barcode?.let { barcode ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    BarcodeImage(barcode, Modifier.fillMaxWidth().clickable { fullscreen = true })
-                    TextButton(onClick = { fullscreen = true }) { Text(stringResource(R.string.fullscreen_open)) }
-                }
+            if (wallet) {
+                // Portefeuille (0.7.0) : un ticket aux couleurs de la carte, puis les informations dans un pavé.
+                CardTicket(Plastic(card.color, card.textColor, card.bgColor, card.name, card.iconText, null), card.favorite, card.barcode) { fullscreen = true }
+                FieldsPanel(
+                    listOfNotNull(
+                        infoField(R.string.card_store, store?.name),
+                        infoField(R.string.store_type, store?.type ?: card.type.takeIf { store == null }),
+                        infoField(R.string.card_number, card.cardNumber),
+                        infoField(R.string.card_url, link, openLink),
+                        infoField(R.string.card_notes, card.notes),
+                    ),
+                )
+            } else {
+                ClassicCardFields(card, store, link, openLink) { fullscreen = true }
             }
-
-            Field(stringResource(R.string.card_number), card.cardNumber)
-            link?.let { url ->
-                Column {
-                    Text(stringResource(R.string.card_url), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        url,
-                        style = externalLinkStyle(),
-                        modifier = Modifier.clickable(onClick = openLink),
-                    )
-                }
-            }
-            Field(stringResource(R.string.card_notes), card.notes)
 
             val photos = listOfNotNull(photo(PhotoSlot.FRONT), photo(PhotoSlot.BACK))
             if (photos.isNotEmpty()) {
-                Text(stringResource(R.string.card_photos), style = MaterialTheme.typography.titleMedium)
+                if (wallet) GroupHeader(stringResource(R.string.card_photos), start = 0.dp)
+                else Text(stringResource(R.string.card_photos), style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     photos.forEach { hash -> PhotoThumb(hash, loadPhoto, Modifier.weight(1f)) { viewing = hash } }
                     if (photos.size == 1) Spacer(Modifier.weight(1f))
@@ -139,6 +131,32 @@ fun CardDetailScreen(
             },
         )
     }
+}
+
+/** Magasin, code-barres, numéro, lien et notes en Classique. */
+@Composable
+private fun ClassicCardFields(card: Card, store: Store?, link: String?, openLink: () -> Unit, onFullscreen: () -> Unit) {
+    store?.let { Text(it.name, style = MaterialTheme.typography.bodyLarge) }
+
+    card.barcode?.let { barcode ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BarcodeImage(barcode, Modifier.fillMaxWidth().clickable { onFullscreen() })
+            TextButton(onClick = { onFullscreen() }) { Text(stringResource(R.string.fullscreen_open)) }
+        }
+    }
+
+    Field(stringResource(R.string.card_number), card.cardNumber)
+    link?.let { url ->
+        Column {
+            Text(stringResource(R.string.card_url), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                url,
+                style = externalLinkStyle(),
+                modifier = Modifier.clickable(onClick = openLink),
+            )
+        }
+    }
+    Field(stringResource(R.string.card_notes), card.notes)
 }
 
 @Composable

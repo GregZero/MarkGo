@@ -399,7 +399,8 @@
     );
     // Contour blanc sur fond vert (0.6.10).
     const pharmacy = await card({ name: "Pharmacie des Halles", barcode: { value: ean("9638507"), format: "EAN_8" }, color: "#FFFFFF", bgColor: "#388E3C", type: "Santé" });
-    const bakeryCard = await card({ name: "Boulangerie Martin", storeId: bakery.id, cardNumber: "0815", color: "#F57C00", notes: "10 tampons = 1 baguette" });
+    // Deuxième favorite (0.7.0) : montre la pile des favorites du style Portefeuille.
+    const bakeryCard = await card({ name: "Boulangerie Martin", storeId: bakery.id, cardNumber: "0815", color: "#F57C00", favorite: true, notes: "10 tampons = 1 baguette" });
 
     // Articles, listes et historique (0.5.0, complétés en 0.5.1) : tous les modules ont des exemples.
     const product = (name, fields) => core.save(folder, "products", core.create({ name, ...fields, demo: true }));

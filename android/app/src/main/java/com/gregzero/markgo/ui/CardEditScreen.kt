@@ -37,7 +37,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -347,6 +346,12 @@ private fun NewStoreDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
     )
 }
 
+/** Menu « Prendre une photo / Choisir une image », encadré comme les autres en Portefeuille. */
+@Composable
+private fun PhotoMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    if (wallet) FramedMenu(expanded, onDismiss, content) else DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, content = content)
+}
+
 /** Emplacement de photo : prise de vue ou choix d'une image, et retrait. */
 @Composable
 internal fun PhotoSlot(
@@ -410,7 +415,7 @@ internal fun PhotoSlot(
                     )
                 }
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            PhotoMenu(menu, { menu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.photo_take)) }, onClick = {
                     menu = false
                     cameraPermission.launch(Manifest.permission.CAMERA)
@@ -532,7 +537,7 @@ internal fun IconEditor(
             singleLine = true,
             modifier = Modifier.weight(1f),
         )
-        PhotoSlot(stringResource(R.string.icon_photo), draft.iconPhoto, loadPhoto, onAddIconPhoto, Modifier.width(88.dp).padding(top = 8.dp), aspect = 88f / 56f, caption = false) {
+        PhotoSlot(stringResource(R.string.icon_photo), draft.iconPhoto, loadPhoto, onAddIconPhoto, Modifier.width(88.dp).padding(top = labelSpace()), aspect = 88f / 56f, caption = false) {
             onChange(IconDraft(draft.color, draft.textColor, draft.iconText, it, draft.bgColor))
         }
     }
@@ -560,9 +565,11 @@ internal fun ColorEditor(
     }
     val picker = rememberPhotoPicker { uri -> onExtractColors?.invoke(PhotoSource.Picked(uri), ::applyColors) }
     SectionTitle(stringResource(R.string.color_title))
-    Column(Modifier.fillMaxWidth().border(1.dp, softAccent(), RoundedCornerShape(12.dp))) {
+    Column(if (wallet) Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, PANEL_SHAPE) else Modifier.fillMaxWidth().border(1.dp, softAccent(), RoundedCornerShape(12.dp))) {
         ColorLine(stringResource(R.string.color_outline), draft.color, stringResource(R.string.edit_no_color)) { picking = 0 }
+        if (wallet) PanelLine(16.dp)
         ColorLine(stringResource(R.string.color_letter), draft.textColor, stringResource(R.string.edit_text_color_same)) { picking = 1 }
+        if (wallet) PanelLine(16.dp)
         ColorLine(stringResource(R.string.color_background), draft.bgColor, stringResource(R.string.edit_bg_none)) { picking = 2 }
     }
     if (onExtractColors != null) {
@@ -572,7 +579,7 @@ internal fun ColorEditor(
                 onClick = { if (colorPhoto != null) onExtractColors(PhotoSource.Existing(colorPhoto), ::applyColors) else fromPhotoMenu = true },
                 modifier = Modifier.fillMaxWidth(),
             )
-            DropdownMenu(expanded = fromPhotoMenu, onDismissRequest = { fromPhotoMenu = false }) {
+            PhotoMenu(fromPhotoMenu, { fromPhotoMenu = false }) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.photo_take)) }, onClick = { fromPhotoMenu = false; picker.take() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.photo_pick)) }, onClick = { fromPhotoMenu = false; picker.pick() })
             }

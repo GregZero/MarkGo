@@ -18,13 +18,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -147,19 +144,16 @@ fun CheckoutDialog(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 androidx.compose.material3.OutlinedIconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(48.dp),
-                    border = androidx.compose.foundation.BorderStroke(2.dp, CANCEL_RED),
-                ) { IconRes(R.drawable.ic_close, stringResource(R.string.cancel), CANCEL_RED) }
-                androidx.compose.material3.FilledIconButton(onClick = { onConfirm(storeId, parseEuros(total), otherItems, ticket) }, modifier = Modifier.size(48.dp)) {
+                    modifier = Modifier.size(if (wallet) 54.dp else 48.dp),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, alertColor()),
+                ) { IconRes(R.drawable.ic_close, stringResource(R.string.cancel), alertColor()) }
+                androidx.compose.material3.FilledIconButton(onClick = { onConfirm(storeId, parseEuros(total), otherItems, ticket) }, modifier = Modifier.size(if (wallet) 54.dp else 48.dp)) {
                     IconRes(R.drawable.ic_check, stringResource(R.string.checkout_confirm))
                 }
             }
         },
     )
 }
-
-/** Rouge de la croix d'annulation (0.6.21), le même que la flèche retour d'une fiche modifiée. */
-private val CANCEL_RED = androidx.compose.ui.graphics.Color(0xFFD32F2F)
 
 /** Saisie de « Passer en caisse » (magasin, total, articles hors liste, ticket), gardée hors de la fenêtre (0.6.21). */
 class CheckoutDraft(storeId: String?) {
@@ -204,13 +198,15 @@ internal fun LazyListScope.checkoutHistory(
         val ticket = snapshot.photo(MarkGoFolder.CHECKOUTS, c.id, Slot.TICKET)
         return Entry(
             key = c.id,
-            title = if (byStore) day(c.at) else listOfNotNull(day(c.at), store?.name).joinToString(" · "),
+            // Portefeuille (0.7.0) : l'enseigne d'abord, la date dessous, le montant à droite.
+            title = if (byStore) day(c.at) else if (style.wallet) store?.name ?: c.listName ?: noStore else listOfNotNull(day(c.at), store?.name).joinToString(" · "),
             subtitle = listOfNotNull(
                 itemsLabel(c.items.size) + if (c.otherItems) " +" else "",
-                c.total?.let(::euros),
+                c.total?.let(::euros).takeUnless { style.wallet },
                 ticketLabel.takeIf { ticket != null },
                 c.listName,
-            ).joinToString(" · "),
+            ).joinToString(" · ").let { if (style.wallet && !byStore) day(c.at) + "\n" + it else it },
+            aside = if (style.wallet) c.total?.let(::euros) else null,
             icon = { h ->
                 if (store != null) {
                     EntityIcon(
@@ -226,9 +222,11 @@ internal fun LazyListScope.checkoutHistory(
             onClick = { onOpen(c.id) },
         )
     }
+    val totals = mutableMapOf<String, String>()
     fun title(name: String, group: List<Checkout>): String {
         val sum = group.mapNotNull { it.total }.sum()
-        return if (sum > 0) "$name · ${euros(sum)}" else name
+        if (sum > 0) totals[name] = euros(sum)
+        return name
     }
     val groups = if (byStore) {
         all.groupBy { snapshot.store(it.storeId)?.name.orEmpty() }.toList()
@@ -238,7 +236,7 @@ internal fun LazyListScope.checkoutHistory(
         all.groupBy { MONTH_FORMAT.format(it.at.atZone(ZoneId.systemDefault())).replaceFirstChar { c -> c.uppercase() } }.toList()
             .map { (month, g) -> title(month, g) to g.map(::entry) }
     }
-    entries("checkouts", groups, style, { pluralStringResource(R.plurals.count_checkouts, it, it) }, headers = true, expandAll = q.isNotEmpty())
+    entries("checkouts", groups, style, { pluralStringResource(R.plurals.count_checkouts, it, it) }, headers = true, expandAll = q.isNotEmpty(), asides = totals)
 }
 
 /** Une ligne d'historique : date, magasin ; articles, total, ticket. */
@@ -248,7 +246,7 @@ internal fun CheckoutRow(snapshot: Snapshot, c: Checkout, loadPhoto: PhotoLoader
     val hasTicket = snapshot.photo(MarkGoFolder.CHECKOUTS, c.id, Slot.TICKET) != null
     val detail = listOfNotNull(
         pluralStringResource(R.plurals.checkout_items, c.items.size, c.items.size) + if (c.otherItems) " +" else "",
-        c.total?.let(::euros),
+        c.total?.let(::euros).takeUnless { wallet },
         stringResource(R.string.checkout_ticket_short).takeIf { hasTicket },
         c.listName,
     ).joinToString(" · ")
@@ -264,10 +262,11 @@ internal fun CheckoutRow(snapshot: Snapshot, c: Checkout, loadPhoto: PhotoLoader
                 OutlineIcon(IconShape.List, c.listName ?: "?", null, height = 36.dp)
             }
         },
-        headlineContent = { Text(listOfNotNull(day(c.at), store?.name).joinToString(" · ")) },
+        headlineContent = { Text(listOfNotNull(day(c.at), store?.name.takeUnless { wallet }).joinToString(" · ")) },
         supportingContent = { Text(detail) },
+        trailingContent = if (wallet) c.total?.let { { Aside(euros(it)) } } else null,
     )
-    HorizontalDivider(Modifier.padding(start = 72.dp))
+    if (!wallet) HorizontalDivider(Modifier.padding(start = 72.dp))
 }
 
 /**
@@ -376,7 +375,7 @@ fun CheckoutScreen(
                 readOnly = readOnly, modifier = Modifier.fillMaxWidth(),
             )
             GroupHeader(pluralStringResource(R.plurals.checkout_items, items.size, items.size), start = 0.dp)
-            items.forEachIndexed { i, item ->
+            RowGroup(items.withIndex().toList(), 14.dp) { (i, item) ->
                 ListItem(
                     headlineContent = { Text(name(item)) },
                     supportingContent = listOfNotNull(snapshot.product(item.productId)?.brand, item.unit, item.notes)
@@ -387,7 +386,6 @@ fun CheckoutScreen(
                         { QuantityStepper(item.quantity ?: 1.0, onMinus = { setQuantity(i, (item.quantity ?: 1.0) - 1) }, onPlus = { setQuantity(i, (item.quantity ?: 1.0) + 1) }) }
                     },
                 )
-                HorizontalDivider()
             }
             if (!readOnly) {
                 // Ajout une fois rentré (demande de Greg) : depuis le catalogue, ou en texte libre.

@@ -12,11 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,7 +69,7 @@ fun PerfScreen(snapshot: Snapshot, onBack: () -> Unit) {
             }
             if (stats.isEmpty()) item { Text(stringResource(R.string.perf_empty)) }
             items(stats.entries.toList(), key = { it.key }) { (name, s) ->
-                OutlinedCard(Modifier.fillMaxWidth()) {
+                ToolCard {
                     Column(Modifier.padding(12.dp)) {
                         Text(name, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

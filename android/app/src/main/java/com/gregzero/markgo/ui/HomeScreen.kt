@@ -20,10 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.MaterialTheme
@@ -35,8 +32,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -185,11 +180,13 @@ fun HomeScreen(
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(tab) { searching = false; query = ""; filter = null }
 
+    // Portefeuille (0.7.0) : le nom de l'onglet en grand, avec ses boutons (catégories, affichage), sous la barre du haut.
+    val titled = wallet
     Scaffold(
         topBar = {
           // Barre du haut légèrement grisée, comme la barre d'onglets du bas (0.6.20, demande de Greg).
           Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
-            TopAppBar(
+            androidx.compose.material3.TopAppBar(
                 colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 title = {
                     // Logo (0.6.11) à la place du titre, sans agrandir la barre ; version en petit à droite.
@@ -206,17 +203,14 @@ fun HomeScreen(
                 actions = {
                     // Catégories (rayons, types de magasin) : étiquette à gauche de la loupe dans l'onglet Articles,
                     // plus dans le menu ⋮ (0.6.16, demande de Greg).
-                    if (tab == Tab.Products) {
+                    if (tab == Tab.Products && !titled) {
                         IconButton(onClick = actions.onOpenCategories) { IconRes(R.drawable.ic_tag, stringResource(R.string.categories_menu)) }
                     }
                     IconButton(onClick = { searching = !searching; if (!searching) { query = ""; filter = null } }) {
                         IconRes(R.drawable.ic_search, stringResource(R.string.search_open), if (searching) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified)
                     }
                     // Affichage de l'onglet : chaque appui passe au suivant (0.6.9, demande de Greg).
-                    val screen = tab.layoutScreen
-                    LayoutToggle(actions.layouts[screen] ?: BrowseLayout.ROWS, if (tab == Tab.Cards) R.string.layout_sorted else R.string.layout_sections) {
-                        actions.onSetLayout(screen, it)
-                    }
+                    if (!titled) TabLayoutToggle(tab, actions)
                     Box {
                         IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.action_more)) }
                         // Menu ⋮ réorganisé (0.6.12, demande de Greg) : l'usage courant en haut, puis deux sous-menus.
@@ -285,6 +279,10 @@ fun HomeScreen(
           }
         },
         bottomBar = {
+            if (titled) {
+                WalletTabBar(tab, actions.tabNames, actions.bigTabIcons, actions.onSelectTab)
+                return@Scaffold
+            }
             // Icônes seules par défaut (0.6.24, demande de Greg) : barre moins haute, nom gardé pour les lecteurs d'écran.
             val insets = androidx.compose.material3.NavigationBarDefaults.windowInsets
             val bottom = with(androidx.compose.ui.platform.LocalDensity.current) { insets.getBottom(this).toDp() }
@@ -340,6 +338,8 @@ fun HomeScreen(
             neverOpened = stringResource(R.string.never_opened),
             noType = stringResource(R.string.type_none),
             progress = { done, total -> resources.getString(R.string.list_progress, done, total) },
+            cardFavorites = stringResource(R.string.cards_favorites),
+            cardOthers = stringResource(R.string.cards_others),
         )
         // Groupes ouverts par onglet (affichage Groupes).
         var open by remember { mutableStateOf(mapOf<String, Set<String>>()) }
@@ -353,12 +353,22 @@ fun HomeScreen(
                 onToggle = { g -> val cur = open[scope].orEmpty(); open = open + (scope to (if (g in cur) cur - g else cur + g)) },
                 // Réglé pour chaque onglet (0.6.19, demande de Greg).
                 compact = if (scope == "cards") actions.cardDisplay.compact else display(scope).compact,
+                wallet = titled,
+                stack = maxWidth < 600.dp,
             )
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 88.dp),
             ) {
                 item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { banners() } }
+                if (titled) item(key = "title") {
+                    PageTitle(stringResource(tab.label)) {
+                        if (tab == Tab.Products) {
+                            TitleButton { IconButton(onClick = actions.onOpenCategories) { IconRes(R.drawable.ic_tag, stringResource(R.string.categories_menu)) } }
+                        }
+                        TitleButton { TabLayoutToggle(tab, actions) }
+                    }
+                }
                 when (tab) {
                     Tab.Cards -> cards(snapshot, history, query, filter, actions.cardDisplay, actions.onSetCardDisplay, style("cards"), labels, actions.onOpenCard, actions.onEditCard.takeUnless { readOnly })
                     Tab.Stores -> stores(snapshot, query, filter, style("stores"), display("stores").info, labels, actions.onOpenStore, actions.onEditStore.takeUnless { readOnly })
@@ -429,6 +439,15 @@ fun HomeScreen(
     }
 }
 
+/** Affichage de l'onglet : chaque appui passe au suivant (0.6.9, demande de Greg). */
+@Composable
+private fun TabLayoutToggle(tab: Tab, actions: HomeActions) {
+    val screen = tab.layoutScreen
+    LayoutToggle(actions.layouts[screen] ?: BrowseLayout.ROWS, if (tab == Tab.Cards) R.string.layout_sorted else R.string.layout_sections) {
+        actions.onSetLayout(screen, it)
+    }
+}
+
 private fun LazyListScope.empty(text: Int) = item {
     Text(
         stringResource(text),
@@ -491,6 +510,7 @@ private fun LazyListScope.cards(
             },
             photo = snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.FRONT) ?: snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON),
             wide = true,
+            plastic = if (style.wallet) card.plastic(snapshot) else null,
             star = card.favorite,
             onClick = { onOpen(card.id) },
             onLongClick = onEdit?.let { { it(card.id) } },
@@ -508,7 +528,7 @@ private fun LazyListScope.cards(
                 }
             }
         }
-        val rows = EntriesStyle(BrowseLayout.ROWS, style.columns, style.loadPhoto, style.open, style.onToggle, style.compact)
+        val rows = EntriesStyle(BrowseLayout.ROWS, style.columns, style.loadPhoto, style.open, style.onToggle, style.compact, style.wallet)
         val groups = when (display.sort) {
             CardSort.USED -> listOf("" to cards.sortedWith(compareByDescending<MarkGoCard> { history.opens[it.id]?.count ?: 0 }.thenBy { it.name.lowercase() }))
             CardSort.RECENT -> listOf("" to cards.sortedWith(compareByDescending<MarkGoCard> { history.opens[it.id]?.last ?: java.time.Instant.EPOCH }.thenBy { it.name.lowercase() }))
@@ -522,6 +542,12 @@ private fun LazyListScope.cards(
         entries("cards", groups.map { (t, g) -> t to g.map(::entry) }, rows, { cardsCount(it) }, headers = true)
         return
     }
+    if (style.wallet) {
+        // Portefeuille : « Favoris » et « Autres » en titres, dès qu'il y a des favorites.
+        val (stars, rest) = cards.partition { it.favorite }
+        entries("cards", listOf(labels.cardFavorites to stars.map(::entry), (if (stars.isEmpty()) "" else labels.cardOthers) to rest.map(::entry)).filter { it.second.isNotEmpty() }, style, { cardsCount(it) }, headers = true)
+        return
+    }
     // Favorites puis les autres, avec une légère séparation entre les deux (0.6.10, demande de Greg).
     val (favorites, others) = cards.partition { it.favorite }
     val groups = listOfNotNull(
@@ -531,6 +557,9 @@ private fun LazyListScope.cards(
     )
     entries("cards", groups, style, { cardsCount(it) })
 }
+
+/** Apparence d'une carte pleine (style Portefeuille). */
+internal fun MarkGoCard.plastic(snapshot: Snapshot) = Plastic(color, textColor, bgColor, name, iconText, snapshot.photo(MarkGoFolder.CARDS, id, PhotoSlot.ICON))
 
 /**
  * Recherche d'un onglet (0.6.11) : texte, et filtre par type de magasin (cartes, magasins) ou par rayon (articles).
@@ -583,6 +612,8 @@ private class HomeLabels(
     val opened: (Int) -> String,
     val neverOpened: String,
     val noType: String,
+    val cardFavorites: String,
+    val cardOthers: String,
 )
 
 private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String?, style: EntriesStyle, info: Boolean, labels: HomeLabels, onOpen: (String) -> Unit, onEdit: ((String) -> Unit)?) {
@@ -673,6 +704,7 @@ private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: Entrie
             subtitle = (listOfNotNull(labels.demo.takeIf { list.demo }) + if (info) listOfNotNull(snapshot.store(list.storeId)?.name, labels.progress(items.count { it.checked }, items.size)) else emptyList())
                 .joinToString(" · "),
             icon = { h -> OutlineIcon(IconShape.List, list.name, null, height = h) },
+            progress = if (style.wallet && info) items.count { it.checked }.toFloat() / items.size.coerceAtLeast(1) else null,
             onClick = { onOpen(list.id) },
             onLongClick = onEdit?.let { { it(list.id) } },
         )
@@ -692,7 +724,8 @@ private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: Entrie
             TextButton(onClick = { open = !open }, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text((if (open) "▾ " else "▸ ") + stringResource(R.string.lists_archived, archived.size))
             }
-            if (open) Column { archived.forEach { EntryRow(entry(it), 40.dp) } }
+            if (open && style.wallet) Column { archived.forEachIndexed { i, l -> PanelRow(i, archived.size, 78.dp) { EntryRow(entry(l), 40.dp, divider = false) } } }
+            else if (open) Column { archived.forEach { EntryRow(entry(it), 40.dp) } }
         }
     }
 }
