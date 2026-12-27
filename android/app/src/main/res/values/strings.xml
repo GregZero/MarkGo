@@ -358,6 +358,7 @@
     <string name="accent_ink">Noir</string>
     <string name="style_title">Style</string>
     <string name="style_wallet">Portefeuille</string>
+    <string name="style_precision">Précision</string>
     <string name="style_classic">Classique</string>
     <string name="theme_buttons">Couleur des boutons</string>
     <string name="accent_green">Vert</string>
@@ -492,6 +493,10 @@
     <!-- Passage en caisse et historique des courses (0.6.15) -->
     <string name="checkout_action">Passer en caisse</string>
     <string name="crop_resolution">Résolution :</string>
+    <plurals name="count_purchases">
+        <item quantity="one">%1$d achat</item>
+        <item quantity="other">%1$d achats</item>
+    </plurals>
     <plurals name="count_checkouts">
         <item quantity="one">%d passage</item>
         <item quantity="other">%d passages</item>

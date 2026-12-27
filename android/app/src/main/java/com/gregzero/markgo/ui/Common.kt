@@ -3,6 +3,7 @@ package com.gregzero.markgo.ui
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -110,11 +112,11 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
     )
 }
 
-/** Cadre des champs compacts : contour arrondi, ou pavé plein en Portefeuille (0.7.0). */
+/** Cadre des champs compacts : contour arrondi, ou pavé plein en Portefeuille (0.7.0), au trait fin en Précision. */
 @Composable
 private fun Modifier.compactField(): Modifier {
     val colors = MaterialTheme.colorScheme
-    return if (wallet) heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(colors.surface)
+    return if (wallet) heightIn(min = 46.dp).clip(buttonShape).background(colors.surface).panelBorder()
     else heightIn(min = 40.dp).border(1.dp, colors.outline, RoundedCornerShape(20.dp))
 }
 
@@ -190,7 +192,8 @@ fun FramedMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable an
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = onDismiss,
-                shape = PANEL_SHAPE,
+                shape = panelShape,
+                border = if (precision) androidx.compose.foundation.BorderStroke(1.dp, colors.outlineVariant) else null,
                 containerColor = if (colors.background.luminance() > 0.5f) colors.surface else colors.background,
                 shadowElevation = 12.dp,
                 content = content,
@@ -229,10 +232,10 @@ private fun accentInk(): Color = if (wallet) MaterialTheme.colorScheme.onPrimary
 @Composable
 fun BackButton(onBack: () -> Unit, alert: Boolean = false) {
     val colors = MaterialTheme.colorScheme
-    androidx.compose.material3.IconButton(onClick = onBack) {
+    BarIconButton(onClick = onBack) {
         // Rouge tant que la fiche a des modifications non enregistrées (0.6.17, demande de Greg).
         Box(
-            Modifier.size(if (wallet) 40.dp else 34.dp).background(if (alert) alertColor() else colors.primary, androidx.compose.foundation.shape.CircleShape),
+            Modifier.size(if (wallet) 40.dp else 34.dp).background(if (alert) alertColor() else colors.primary, dotShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -253,15 +256,14 @@ fun BackButton(onBack: () -> Unit, alert: Boolean = false) {
 @Composable
 fun DetailTopBar(name: String, icon: @Composable () -> Unit, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     val type = MaterialTheme.typography
-    androidx.compose.material3.TopAppBar(
-        colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    BandTopBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 icon()
                 // Un nom long passe sur plusieurs lignes, en plus petit, sans agrandir la barre.
                 Text(
                     name,
-                    style = if (wallet) type.titleMedium.copy(fontSize = 18.sp) else if (name.length <= 14) type.titleLarge else if (name.length <= 36) type.titleMedium else type.titleSmall,
+                    style = if (wallet) type.titleMedium.copy(fontSize = if (name.length <= 14) 18.sp else 16.sp, lineHeight = 20.sp) else if (name.length <= 14) type.titleLarge else if (name.length <= 36) type.titleMedium else type.titleSmall,
                     maxLines = if (name.length <= 36) 2 else 3,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 12.dp),
@@ -293,7 +295,7 @@ fun DetailButtons(
     // Le Scaffold tient déjà compte de la barre de navigation du système.
     val aboveKeyboard = if (onSave == null) Modifier else Modifier.windowInsetsPadding(ime.exclude(androidx.compose.foundation.layout.WindowInsets.navigationBars))
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).then(aboveKeyboard),
+        Modifier.fillMaxWidth().padding(horizontal = edge).then(aboveKeyboard),
         verticalAlignment = Alignment.Bottom,
     ) {
         if (!typing) {
@@ -315,7 +317,7 @@ fun DetailButtons(
             val saveColor = if (alert) readyColor() else colors.surfaceContainerHighest
             val saveIcon = if (alert) onStateColor() else colors.onSurfaceVariant
             if (typing) {
-                androidx.compose.material3.SmallFloatingActionButton(onSave, shape = round, containerColor = saveColor, contentColor = saveIcon, content = icon)
+                androidx.compose.material3.SmallFloatingActionButton(onSave, shape = if (precision) buttonShape else round, containerColor = saveColor, contentColor = saveIcon, content = icon)
             } else {
                 FloatingActionButton(onSave, shape = round, containerColor = saveColor, contentColor = saveIcon, content = icon)
             }
@@ -431,9 +433,15 @@ fun OutlinedTextField(
     if (wallet) {
         // Portefeuille : champ plein, sans contour, le libellé en petit dedans.
         val none = Color.Transparent
+        val weight = nameWeight
+        val style = textStyle.copy(fontWeight = textStyle.fontWeight?.takeIf { it > weight } ?: weight)
+        if (precision) {
+            LinedTextField(value, onValueChange, modifier, readOnly, style, label, placeholder, trailingIcon, suffix, supportingText, isError, keyboardOptions, singleLine, minLines)
+            return
+        }
         androidx.compose.material3.TextField(
             value = value, onValueChange = onValueChange, modifier = modifier, readOnly = readOnly,
-            textStyle = textStyle.copy(fontWeight = textStyle.fontWeight?.takeIf { it > FontWeight.SemiBold } ?: FontWeight.SemiBold),
+            textStyle = style,
             label = label, placeholder = placeholder, trailingIcon = trailingIcon, suffix = suffix, supportingText = supportingText,
             isError = isError, keyboardOptions = keyboardOptions, singleLine = singleLine, minLines = minLines,
             shape = RoundedCornerShape(14.dp),
@@ -470,9 +478,56 @@ fun OutlinedTextField(
     )
 }
 
+/**
+ * [OutlinedTextField] en Précision (0.7.1) : pavé au trait fin, souligné à la couleur des boutons. Le champ de Material ne
+ * permet pas de changer son cadre : même contenu, avec un cadre dessiné ici.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun LinedTextField(
+    value: String, onValueChange: (String) -> Unit, modifier: Modifier, readOnly: Boolean, textStyle: androidx.compose.ui.text.TextStyle, label: @Composable (() -> Unit)?,
+    placeholder: @Composable (() -> Unit)?, trailingIcon: @Composable (() -> Unit)?, suffix: @Composable (() -> Unit)?, supportingText: @Composable (() -> Unit)?, isError: Boolean,
+    keyboardOptions: KeyboardOptions, singleLine: Boolean, minLines: Int,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val defaults = androidx.compose.material3.TextFieldDefaults
+    val shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+    val underline = if (isError) scheme.error else scheme.primary
+    BasicTextField(
+        value = value, onValueChange = onValueChange, readOnly = readOnly, textStyle = textStyle.copy(color = if (textStyle.color == Color.Unspecified) scheme.onSurface else textStyle.color), cursorBrush = SolidColor(underline),
+        keyboardOptions = keyboardOptions, interactionSource = source, singleLine = singleLine, minLines = minLines,
+        modifier = modifier.defaultMinSize(defaults.MinWidth, defaults.MinHeight),
+        decorationBox = { inner ->
+            defaults.DecorationBox(
+                value = value, innerTextField = inner, enabled = true, singleLine = singleLine, visualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+                interactionSource = source, isError = isError, label = label, placeholder = placeholder, trailingIcon = trailingIcon, suffix = suffix, supportingText = supportingText,
+                contentPadding = if (label == null) defaults.contentPaddingWithoutLabel(start = 12.dp, end = 12.dp) else defaults.contentPaddingWithLabel(start = 12.dp, end = 12.dp),
+                colors = defaults.colors(
+                    focusedLabelColor = scheme.onSurfaceVariant, unfocusedLabelColor = scheme.onSurfaceVariant,
+                    focusedTrailingIconColor = scheme.onSurface, unfocusedTrailingIconColor = scheme.onSurface,
+                ),
+                container = {
+                    Box(
+                        Modifier.background(scheme.surface, shape).border(1.dp, scheme.outlineVariant, shape).drawWithContent {
+                            drawContent()
+                            val h = 2.dp.toPx()
+                            drawRect(underline, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h), size = androidx.compose.ui.geometry.Size(size.width, h))
+                        },
+                    )
+                },
+            )
+        },
+    )
+}
+
 /** Titre d'une partie d'un écran de modification, en accent (0.6.25). */
 @Composable
 fun SectionTitle(text: String) {
+    if (precision) {
+        Text(text, style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp), modifier = Modifier.padding(top = 4.dp))
+        return
+    }
     if (wallet) {
         GroupHeader(text, start = 0.dp)
         return
@@ -490,9 +545,10 @@ fun AccentButton(
     @DrawableRes icon: Int? = null,
 ) {
     if (wallet) {
-        WalletButton(onClick, modifier, enabled, primary = false) {
+        // « Open Food Facts » doit tenir sur une ligne dans une demi-largeur de téléphone.
+        WalletButton(onClick, modifier, enabled, primary = false, side = 8.dp) {
             if (icon != null) Icon(painterResource(icon), null, Modifier.padding(end = 6.dp).size(18.dp))
-            Text(text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(text, style = androidx.compose.material3.LocalTextStyle.current.copy(fontSize = 13.5.sp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
         return
     }
@@ -520,8 +576,10 @@ fun ScanFieldButton(onClick: () -> Unit) {
     androidx.compose.material3.FilledTonalIconButton(
         onClick = onClick,
         modifier = Modifier.padding(start = 8.dp, top = labelSpace()).size(56.dp),
-        shape = RoundedCornerShape(if (wallet) 14.dp else 16.dp),
-        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer),
+        shape = if (wallet) buttonShape else RoundedCornerShape(16.dp),
+        colors = androidx.compose.material3.IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = if (precision) colors.primary else colors.primaryContainer, contentColor = if (precision) colors.onPrimary else colors.onPrimaryContainer,
+        ),
     ) { IconRes(R.drawable.ic_scan, androidx.compose.ui.res.stringResource(R.string.scan_action)) }
 }
 

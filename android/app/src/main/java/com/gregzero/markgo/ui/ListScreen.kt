@@ -207,29 +207,35 @@ fun ListScreen(
                 // Barre du haut (0.6.16, demande de Greg) : [Passer en caisse (n)] [carte du magasin] [loupe] [⋮], le menu
                 // restant fixe et à droite comme sur les autres écrans.
                 actions = {
+                    // Quatre icônes : un peu plus serrées, pour que le nom de la liste reste lisible sur un petit téléphone.
+                    val touch = if (wallet) 40.dp else androidx.compose.material3.LocalMinimumInteractiveComponentSize.current
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides touch) {
                     // Préparation / En course : un caddie discret à côté de la loupe (0.6.22, demande de Greg) ; coché = En course.
                     if (!list.archived) {
-                        IconButton(onClick = { actions.onSetShopping(!shopping) }) {
-                            IconRes(
+                        BarIconButton(onClick = { actions.onSetShopping(!shopping) }) {
+                            ToggleIcon(
+                                shopping,
                                 if (shopping) R.drawable.ic_cart_on else R.drawable.ic_cart_off,
                                 stringResource(if (shopping) R.string.list_mode_shopping_on else R.string.list_mode_shopping_off),
-                                if (shopping) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified,
                             )
                         }
                     }
                     storeCard?.let { card ->
-                        IconButton(onClick = {
+                        BarIconButton(onClick = {
                             actions.onShowCard(card)
                             if (card.barcode != null) showCard = card
                         }) {
-                            EntityIcon(
-                                IconShape.Card, card.name, card.color, card.textColor, card.iconText,
-                                snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON), loadPhoto, height = 26.dp, bgColor = card.bgColor,
-                            )
+                            // Fond blanc sur le bandeau bleu de Précision, où une carte bleue se perdrait.
+                            Box(if (precision) Modifier.background(androidx.compose.ui.graphics.Color.White, RoundedCornerShape(5.dp)).padding(3.dp) else Modifier) {
+                                EntityIcon(
+                                    IconShape.Card, card.name, card.color, card.textColor, card.iconText,
+                                    snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON), loadPhoto, height = 26.dp, bgColor = card.bgColor,
+                                )
+                            }
                         }
                     }
-                    IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
-                        IconRes(R.drawable.ic_search, stringResource(R.string.search_open), if (searching) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified)
+                    BarIconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                        ToggleIcon(searching, R.drawable.ic_search, stringResource(R.string.search_open))
                     }
                     if (!readOnly) {
                         Box {
@@ -249,6 +255,7 @@ fun ListScreen(
                                 DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = { menu = false; confirmDelete = true })
                             }
                         }
+                    }
                     }
                 },
             )
@@ -300,20 +307,20 @@ fun ListScreen(
         ) {
             if (searching) item {
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-                SearchField(query, { query = it }, stringResource(R.string.search_items), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).focusRequester(focus))
+                SearchField(query, { query = it }, stringResource(R.string.search_items), Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 4.dp).focusRequester(focus))
                 androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             }
             item {
                 val archived = if (list.archived) stringResource(R.string.list_archived_label) else null
                 if (wallet) {
                     // Portefeuille (0.7.0) : l'enseigne à gauche, l'avancement à droite, et sa barre en course.
-                    Column(Modifier.padding(horizontal = 20.dp).padding(top = 14.dp, bottom = if (shopping) 6.dp else 0.dp)) {
+                    Column(Modifier.padding(horizontal = if (precision) edge else 20.dp).padding(top = if (precision) 10.dp else 14.dp, bottom = if (shopping) 6.dp else 0.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 listOfNotNull(snapshot.store(list.storeId)?.name, archived).joinToString(" · "),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                             )
-                            Text(stringResource(R.string.list_progress, done.size, items.size), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.list_progress, done.size, items.size), style = MaterialTheme.typography.bodyMedium.numbers(), fontWeight = if (precision) FontWeight.SemiBold else FontWeight.Bold)
                         }
                         if (shopping) ProgressBar(done.size.toFloat() / items.size.coerceAtLeast(1), Modifier.padding(top = 10.dp), height = 6.dp)
                     }
@@ -324,13 +331,13 @@ fun ListScreen(
                     listOfNotNull(snapshot.store(list.storeId)?.name, archived, stringResource(R.string.list_progress, done.size, items.size)).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = edge, vertical = 8.dp),
                 )
             }
             if (suggestions.isNotEmpty()) {
                 item {
                     Row(
-                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = edge),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -347,7 +354,7 @@ fun ListScreen(
                 }
             }
             groups.forEach { (category, group) ->
-                item(key = "g:$category") { GroupHeader(category.ifEmpty { stringResource(R.string.list_other) }) }
+                item(key = "g:$category") { GroupHeader(category.ifEmpty { stringResource(R.string.list_other) }, aside = if (precision) group.size.toString() else null, strongAside = false) }
                 itemsIndexed(group, key = { _, it -> it.id }) { i, item ->
                     ItemPanelRow(i, group.size, shopping) {
                         ItemRow(
@@ -588,7 +595,7 @@ private fun WalletItemRow(
         }
     }
     Row(
-        gestures.fillMaxWidth().heightIn(min = 58.dp).padding(start = if (large) 6.dp else 14.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+        gestures.fillMaxWidth().heightIn(min = if (precision) 53.dp else 58.dp).padding(start = if (large) 6.dp else if (precision) 12.dp else 14.dp, end = if (precision) 12.dp else 14.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (large) 8.dp else 12.dp),
     ) {
         if (large) {
@@ -597,7 +604,7 @@ private fun WalletItemRow(
         }
         Column(Modifier.weight(1f).padding(start = if (large && photo != null) 4.dp else 0.dp)) {
             Text(
-                snapshot.itemName(item), style = type.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = if (large) 18.sp else 16.sp, lineHeight = 22.sp),
+                snapshot.itemName(item), style = type.bodyLarge.copy(fontWeight = nameWeight, fontSize = if (large && precision) 17.sp else if (large) 18.sp else 16.sp, lineHeight = 22.sp),
                 textDecoration = if (paidLink != null) TextDecoration.LineThrough else null,
                 color = if (item.checked) colors.onSurfaceVariant else colors.onSurface,
             )
@@ -644,13 +651,11 @@ private fun QuickAddDialog(
                 CategoryPicker(category, (categories + com.gregzero.markgo.core.AISLE_TO_COMPLETE).distinct()) { category = it }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     val accent = MaterialTheme.colorScheme.primary
-                    IconButton(onClick = { onFull(name.trim(), category.clean(), photo) }) {
-                        IconRes(R.drawable.ic_product_add, stringResource(R.string.quick_add_full), accent)
-                    }
-                    IconButton(onClick = onScan) { IconRes(R.drawable.ic_scan, stringResource(R.string.list_scan), accent) }
+                    AccentIconButton({ onFull(name.trim(), category.clean(), photo) }, R.drawable.ic_product_add, stringResource(R.string.quick_add_full), accent)
+                    AccentIconButton(onScan, R.drawable.ic_scan, stringResource(R.string.list_scan), accent)
                     // Photo prise : sa vignette remplace l'icône ; un appui la refait.
                     photo?.let { PhotoThumb(it, loadPhoto, Modifier.height(48.dp), 1f, onClick = camera.take) }
-                        ?: IconButton(onClick = camera.take) { IconRes(R.drawable.ic_camera, stringResource(R.string.photo_take), accent) }
+                        ?: AccentIconButton(camera.take, R.drawable.ic_camera, stringResource(R.string.photo_take), accent)
                 }
             }
         },
@@ -715,7 +720,7 @@ fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: Str
                     ListItem(
                         modifier = Modifier.clickable { creating = true },
                         leadingContent = if (wallet) {
-                            { Box(Modifier.size(34.dp, 28.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Text("+", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge) } }
+                            { Box(Modifier.size(34.dp, 28.dp).background(MaterialTheme.colorScheme.primary, if (precision) buttonShape else RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Text("+", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge) } }
                         } else null,
                         headlineContent = {
                             Text(

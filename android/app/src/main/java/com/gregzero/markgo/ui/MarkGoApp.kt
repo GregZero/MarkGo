@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.CircularProgressIndicator
@@ -401,7 +405,8 @@ private fun sortedLists(snapshot: com.gregzero.markgo.core.Snapshot, lastListId:
 @Composable
 private fun Banners(folder: FolderState.Ready, onOpenProblems: () -> Unit) {
     val snapshot = folder.snapshot
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val shown = folder.readOnly || snapshot.conflicts.isNotEmpty() || snapshot.problems.isNotEmpty()
+    Column(Modifier.padding(top = if (precision && shown) 10.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (folder.readOnly) Banner(stringResource(R.string.banner_read_only))
         if (snapshot.conflicts.isNotEmpty()) {
             Banner(pluralStringResource(R.plurals.banner_conflicts, snapshot.conflicts.size, snapshot.conflicts.size), onOpenProblems)
@@ -432,6 +437,8 @@ private fun Banner(text: String, onClick: (() -> Unit)? = null) {
 
 @Composable
 private fun FolderScreen(message: String?, onPick: () -> Unit) {
+    // Précision : l'heure est toujours en blanc, il lui faut son bandeau bleu ici aussi.
+    if (precision) Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.surfaceContainer))
     Column(
         modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(32.dp),
         verticalArrangement = Arrangement.Center,

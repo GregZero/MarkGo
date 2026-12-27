@@ -837,14 +837,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Réglages du thème. Chaque style (0.7.0) garde sa propre couleur de boutons et son choix « Couleurs du fond d'écran » :
-     * Classique ceux d'avant, Portefeuille noir par défaut.
+     * Classique ceux d'avant, Portefeuille noir par défaut, Précision bleu.
      */
     private fun readTheme(style: Style) = ThemeSettings(
         mode = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME_MODE, null)!!) }.getOrDefault(ThemeMode.AUTO),
         black = prefs.getBoolean(KEY_THEME_BLACK, false),
         dynamic = prefs.getBoolean(styleKey(KEY_THEME_DYNAMIC, style), style == Style.CLASSIC),
         accent = runCatching { Accent.valueOf(prefs.getString(styleKey(KEY_THEME_ACCENT, style), null)!!) }
-            .getOrDefault(if (style == Style.CLASSIC) Accent.GREEN else Accent.INK),
+            .getOrDefault(Accent.default(style)),
         style = style,
     )
 
@@ -867,13 +867,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(theme = theme) }
     }
 
-    /** L'onglet Cartes a son propre affichage en Portefeuille : les cartes pleines par défaut. */
+    /** L'onglet Cartes a son propre affichage dans chaque style : cartes pleines par défaut en Portefeuille, lignes en Précision. */
     private fun layoutKey(screen: LayoutScreen, style: Style) = if (screen == LayoutScreen.CARDS) styleKey(screen.key, style) else screen.key
 
     private fun readLayouts(style: Style) = LayoutScreen.entries.associateWith { screen ->
         val ownCards = screen == LayoutScreen.CARDS && style != Style.CLASSIC
         val saved = prefs.getString(layoutKey(screen, style), null) ?: if (ownCards) null else prefs.getString(LayoutScreen.BROWSE.key, null)
-        runCatching { BrowseLayout.valueOf(saved!!) }.getOrDefault(if (ownCards) BrowseLayout.GRID else BrowseLayout.ROWS)
+        runCatching { BrowseLayout.valueOf(saved!!) }.getOrDefault(if (ownCards && style == Style.WALLET) BrowseLayout.GRID else BrowseLayout.ROWS)
     }
 
     fun setLayout(screen: LayoutScreen, layout: BrowseLayout) {

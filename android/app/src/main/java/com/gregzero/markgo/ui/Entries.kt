@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -66,6 +65,8 @@ internal class Entry(
     val progress: Float? = null,
     /** Montant à droite de la ligne, en Portefeuille. */
     val aside: String? = null,
+    /** Fin du numéro d'une carte, à droite de la ligne en Précision (vide sans numéro) ; nul ailleurs. */
+    val number: String? = null,
 )
 
 /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
@@ -86,6 +87,8 @@ internal class EntriesStyle(
     val wallet: Boolean = false,
     /** Favorites empilées en pleine largeur (téléphone), sinon en grille. */
     val stack: Boolean = false,
+    /** Style Précision (0.7.1) : cartes en lignes ou en vignettes encadrées, jamais pleines. */
+    val precision: Boolean = false,
 )
 
 @Composable
@@ -163,21 +166,25 @@ private fun LazyListScope.walletEntries(
     expandAll: Boolean,
     asides: Map<String, String>,
 ) {
-    fun rows(group: List<Entry>, inset: Dp) = itemsIndexed(group, key = { _, e -> "$scope:${e.key}" }) { i, e ->
-        PanelRow(i, group.size, inset) { SwipeToAdd(e.onSwipe) { if (style.compact) CompactRow(e) else EntryLine(e, 40.dp) } }
+    fun rows(group: List<Entry>, inset: Dp, headed: Boolean) = itemsIndexed(group, key = { _, e -> "$scope:${e.key}" }) { i, e ->
+        PanelRow(i, group.size, inset, headed = headed) { SwipeToAdd(e.onSwipe) { if (style.compact) CompactRow(e) else EntryLine(e, 40.dp) } }
     }
     val inset = if (style.compact) 58.dp else 78.dp
-    groups.forEach { (title, group) ->
-        if (group.isEmpty()) return@forEach
+    groups.forEachIndexed { gi, (title, group) ->
+        if (group.isEmpty()) return@forEachIndexed
         if (style.layout == BrowseLayout.SECTIONS && title.isNotEmpty()) {
             val expanded = expandAll || title in style.open
             item(key = "$scope:h:$title") { SectionHeader(listOfNotNull(title, asides[title]).joinToString(" · "), count(group.size), expanded) { style.onToggle(title) } }
-            if (expanded) rows(group, inset)
-            return@forEach
+            if (expanded) rows(group, inset, headed = true)
+            return@forEachIndexed
         }
-        if (headers && title.isNotEmpty()) item(key = "$scope:h:$title") { GroupHeader(title, aside = asides[title]) }
+        val headed = headers && title.isNotEmpty()
+        // Sans total, le nombre d'entrées en Précision.
+        if (headed) item(key = "$scope:h:$title") {
+            GroupHeader(title, aside = asides[title] ?: if (precision) group.size.toString() else null, strongAside = title in asides, first = gi == 0)
+        }
         when {
-            style.layout != BrowseLayout.GRID -> rows(group, inset)
+            style.layout != BrowseLayout.GRID -> rows(group, inset, headed)
             style.stack && group.all { it.star && it.plastic != null } -> item(key = "$scope:stack") {
                 // Chaque favorite laisse voir le nom de celle du dessous ; en compact, elles sont plus serrées.
                 val (height, step) = if (style.compact) 112.dp to 68.dp else 138.dp to 70.dp
@@ -188,8 +195,9 @@ private fun LazyListScope.walletEntries(
             else -> {
                 val plastic = group.all { it.plastic != null }
                 val columns = if (plastic) (style.columns * 2 / 3).coerceAtLeast(2) else style.columns
-                items(group.chunked(columns), key = { "$scope:g:${it.first().key}" }) { row ->
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                itemsIndexed(group.chunked(columns), key = { _, it -> "$scope:g:${it.first().key}" }) { ri, row ->
+                    val gap = if (precision && headed && ri == 0) 10.dp else 0.dp
+                    Row(Modifier.fillMaxWidth().padding(start = edge, end = edge, top = gap, bottom = if (precision) 10.dp else 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { e ->
                             if (plastic) PlasticEntry(e, style.loadPhoto, Modifier.weight(1f).aspectRatio(if (style.compact) 2.4f else 1.586f), stacked = false)
                             else SwipeToAdd(e.onSwipe, Modifier.weight(1f), MaterialTheme.shapes.medium) { EntryTile(e, style.loadPhoto, Modifier.fillMaxWidth()) }
@@ -226,18 +234,29 @@ private fun EntryLine(e: Entry, iconHeight: Dp) {
                 }
             }
         } else null,
-        trailingContent = if (e.star) {
+        trailingContent = if (e.number != null) {
+            { NumberAndStar(e.number, e.star) }
+        } else if (e.star) {
             { IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
         } else e.aside?.let { { Aside(it) } },
         headlineContent = { Text(e.title) },
     )
 }
 
+/** Fin du numéro d'une carte, puis l'étoile dans une colonne fixe pour que les numéros s'alignent (Précision). */
+@Composable
+private fun NumberAndStar(number: String, star: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(number, style = MaterialTheme.typography.bodyMedium.numbers(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Box(Modifier.size(20.dp)) { if (star) IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
+    }
+}
+
 /** Ligne serrée (réglage « Affichage compact » des cartes, 0.6.11) : petite icône, nom, détail sur la même ligne. */
 @Composable
 internal fun CompactRow(e: Entry) {
     Row(
-        Modifier.fillMaxWidth().entryClick(e).padding(horizontal = 16.dp, vertical = if (wallet) 9.dp else 6.dp),
+        Modifier.fillMaxWidth().entryClick(e).padding(horizontal = edge, vertical = if (precision) 7.dp else if (wallet) 9.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -250,7 +269,8 @@ internal fun CompactRow(e: Entry) {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             }
         }
-        if (e.star) IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary)
+        if (e.number != null) NumberAndStar(e.number, e.star)
+        else if (e.star) IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary)
         e.aside?.let { Aside(it) }
     }
 }
@@ -260,22 +280,23 @@ internal fun CompactRow(e: Entry) {
 internal fun SectionHeader(title: String, count: String, expanded: Boolean, onToggle: () -> Unit) {
     Column {
         Row(
-            Modifier.sectionBand().clickable(onClick = onToggle)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.sectionBand(expanded).clickable(onClick = onToggle)
+                .padding(horizontal = edge, vertical = if (precision) 11.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(if (expanded) "▾" else "▸", modifier = Modifier.padding(end = 8.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-            Text(count, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = if (precision) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+            Text(count, style = MaterialTheme.typography.bodySmall.numbers(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!wallet) HorizontalDivider()
     }
 }
 
-/** Fond du bandeau d'un groupe repliable : une bande grisée, ou un pavé en Portefeuille. */
+/** Fond du bandeau d'un groupe repliable : une bande grisée, un pavé en Portefeuille, un titre collé à ses lignes en Précision. */
 @Composable
-internal fun Modifier.sectionBand(): Modifier {
+internal fun Modifier.sectionBand(expanded: Boolean): Modifier {
     val colors = MaterialTheme.colorScheme
+    if (precision) return padding(start = edge, end = edge, top = 8.dp).fillMaxWidth().clip(bandShape(expanded)).background(colors.surfaceContainerHighest)
     return if (wallet) padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surface)
     else fillMaxWidth().background(colors.surfaceContainer)
 }
@@ -286,7 +307,7 @@ private fun EntryTile(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier) {
     val image by produceState<ImageBitmap?>(null, e.photo) { value = e.photo?.let { loadPhoto(it, ICON_DECODE_SIDE * 2) } }
     OutlinedCard(
         modifier = modifier.entryClick(e, CardDefaults.outlinedShape),
-        border = BorderStroke(if (wallet) 0.dp else 1.dp, if (wallet) Color.Transparent else MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(if (wallet && !precision) 0.dp else 1.dp, if (wallet && !precision) Color.Transparent else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Box {
             Box(
@@ -302,7 +323,7 @@ private fun EntryTile(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier) {
             }
             if (e.star) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
+                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).background(MaterialTheme.colorScheme.primary, dotShape),
                     contentAlignment = Alignment.Center,
                 ) { Text("★", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium) }
             }

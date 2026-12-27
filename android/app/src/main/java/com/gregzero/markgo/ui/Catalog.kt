@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -256,23 +257,24 @@ internal fun BrowseDialog(
                 )
             },
             bottomBar = {
-                Surface(tonalElevation = 3.dp, color = if (wallet) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface) {
-                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(pluralStringResource(R.plurals.browse_added, added, added), modifier = Modifier.weight(1f))
+                Surface(tonalElevation = 3.dp, color = if (wallet && !precision) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface) {
+                    if (precision) PanelLine(0.dp)
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = edge, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(pluralStringResource(R.plurals.browse_added, added, added), style = LocalTextStyle.current.numbers(), modifier = Modifier.weight(1f))
                         Button(onClick = onDismiss) { Text(stringResource(R.string.browse_done)) }
                     }
                 }
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).then(if (wallet) Modifier.consumeWindowInsets(padding).imePadding() else Modifier)) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = if (onNewProduct != null) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(start = edge, end = if (onNewProduct != null && !precision) 4.dp else edge, top = if (precision) 10.dp else 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (precision) 8.dp else 0.dp)) {
                     SearchField(query, { query = it }, stringResource(R.string.browse_filter), Modifier.weight(1f))
                     if (onNewProduct != null) {
-                        IconButton(onClick = onNewProduct) { IconRes(R.drawable.ic_product_add, stringResource(R.string.product_new_title)) }
+                        AccentIconButton(onNewProduct, R.drawable.ic_product_add, stringResource(R.string.product_new_title))
                     }
                 }
                 if (layout != BrowseLayout.SECTIONS) {
-                    CategoryFilter(all, category, { category = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), linked + otherAisles)
+                    CategoryFilter(all, category, { category = it }, Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 4.dp), linked + otherAisles)
                 }
                 val typed = query.trim()
                 if (onCreate != null && typed.isNotEmpty() && all.none { it.name.equals(typed, ignoreCase = true) || it.barcode?.value == typed }) {
@@ -298,7 +300,7 @@ internal fun BrowseDialog(
                         groups.forEach { (c, group) ->
                             if (c == firstOther) item(key = "other") { OtherAislesHeader(otherLabel) }
                             if (chosen == null) item(key = "h:$c") { GroupHeader(c.ifEmpty { noCategory }) }
-                            itemsIndexed(group, key = { _, p -> p.id }) { i, p -> BrowseRow(i, group.size) {
+                            itemsIndexed(group, key = { _, p -> p.id }) { i, p -> BrowseRow(i, group.size, headed = chosen == null) {
                                 val ph = photo(p)
                                 ListItem(
                                     leadingContent = {
@@ -318,7 +320,7 @@ internal fun BrowseDialog(
                     BrowseLayout.GRID -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(104.dp),
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(if (wallet) 16.dp else 12.dp),
+                        contentPadding = PaddingValues(if (wallet) edge else 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -347,16 +349,16 @@ internal fun BrowseDialog(
                             val expanded = query.isNotBlank() || c in open
                             item(key = "h:$c") {
                                 Row(
-                                    Modifier.sectionBand()
+                                    Modifier.sectionBand(expanded)
                                         .clickable { open = if (c in open) open - c else open + c }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        .padding(horizontal = edge, vertical = if (precision) 11.dp else 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(if (expanded) "▾" else "▸", modifier = Modifier.padding(end = 8.dp))
                                     Text(c.ifEmpty { noCategory }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                     Text(
                                         pluralStringResource(R.plurals.browse_count, group.size, group.size),
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.numbers(),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -389,8 +391,8 @@ internal fun BrowseDialog(
 
 /** Ligne de Parcourir, dans le pavé de son rayon en Portefeuille. */
 @Composable
-private fun BrowseRow(index: Int, count: Int, content: @Composable () -> Unit) {
-    if (wallet) PanelRow(index, count, 74.dp, content = content) else Column { content() }
+private fun BrowseRow(index: Int, count: Int, headed: Boolean = true, content: @Composable () -> Unit) {
+    if (wallet) PanelRow(index, count, 74.dp, headed = headed, content = content) else Column { content() }
 }
 
 /** Vignette de la grille : photo (ou initiale), nom, quantité ; cadre et coche verts si l'article est dans la liste. */
@@ -401,7 +403,7 @@ private fun GridTile(p: Product, photo: String?, quantity: Double, loadPhoto: Ph
     val primary = MaterialTheme.colorScheme.primary
     OutlinedCard(
         modifier = modifier,
-        border = BorderStroke(if (inList) 2.dp else 1.dp, if (inList) primary else if (wallet) Color.Transparent else MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(if (inList) 2.dp else 1.dp, if (inList) primary else if (wallet && !precision) Color.Transparent else MaterialTheme.colorScheme.outlineVariant),
     ) {
         Box {
             Box(
@@ -421,7 +423,7 @@ private fun GridTile(p: Product, photo: String?, quantity: Double, loadPhoto: Ph
             }
             if (inList) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).background(primary, CircleShape),
+                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).background(primary, dotShape),
                     contentAlignment = Alignment.Center,
                 ) { Text("✓", color = MaterialTheme.colorScheme.onPrimary) }
             }
@@ -485,28 +487,30 @@ internal fun QuantityStepper(
     }
 }
 
-/** [QuantityStepper] en Portefeuille : ronds doux, pastille en contour, et « + » plein tant que l'article n'y est pas. */
+/** [QuantityStepper] en Portefeuille : ronds doux (carrés en Précision), pastille en contour, et « + » plein tant que l'article n'y est pas. */
 @Composable
 private fun WalletStepper(quantity: Double, onMinus: () -> Unit, onPlus: () -> Unit, unit: String?, onQuantity: (() -> Unit)?, minusEnabled: Boolean) {
     val colors = MaterialTheme.colorScheme
+    val number = MaterialTheme.typography.titleSmall.numbers()
+    val button = Modifier.size(if (precision) 36.dp else 38.dp)
     val soft = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
         containerColor = colors.surfaceContainerHighest, contentColor = colors.onSurface,
         disabledContainerColor = colors.surfaceContainerHighest, disabledContentColor = colors.onSurfaceVariant.copy(alpha = 0.6f),
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FilledIconButton(onClick = onMinus, enabled = minusEnabled, colors = soft, modifier = Modifier.size(38.dp)) { Text("−", style = MaterialTheme.typography.titleMedium) }
+        FilledIconButton(onClick = onMinus, enabled = minusEnabled, colors = soft, shape = dotShape, modifier = button) { Text("−", style = MaterialTheme.typography.titleMedium) }
         if (onQuantity != null && quantity > 0.0) {
-            Surface(onClick = onQuantity, shape = CircleShape, color = Color.Transparent, border = BorderStroke(1.5.dp, colors.onSurface), modifier = Modifier.padding(horizontal = 5.dp)) {
-                Text(unitLabel(quantity, unit) + " ▾", style = MaterialTheme.typography.titleSmall, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+            Surface(onClick = onQuantity, shape = dotShape, color = Color.Transparent, border = if (precision) BorderStroke(1.dp, colors.primary) else BorderStroke(1.5.dp, colors.onSurface), modifier = Modifier.padding(horizontal = 5.dp)) {
+                Text(unitLabel(quantity, unit) + " ▾", style = number, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
             }
         } else {
             Text(
-                quantityText(quantity, null).orEmpty(), style = MaterialTheme.typography.titleSmall,
+                quantityText(quantity, null).orEmpty(), style = number,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(min = 32.dp).padding(horizontal = 4.dp),
             )
         }
-        if (quantity > 0.0) FilledIconButton(onClick = onPlus, colors = soft, modifier = Modifier.size(38.dp)) { Text("+", style = MaterialTheme.typography.titleMedium) }
-        else FilledIconButton(onClick = onPlus, modifier = Modifier.size(38.dp)) { Text("+", style = MaterialTheme.typography.titleMedium) }
+        if (quantity > 0.0) FilledIconButton(onClick = onPlus, colors = soft, shape = dotShape, modifier = button) { Text("+", style = MaterialTheme.typography.titleMedium) }
+        else FilledIconButton(onClick = onPlus, shape = dotShape, modifier = button) { Text("+", style = MaterialTheme.typography.titleMedium) }
     }
 }
 
@@ -553,13 +557,13 @@ internal fun UnitDialog(title: String, quantity: Double, unit: String?, onDismis
 
 /** Séparation avant les rayons qui ne sont pas liés au type du magasin de la liste (0.6.11). */
 @Composable
-private fun OtherAislesHeader(text: String, start: androidx.compose.ui.unit.Dp = 16.dp) {
+private fun OtherAislesHeader(text: String, start: androidx.compose.ui.unit.Dp = edge) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         if (!wallet) HorizontalDivider(thickness = 2.dp)
         Text(
             text,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = if (precision) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = start + if (wallet) 4.dp else 0.dp, top = 8.dp),
         )
     }
@@ -568,9 +572,23 @@ private fun OtherAislesHeader(text: String, start: androidx.compose.ui.unit.Dp =
 /**
  * Titre d'un groupe dans une liste (rayon, jour, section de la corbeille ou des problèmes) : petites capitales grises,
  * comme `h3.group` sur la page web (0.6.7). [start] : 0 dans un contenu déjà décalé.
+ * En Précision, un bandeau collé au pavé qui suit ([attached]), espacé de ce qui précède sauf si [first].
  */
 @Composable
-internal fun GroupHeader(text: String, start: androidx.compose.ui.unit.Dp = 16.dp, aside: String? = null, strongAside: Boolean = true) {
+internal fun GroupHeader(
+    text: String, start: androidx.compose.ui.unit.Dp = edge, aside: String? = null, strongAside: Boolean = true, first: Boolean = start == 0.dp, attached: Boolean = true,
+) {
+    if (precision) {
+        Row(
+            Modifier.padding(start = start, end = start, top = if (first) 0.dp else 12.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest, bandShape(attached))
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            aside?.let { Aside(it, strongAside) }
+        }
+        return
+    }
     // Portefeuille (0.7.0) : en gris, sans capitales, le complément (total, nombre) à droite.
     if (wallet) {
         Row(Modifier.fillMaxWidth().padding(start = start + 4.dp, end = start + 4.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -587,3 +605,6 @@ internal fun GroupHeader(text: String, start: androidx.compose.ui.unit.Dp = 16.d
         modifier = Modifier.padding(start = start, top = 16.dp, bottom = 4.dp),
     )
 }
+
+/** Coins d'un bandeau de groupe en Précision : ceux du bas restent droits quand il est collé à ses lignes. */
+internal fun bandShape(attached: Boolean) = (if (attached) 0.dp else 4.dp).let { androidx.compose.foundation.shape.RoundedCornerShape(4.dp, 4.dp, it, it) }

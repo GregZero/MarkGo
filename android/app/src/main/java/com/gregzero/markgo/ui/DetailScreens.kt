@@ -55,11 +55,17 @@ internal fun InfoField(label: String, value: String?, onClick: (() -> Unit)? = n
     if (value.isNullOrBlank()) return
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (onClick != null) {
-            Text(value, style = externalLinkStyle(), modifier = Modifier.clickable(onClick = onClick))
-        } else {
-            SelectionContainer { Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = if (wallet) FontWeight.SemiBold else null) }
-        }
+        InfoValue(value, onClick)
+    }
+}
+
+/** Valeur d'un champ : un lien si [onClick], sinon un texte à sélectionner. */
+@Composable
+internal fun InfoValue(value: String, onClick: (() -> Unit)?) {
+    if (onClick != null) {
+        Text(value, style = externalLinkStyle(), modifier = Modifier.clickable(onClick = onClick))
+    } else {
+        SelectionContainer { Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = if (wallet) nameWeight else null) }
     }
 }
 
@@ -123,8 +129,8 @@ fun StoreDetailScreen(
         floatingActionButton = { DetailButtons(onBack) },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = edge, top = edge, end = edge, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(edge),
         ) {
             // Adresse : un appui l'ouvre dans l'application de cartes, ou dans le navigateur si c'est un site web.
             if (wallet) {
@@ -144,14 +150,14 @@ fun StoreDetailScreen(
             if (cards.isNotEmpty()) {
                 Column {
                     GroupHeader(stringResource(R.string.store_detail_cards), start = 0.dp)
-                    if (wallet) {
+                    if (wallet && !precision) {
                         // La carte elle-même, en petit.
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             cards.forEach { c ->
                                 PlasticCard(c.plastic(snapshot), c.name, null, c.favorite, loadPhoto, Modifier.fillMaxWidth().height(82.dp), mini = true) { shape -> clip(shape).clickable { onOpenCard(c.id) } }
                             }
                         }
-                    } else cards.forEach { c ->
+                    } else RowGroup(cards, 70.dp) { c ->
                         ListItem(
                             modifier = Modifier.clickable { onOpenCard(c.id) },
                             leadingContent = {
@@ -159,7 +165,6 @@ fun StoreDetailScreen(
                             },
                             headlineContent = { Text(c.name) },
                         )
-                        HorizontalDivider()
                     }
                 }
             }
@@ -271,8 +276,8 @@ fun ProductDetailScreen(
         floatingActionButton = { DetailButtons(onBack) },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = edge, top = edge, end = edge, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(edge),
         ) {
             if (wallet) {
                 // Portefeuille (0.7.0) : photo à gauche, marque et rayon à côté, le reste dans un second pavé.
@@ -280,7 +285,7 @@ fun ProductDetailScreen(
                 if (photo != null) {
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         PhotoThumb(photo, loadPhoto, Modifier.width(124.dp), 1f, true) { viewing = true }
-                        FieldsPanel(top, Modifier.weight(1f))
+                        FieldsPanel(top, Modifier.weight(1f), stacked = true)
                     }
                 } else {
                     FieldsPanel(top)

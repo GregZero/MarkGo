@@ -86,8 +86,8 @@ fun CardDetailScreen(
         floatingActionButton = { DetailButtons(onBack) },
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = edge, top = edge, end = edge, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(edge),
         ) {
             if (wallet) {
                 // Portefeuille (0.7.0) : un ticket aux couleurs de la carte, puis les informations dans un pavé.
@@ -107,7 +107,7 @@ fun CardDetailScreen(
 
             val photos = listOfNotNull(photo(PhotoSlot.FRONT), photo(PhotoSlot.BACK))
             if (photos.isNotEmpty()) {
-                if (wallet) GroupHeader(stringResource(R.string.card_photos), start = 0.dp)
+                if (wallet) GroupHeader(stringResource(R.string.card_photos), start = 0.dp, attached = false)
                 else Text(stringResource(R.string.card_photos), style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     photos.forEach { hash -> PhotoThumb(hash, loadPhoto, Modifier.weight(1f)) { viewing = hash } }

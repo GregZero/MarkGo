@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Switch
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import com.gregzero.markgo.ui.theme.Accent
@@ -101,30 +100,41 @@ fun SettingsDialog(
     }
 }
 
-/** Réglages › Style (0.7.0, demande de Greg) : Portefeuille ou Classique, chacun avec un petit aperçu. */
+/** Réglages › Style (0.7.0, demande de Greg) : Portefeuille, Précision (0.7.1) ou Classique, chacun avec un petit aperçu. */
 @Composable
 private fun StyleTiles(theme: ThemeSettings, onSet: (ThemeSettings) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Style.entries.forEach { style ->
             val selected = style == theme.style
-            val shape = RoundedCornerShape(20.dp)
+            val shape = if (precision) buttonShape else RoundedCornerShape(16.dp)
             Column(
                 Modifier.weight(1f).clip(shape).background(if (wallet) colors.surface else colors.surfaceContainer)
-                    .border(2.dp, if (selected) colors.primary else Color.Transparent, shape)
-                    .selectable(selected, role = Role.RadioButton) { onSet(theme.copy(style = style)) }.padding(10.dp),
+                    .border(if (selected || !precision) 2.dp else 1.dp, if (selected) colors.primary else if (precision) colors.outlineVariant else Color.Transparent, shape)
+                    .selectable(selected, role = Role.RadioButton) { onSet(theme.copy(style = style)) }.padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 StylePreview(style)
-                Text(stringResource(style.label), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                Text(stringResource(style.label), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
             }
         }
     }
 }
 
-/** Aperçu d'un style : cartes pleines empilées, ou lignes encadrées. Mêmes dessins que la page web. */
+/** Aperçu d'un style : cartes pleines empilées, bandeau bleu et lignes, ou lignes encadrées. Mêmes dessins que la page web. */
 @Composable
 private fun StylePreview(style: Style) {
+    if (style == Style.PRECISION) {
+        Column(Modifier.fillMaxWidth().height(86.dp).background(Color(0xFFE8ECF2))) {
+            Box(Modifier.fillMaxWidth().height(20.dp).background(com.gregzero.markgo.ui.theme.PRECISION_BLUE))
+            Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOf(0xFFB3202C, 0xFF0A6B57, 0xFF5A3D86).forEach { color ->
+                    Box(Modifier.fillMaxWidth().weight(1f).background(Color.White)) { Box(Modifier.size(9.dp, 14.dp).fillMaxHeight().background(Color(color))) }
+                }
+            }
+        }
+        return
+    }
     val wallet = style == Style.WALLET
     Column(
         Modifier.fillMaxWidth().height(86.dp).background(Color(if (wallet) 0xFFE9E8E6 else 0xFFFFFFFF), RoundedCornerShape(12.dp)).padding(8.dp),
@@ -159,9 +169,12 @@ private fun WalletSettings(
     bigTabIcons: Boolean, onSetBigTabIcons: (Boolean) -> Unit, photoSize: PhotoSize, onSetPhotoSize: (PhotoSize) -> Unit,
 ) {
     @Composable
-    fun part(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = 4.dp, top = 10.dp))
+    fun part(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = if (precision) 0.dp else 4.dp, top = 10.dp))
     @Composable
-    fun title(text: Int) = GroupHeader(stringResource(text), start = 0.dp)
+    fun title(text: Int) {
+        if (precision) Box(Modifier.padding(top = 6.dp, bottom = 6.dp)) { SectionTitle(stringResource(text)) }
+        else GroupHeader(stringResource(text), start = 0.dp)
+    }
     // « Automatique (comme le téléphone) » : le début suffit dans un segment.
     @Composable
     fun short(text: Int) = stringResource(text).substringBefore(" (")
@@ -171,7 +184,7 @@ private fun WalletSettings(
     title(R.string.theme_title)
     Segments(ThemeMode.entries.map { it to short(it.label) }, theme.mode) { onSetTheme(theme.copy(mode = it)) }
     Panel(Modifier.padding(top = 12.dp)) {
-        val inside = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        val inside = Modifier.padding(horizontal = edge, vertical = 4.dp)
         Box(inside) {
             SwitchRow(stringResource(R.string.theme_black), stringResource(R.string.theme_black_hint), theme.black, enabled = theme.mode != ThemeMode.LIGHT) { onSetTheme(theme.copy(black = it)) }
         }
@@ -181,8 +194,8 @@ private fun WalletSettings(
         }
         PanelLine(16.dp)
         val dynamic = theme.dynamic && dynamicColorsAvailable
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).alpha(if (dynamic) 0.45f else 1f)) {
-            Text(stringResource(R.string.theme_buttons), fontWeight = FontWeight.SemiBold)
+        Column(Modifier.padding(horizontal = edge, vertical = 12.dp).alpha(if (dynamic) 0.45f else 1f)) {
+            Text(stringResource(R.string.theme_buttons), fontWeight = nameWeight)
             AccentChoices(theme, !dynamic, onSetTheme)
         }
     }
@@ -190,7 +203,7 @@ private fun WalletSettings(
     Segments(UiScale.entries.map { it to stringResource(it.label) }, uiScale, onSetUiScale)
     Text(stringResource(R.string.ui_scale_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
     Panel(Modifier.padding(top = 6.dp)) {
-        val inside = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        val inside = Modifier.padding(horizontal = edge, vertical = 4.dp)
         Box(inside) { SwitchRow(stringResource(R.string.tab_names), stringResource(R.string.tab_names_hint), tabNames, onChange = onSetTabNames) }
         PanelLine(16.dp)
         Box(inside) { SwitchRow(stringResource(R.string.big_tab_icons), stringResource(R.string.big_tab_icons_hint), bigTabIcons, enabled = !tabNames, onChange = onSetBigTabIcons) }
@@ -212,7 +225,7 @@ private fun AccentChoices(theme: ThemeSettings, enabled: Boolean, onSet: (ThemeS
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Accent.of(theme.style).forEach { accent ->
             // Le « noir » devient blanc en sombre.
-            val color = Color(if (accent == Accent.INK && dark) accent.dark else accent.light)
+            val color = accent.fill(theme.style, accent == Accent.INK && dark)
             val selected = accent == theme.accent
             Column(
                 Modifier.selectable(selected = selected, enabled = enabled, onClick = { onSet(theme.copy(accent = accent)) }).padding(4.dp),
@@ -220,8 +233,8 @@ private fun AccentChoices(theme: ThemeSettings, enabled: Boolean, onSet: (ThemeS
             ) {
                 Box(
                     Modifier.size(40.dp)
-                        .then(if (selected) Modifier.border(2.dp, color, CircleShape).padding(4.dp) else Modifier)
-                        .background(color, CircleShape),
+                        .then(if (selected) Modifier.border(2.dp, if (precision) MaterialTheme.colorScheme.onSurface else color, dotShape).padding(4.dp) else Modifier)
+                        .background(color, dotShape),
                 )
                 Text(stringResource(accent.label), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
             }
@@ -249,7 +262,8 @@ fun TabSettingsDialog(
         }
         // Achats : les infos (total, articles) restent toujours affichées.
         if (tab != Tab.Purchases) {
-            if (wallet) GroupHeader(stringResource(R.string.card_info_title), start = 0.dp)
+            if (precision) SectionTitle(stringResource(R.string.card_info_title))
+            else if (wallet) GroupHeader(stringResource(R.string.card_info_title), start = 0.dp)
             else Text(stringResource(R.string.card_info_title), style = MaterialTheme.typography.titleSmall)
         }
         if (tab == Tab.Cards) group {
@@ -291,7 +305,7 @@ private fun FullScreenSettings(title: String, onDismiss: () -> Unit, content: @C
             },
         ) { padding ->
             Column(
-                Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = edge, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) { content() }
         }
@@ -333,7 +347,7 @@ private fun SwitchRow(label: String, hint: String, checked: Boolean, enabled: Bo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, fontWeight = if (wallet) FontWeight.SemiBold else null)
+            Text(label, fontWeight = if (wallet) nameWeight else null)
             Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)

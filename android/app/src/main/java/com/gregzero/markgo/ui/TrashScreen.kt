@@ -80,7 +80,7 @@ fun TrashScreen(
                     stringResource(R.string.trash_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = edge, vertical = 8.dp),
                 )
             }
             if (isEmpty) {

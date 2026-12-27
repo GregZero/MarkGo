@@ -182,12 +182,12 @@ fun HomeScreen(
 
     // Portefeuille (0.7.0) : le nom de l'onglet en grand, avec ses boutons (catégories, affichage), sous la barre du haut.
     val titled = wallet
+    val lined = precision
     Scaffold(
         topBar = {
           // Barre du haut légèrement grisée, comme la barre d'onglets du bas (0.6.20, demande de Greg).
           Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer)) {
-            androidx.compose.material3.TopAppBar(
-                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            BandTopBar(
                 title = {
                     // Logo (0.6.11) à la place du titre, sans agrandir la barre ; version en petit à droite.
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -206,8 +206,8 @@ fun HomeScreen(
                     if (tab == Tab.Products && !titled) {
                         IconButton(onClick = actions.onOpenCategories) { IconRes(R.drawable.ic_tag, stringResource(R.string.categories_menu)) }
                     }
-                    IconButton(onClick = { searching = !searching; if (!searching) { query = ""; filter = null } }) {
-                        IconRes(R.drawable.ic_search, stringResource(R.string.search_open), if (searching) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Unspecified)
+                    BarIconButton(onClick = { searching = !searching; if (!searching) { query = ""; filter = null } }) {
+                        ToggleIcon(searching, R.drawable.ic_search, stringResource(R.string.search_open))
                     }
                     // Affichage de l'onglet : chaque appui passe au suivant (0.6.9, demande de Greg).
                     if (!titled) TabLayoutToggle(tab, actions)
@@ -354,15 +354,20 @@ fun HomeScreen(
                 // Réglé pour chaque onglet (0.6.19, demande de Greg).
                 compact = if (scope == "cards") actions.cardDisplay.compact else display(scope).compact,
                 wallet = titled,
+                precision = lined,
                 stack = maxWidth < 600.dp,
             )
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 88.dp),
             ) {
-                item { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { banners() } }
+                item {
+                    // Sans avertissement, pas de vide au-dessus de la rangée d'outils de Précision.
+                    val gap = if (precision) 0.dp else 8.dp
+                    Box(Modifier.padding(horizontal = edge, vertical = gap)) { banners() }
+                }
                 if (titled) item(key = "title") {
-                    PageTitle(stringResource(tab.label)) {
+                    PageTitle(stringResource(tab.label), tabCount(tab, snapshot)) {
                         if (tab == Tab.Products) {
                             TitleButton { IconButton(onClick = actions.onOpenCategories) { IconRes(R.drawable.ic_tag, stringResource(R.string.categories_menu)) } }
                         }
@@ -439,6 +444,19 @@ fun HomeScreen(
     }
 }
 
+/** « 8 cartes » : tout ce que contient l'onglet, sans la recherche ni les listes archivées. */
+@Composable
+private fun tabCount(tab: Tab, snapshot: Snapshot): String {
+    val (label, n) = when (tab) {
+        Tab.Cards -> R.plurals.count_cards to snapshot.activeCards().size
+        Tab.Stores -> R.plurals.count_stores to snapshot.activeStores().size
+        Tab.Products -> R.plurals.browse_count to snapshot.activeProducts().size
+        Tab.Lists -> R.plurals.count_lists to snapshot.activeLists().size
+        Tab.Purchases -> R.plurals.count_purchases to snapshot.activeCheckouts().size
+    }
+    return pluralStringResource(label, n, n)
+}
+
 /** Affichage de l'onglet : chaque appui passe au suivant (0.6.9, demande de Greg). */
 @Composable
 private fun TabLayoutToggle(tab: Tab, actions: HomeActions) {
@@ -510,7 +528,8 @@ private fun LazyListScope.cards(
             },
             photo = snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.FRONT) ?: snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON),
             wide = true,
-            plastic = if (style.wallet) card.plastic(snapshot) else null,
+            plastic = if (style.wallet && !style.precision) card.plastic(snapshot) else null,
+            number = if (style.precision) (card.cardNumber ?: card.barcode?.value).orEmpty().filterNot { it.isWhitespace() }.takeLast(4) else null,
             star = card.favorite,
             onClick = { onOpen(card.id) },
             onLongClick = onEdit?.let { { it(card.id) } },
@@ -520,7 +539,7 @@ private fun LazyListScope.cards(
         // Tris au choix (0.6.11, à la place des groupes par magasin) : plus utilisées, récentes, par type de magasin.
         item(key = "cards:sort") {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = edge, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CardSort.entries.forEach { s ->
@@ -528,7 +547,7 @@ private fun LazyListScope.cards(
                 }
             }
         }
-        val rows = EntriesStyle(BrowseLayout.ROWS, style.columns, style.loadPhoto, style.open, style.onToggle, style.compact, style.wallet)
+        val rows = EntriesStyle(BrowseLayout.ROWS, style.columns, style.loadPhoto, style.open, style.onToggle, style.compact, style.wallet, precision = style.precision)
         val groups = when (display.sort) {
             CardSort.USED -> listOf("" to cards.sortedWith(compareByDescending<MarkGoCard> { history.opens[it.id]?.count ?: 0 }.thenBy { it.name.lowercase() }))
             CardSort.RECENT -> listOf("" to cards.sortedWith(compareByDescending<MarkGoCard> { history.opens[it.id]?.last ?: java.time.Instant.EPOCH }.thenBy { it.name.lowercase() }))
@@ -569,7 +588,7 @@ private fun SearchPanel(tab: Tab, snapshot: Snapshot, query: String, onQuery: (S
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     // Portefeuille : sur le fond de l'écran, sinon les champs blancs se perdent dans la barre blanche.
     val back = if (wallet) Modifier.background(MaterialTheme.colorScheme.background).padding(top = 8.dp) else Modifier
-    Column(back.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(back.fillMaxWidth().padding(horizontal = edge, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val hint = when (tab) {
             Tab.Cards -> R.string.search_cards
             Tab.Stores -> R.string.search_stores
@@ -726,7 +745,7 @@ private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: Entrie
             TextButton(onClick = { open = !open }, modifier = Modifier.padding(horizontal = 8.dp)) {
                 Text((if (open) "▾ " else "▸ ") + stringResource(R.string.lists_archived, archived.size))
             }
-            if (open && style.wallet) Column { archived.forEachIndexed { i, l -> PanelRow(i, archived.size, 78.dp) { EntryRow(entry(l), 40.dp, divider = false) } } }
+            if (open && style.wallet) Column { archived.forEachIndexed { i, l -> PanelRow(i, archived.size, 78.dp, headed = false) { EntryRow(entry(l), 40.dp, divider = false) } } }
             else if (open) Column { archived.forEach { EntryRow(entry(it), 40.dp) } }
         }
     }

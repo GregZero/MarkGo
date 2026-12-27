@@ -65,7 +65,7 @@ typealias PhotoInput = (PhotoSource, (String) -> Unit) -> Unit
 /** Code-barres dessiné noir sur fond blanc (lisible en caisse même en thème sombre), ou sa valeur en texte. */
 @Composable
 fun BarcodeImage(barcode: Barcode, modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.background(Color.White, RoundedCornerShape(12.dp)).padding(12.dp)) {
+    BoxWithConstraints(modifier.background(Color.White, RoundedCornerShape(if (precision) 3.dp else 12.dp)).padding(12.dp)) {
         val widthPx = with(LocalDensity.current) { maxWidth.roundToPx() }.coerceIn(200, 1200)
         val bitmap = remember(barcode, widthPx) { BarcodeRenderer.render(barcode, widthPx)?.asImageBitmap() }
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -88,7 +88,7 @@ fun BarcodeImage(barcode: Barcode, modifier: Modifier = Modifier) {
             Text(
                 barcode.value,
                 color = Color.Black,
-                fontFamily = if (wallet) MaterialTheme.typography.bodyLarge.fontFamily else FontFamily.Monospace,
+                fontFamily = if (precision) com.gregzero.markgo.ui.theme.PlexMono else if (wallet) MaterialTheme.typography.bodyLarge.fontFamily else FontFamily.Monospace,
                 fontWeight = if (wallet) FontWeight.SemiBold else null,
                 fontSize = if (bitmap == null) 26.sp else 16.sp,
                 textAlign = TextAlign.Center,
@@ -146,7 +146,7 @@ fun PhotoThumb(
 ) {
     val image by produceState<ImageBitmap?>(null, hash) { value = load(hash, FULL_DECODE_SIDE) }
     Surface(
-        modifier = modifier.aspectRatio(aspect).clip(RoundedCornerShape(if (wallet) 14.dp else 10.dp))
+        modifier = modifier.aspectRatio(aspect).clip(RoundedCornerShape(if (precision) 4.dp else if (wallet) 14.dp else 10.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {

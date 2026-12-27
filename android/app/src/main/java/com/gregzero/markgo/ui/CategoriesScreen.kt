@@ -74,7 +74,7 @@ fun CategoriesScreen(snapshot: Snapshot, readOnly: Boolean, onBack: () -> Unit, 
                     stringResource(R.string.categories_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = edge, vertical = 8.dp),
                 )
             }
             section(R.string.categories_store_types, types, typeUses, readOnly, onEdit) { dialog = it }
@@ -170,12 +170,12 @@ private fun LazyListScope.section(
     val kind = if (title == R.string.categories_aisles) CategoryKind.AISLE else CategoryKind.STORE_TYPE
     item(key = "h:$kind") { GroupHeader(stringResource(title)) }
     if (entries.isEmpty()) item(key = "e:$kind") {
-        Text(stringResource(R.string.categories_empty), modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Text(stringResource(R.string.categories_empty), modifier = Modifier.padding(horizontal = edge, vertical = 8.dp))
     }
     itemsIndexed(entries, key = { _, e -> "$kind:${e.name}" }) { i, e ->
         var menu by remember { mutableStateOf(false) }
         CategoryPanelRow(i, entries.size) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = edge, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(e.name, style = MaterialTheme.typography.bodyLarge)
                 val n = uses[e.name] ?: 0

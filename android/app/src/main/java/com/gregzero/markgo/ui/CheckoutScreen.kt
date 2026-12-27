@@ -125,6 +125,7 @@ fun CheckoutDialog(
                     label = { Text(stringResource(R.string.checkout_total)) },
                     suffix = { Text("€") },
                     singleLine = true,
+                    textStyle = androidx.compose.material3.LocalTextStyle.current.numbers(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -145,9 +146,10 @@ fun CheckoutDialog(
                 androidx.compose.material3.OutlinedIconButton(
                     onClick = onDismiss,
                     modifier = Modifier.size(if (wallet) 54.dp else 48.dp),
+                    shape = dotShape,
                     border = androidx.compose.foundation.BorderStroke(2.dp, alertColor()),
                 ) { IconRes(R.drawable.ic_close, stringResource(R.string.cancel), alertColor()) }
-                androidx.compose.material3.FilledIconButton(onClick = { onConfirm(storeId, parseEuros(total), otherItems, ticket) }, modifier = Modifier.size(if (wallet) 54.dp else 48.dp)) {
+                androidx.compose.material3.FilledIconButton(onClick = { onConfirm(storeId, parseEuros(total), otherItems, ticket) }, modifier = Modifier.size(if (wallet) 54.dp else 48.dp), shape = dotShape) {
                     IconRes(R.drawable.ic_check, stringResource(R.string.checkout_confirm))
                 }
             }
@@ -342,7 +344,7 @@ fun CheckoutScreen(
         floatingActionButton = { DetailButtons(back, alert = dirty, onSave = { save() }.takeUnless { readOnly }) },
     ) { padding ->
         Column(
-            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(start = edge, top = edge, end = edge, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             c.listName?.let { InfoField(stringResource(R.string.checkout_list), it) }
@@ -357,7 +359,7 @@ fun CheckoutScreen(
                         singleLine = true,
                         readOnly = readOnly,
                         // Total du ticket en couleur d'accent (0.6.21, demande de Greg).
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold).numbers(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -374,18 +376,21 @@ fun CheckoutScreen(
                 value = notes, onValueChange = { notes = it }, label = { Text(stringResource(R.string.store_notes)) },
                 readOnly = readOnly, modifier = Modifier.fillMaxWidth(),
             )
-            GroupHeader(pluralStringResource(R.plurals.checkout_items, items.size, items.size), start = 0.dp)
-            RowGroup(items.withIndex().toList(), 14.dp) { (i, item) ->
-                ListItem(
-                    headlineContent = { Text(name(item)) },
-                    supportingContent = listOfNotNull(snapshot.product(item.productId)?.brand, item.unit, item.notes)
-                        .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
-                    trailingContent = if (readOnly) {
-                        { Text(quantityText(item.quantity ?: 1.0, null).orEmpty()) }
-                    } else {
-                        { QuantityStepper(item.quantity ?: 1.0, onMinus = { setQuantity(i, (item.quantity ?: 1.0) - 1) }, onPlus = { setQuantity(i, (item.quantity ?: 1.0) + 1) }) }
-                    },
-                )
+            // Le titre reste collé à ses lignes en Précision.
+            Column(verticalArrangement = Arrangement.spacedBy(if (precision) 0.dp else 12.dp)) {
+                GroupHeader(pluralStringResource(R.plurals.checkout_items, items.size, items.size), start = 0.dp)
+                RowGroup(items.withIndex().toList(), 14.dp) { (i, item) ->
+                    ListItem(
+                        headlineContent = { Text(name(item)) },
+                        supportingContent = listOfNotNull(snapshot.product(item.productId)?.brand, item.unit, item.notes)
+                            .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+                        trailingContent = if (readOnly) {
+                            { Text(quantityText(item.quantity ?: 1.0, null).orEmpty()) }
+                        } else {
+                            { QuantityStepper(item.quantity ?: 1.0, onMinus = { setQuantity(i, (item.quantity ?: 1.0) - 1) }, onPlus = { setQuantity(i, (item.quantity ?: 1.0) + 1) }) }
+                        },
+                    )
+                }
             }
             if (!readOnly) {
                 // Ajout une fois rentré (demande de Greg) : depuis le catalogue, ou en texte libre.

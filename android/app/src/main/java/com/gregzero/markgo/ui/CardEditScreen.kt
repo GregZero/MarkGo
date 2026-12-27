@@ -35,7 +35,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -169,7 +168,7 @@ fun CardEditScreen(
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).imePadding()
-                .verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
+                .verticalScroll(rememberScrollState()).padding(start = edge, top = edge, end = edge, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             OutlinedTextField(
@@ -210,6 +209,7 @@ fun CardEditScreen(
             Row(verticalAlignment = Alignment.Top) {
                 OutlinedTextField(
                     value = barcodeValue,
+                    textStyle = androidx.compose.material3.LocalTextStyle.current.numbers(),
                     onValueChange = { barcodeValue = it },
                     label = { Text(stringResource(R.string.edit_barcode_value)) },
                     supportingText = { Text(stringResource(R.string.edit_barcode_hint)) },
@@ -227,6 +227,7 @@ fun CardEditScreen(
 
             OutlinedTextField(
                 value = cardNumber,
+                textStyle = androidx.compose.material3.LocalTextStyle.current.numbers(),
                 onValueChange = { cardNumber = it },
                 label = { Text(stringResource(R.string.card_number)) },
                 singleLine = true,
@@ -392,7 +393,7 @@ internal fun PhotoSlot(
                 // Cadre en pointillés et libellé en accent (0.6.25, demande de Greg).
                 val line = softAccent()
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(12.dp))
+                    Modifier.fillMaxWidth().aspectRatio(aspect).clip(if (precision) buttonShape else RoundedCornerShape(12.dp))
                         .clickable { if (cameraOnly) cameraPermission.launch(Manifest.permission.CAMERA) else menu = true }
                         .drawBehind {
                             val w = 1.dp.toPx()
@@ -565,7 +566,7 @@ internal fun ColorEditor(
     }
     val picker = rememberPhotoPicker { uri -> onExtractColors?.invoke(PhotoSource.Picked(uri), ::applyColors) }
     SectionTitle(stringResource(R.string.color_title))
-    Column(if (wallet) Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, PANEL_SHAPE) else Modifier.fillMaxWidth().border(1.dp, softAccent(), RoundedCornerShape(12.dp))) {
+    Column(if (wallet) Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, panelShape).panelBorder() else Modifier.fillMaxWidth().border(1.dp, softAccent(), RoundedCornerShape(12.dp))) {
         ColorLine(stringResource(R.string.color_outline), draft.color, stringResource(R.string.edit_no_color)) { picking = 0 }
         if (wallet) PanelLine(16.dp)
         ColorLine(stringResource(R.string.color_letter), draft.textColor, stringResource(R.string.edit_text_color_same)) { picking = 1 }
@@ -626,11 +627,11 @@ private fun ColorLine(label: String, hex: String?, none: String, onClick: () -> 
 private fun Swatch(hex: String, size: androidx.compose.ui.unit.Dp, selected: Boolean, onClick: (() -> Unit)? = null) {
     Box(
         Modifier.size(size)
-            .background(parseColor(hex)!!, CircleShape)
+            .background(parseColor(hex)!!, dotShape)
             .then(
-                if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, dotShape)
                 // Contour fin pour voir le blanc sur fond clair et le gris sur fond sombre.
-                else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, dotShape),
             )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     )

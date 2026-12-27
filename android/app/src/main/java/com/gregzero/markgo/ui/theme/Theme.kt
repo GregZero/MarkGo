@@ -39,16 +39,21 @@ enum class ThemeMode(@StringRes val label: Int) {
 }
 
 /**
- * Style de l'interface (0.7.0, choix de Greg) : Portefeuille (cartes pleines aux couleurs des enseignes, tout le reste
- * neutre) ou Classique (l'affichage d'avant). Même réglage sur la page web (css/wallet.css).
+ * Style de l'interface (choix de Greg) : Portefeuille (0.7.0, cartes pleines aux couleurs des enseignes, tout le reste
+ * neutre), Précision (0.7.1, bandeau bleu, angles nets, lignes denses) ou Classique (l'affichage d'avant). Même réglage sur
+ * la page web (css/wallet.css et css/precision.css).
  */
 enum class Style(@StringRes val label: Int) {
     WALLET(R.string.style_wallet),
+    PRECISION(R.string.style_precision),
     CLASSIC(R.string.style_classic),
 }
 
 /** Style en cours, lu par les composants communs (Wallet.kt). */
 val LocalStyle = staticCompositionLocalOf { Style.CLASSIC }
+
+/** Bleu de MarkGo dans le style Précision : le bandeau du haut et la couleur des boutons par défaut. */
+internal val PRECISION_BLUE = Color(0xFF1440B8)
 
 /**
  * Couleur d'accent quand les couleurs du fond d'écran ne sont pas utilisées (0.6.10) : tons clairs puis sombres
@@ -68,7 +73,25 @@ enum class Accent(
 
     companion object {
         /** Accents proposés dans un style, dans l'ordre des Réglages. */
-        fun of(style: Style): List<Accent> = if (style == Style.WALLET) listOf(INK) + (entries - INK) else entries - INK
+        fun of(style: Style): List<Accent> = when (style) {
+            Style.WALLET -> listOf(INK) + (entries - INK)
+            Style.PRECISION -> listOf(BLUE, GREEN, INK, ORANGE, VIOLET)
+            Style.CLASSIC -> entries - INK
+        }
+
+        /** Couleur des boutons tant qu'aucune n'est choisie. */
+        fun default(style: Style): Accent = when (style) {
+            Style.WALLET -> INK
+            Style.PRECISION -> BLUE
+            Style.CLASSIC -> GREEN
+        }
+    }
+
+    /** Couleur des boutons dans [style] : Précision a son propre bleu et son propre noir. */
+    fun fill(style: Style, dark: Boolean): Color = when {
+        style == Style.PRECISION && this == BLUE -> if (dark) Color(0xFF8FB0FF) else PRECISION_BLUE
+        style == Style.PRECISION && this == INK -> Color(if (dark) 0xFFEAF0FA else 0xFF0F1726)
+        else -> Color(if (dark) this.dark else light)
     }
 }
 
@@ -125,6 +148,16 @@ private val Hanken = FontFamily(
     Font(R.font.hanken_grotesk_extrabold, FontWeight.ExtraBold),
 )
 
+private val Plex = FontFamily(
+    Font(R.font.ibm_plex_sans_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_sans_medium, FontWeight.Medium),
+    Font(R.font.ibm_plex_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_sans_bold, FontWeight.Bold),
+)
+
+/** Chiffres alignés du style Précision : quantités, montants, numéros. */
+internal val PlexMono = FontFamily(Font(R.font.ibm_plex_mono_medium, FontWeight.Medium), Font(R.font.ibm_plex_mono_semibold, FontWeight.SemiBold))
+
 /** Textes du style Portefeuille : Hanken Grotesk, embarquée dans l'appli, un peu plus serrée. */
 private val walletTypography = Typography().run {
     fun TextStyle.hanken(weight: FontWeight, size: Float? = null, spacing: Float = -0.005f) = copy(
@@ -146,6 +179,28 @@ private val walletTypography = Typography().run {
         labelLarge = labelLarge.hanken(FontWeight.SemiBold, 15f),
         labelMedium = labelMedium.hanken(FontWeight.Medium, 13f),
         labelSmall = labelSmall.hanken(FontWeight.Medium, 12f),
+    )
+}
+
+/** Textes du style Précision : IBM Plex Sans, embarquée dans l'appli, titres plus petits et moins gras. */
+private val precisionTypography = Typography().run {
+    fun TextStyle.plex(weight: FontWeight, size: Float) = copy(fontFamily = Plex, fontWeight = weight, letterSpacing = 0.em, fontSize = size.sp)
+    Typography(
+        displayLarge = displayLarge.plex(FontWeight.Bold, 57f),
+        displayMedium = displayMedium.plex(FontWeight.Bold, 45f),
+        displaySmall = displaySmall.plex(FontWeight.Bold, 36f),
+        headlineLarge = headlineLarge.plex(FontWeight.SemiBold, 26f),
+        headlineMedium = headlineMedium.plex(FontWeight.SemiBold, 20f),
+        headlineSmall = headlineSmall.plex(FontWeight.SemiBold, 19f),
+        titleLarge = titleLarge.plex(FontWeight.SemiBold, 19f),
+        titleMedium = titleMedium.plex(FontWeight.SemiBold, 17f),
+        titleSmall = titleSmall.plex(FontWeight.SemiBold, 14.5f),
+        bodyLarge = bodyLarge.plex(FontWeight.Medium, 16f),
+        bodyMedium = bodyMedium.plex(FontWeight.Medium, 14.5f),
+        bodySmall = bodySmall.plex(FontWeight.Normal, 13f),
+        labelLarge = labelLarge.plex(FontWeight.SemiBold, 14.5f),
+        labelMedium = labelMedium.plex(FontWeight.Normal, 13f),
+        labelSmall = labelSmall.plex(FontWeight.Medium, 12f),
     )
 }
 
@@ -177,8 +232,44 @@ private fun walletScheme(primary: Color, onPrimary: Color, dark: Boolean, black:
     )
 }
 
+/**
+ * Couleurs du style Précision, les mêmes que css/precision.css et avec les mêmes rôles que [walletScheme], sauf
+ * `surfaceContainer` : ici le bandeau bleu du haut, qui ne suit pas la couleur des boutons.
+ */
+private fun precisionScheme(primary: Color, onPrimary: Color, dark: Boolean, black: Boolean): ColorScheme {
+    val ink = Color(if (dark) 0xFFEAF0FA else 0xFF0F1726)
+    val bg = Color(if (!dark) 0xFFE8ECF2 else if (black) 0xFF000000 else 0xFF0A0E16)
+    val top = if (!dark) PRECISION_BLUE else Color(if (black) 0xFF101B3A else 0xFF17254D)
+    val panel = Color(if (!dark) 0xFFFFFFFF else if (black) 0xFF0B101A else 0xFF121926)
+    val muted = Color(if (dark) 0xFF9AA9C0 else 0xFF516074)
+    val line = Color(if (dark) 0xFF263247 else 0xFFCFD7E2)
+    val soft = Color(if (dark) 0xFF1F2D50 else 0xFFD9E2F8)
+    val onState = Color(if (dark) 0xFF0A0E16 else 0xFFFFFFFF)
+    return (if (dark) darkColorScheme() else lightColorScheme()).copy(
+        primary = primary, onPrimary = onPrimary, primaryContainer = soft, onPrimaryContainer = ink,
+        secondary = Color(if (dark) 0xFF566783 else 0xFF4A5A72), onSecondary = Color.White,
+        secondaryContainer = primary, onSecondaryContainer = onPrimary,
+        tertiary = Color(if (dark) 0xFF79D3A0 else 0xFF0F7044), onTertiary = onState,
+        error = Color(if (dark) 0xFFFF9D92 else 0xFFC02A20), onError = onState,
+        background = bg, onBackground = ink, surface = panel, onSurface = ink, surfaceVariant = soft, onSurfaceVariant = muted,
+        surfaceTint = panel, surfaceBright = panel, surfaceDim = bg, surfaceContainerLowest = panel, surfaceContainerLow = panel,
+        surfaceContainer = top, surfaceContainerHigh = if (dark) Color(0xFF161F30) else bg, surfaceContainerHighest = soft,
+        outline = muted, outlineVariant = line,
+    )
+}
+
 /** Petites fenêtres et menus en sombre : un ton plus clair que l'écran, pour s'en détacher. */
-internal fun ColorScheme.walletDialog(): ColorScheme = if (background.luminance() > 0.5f) this else copy(
+internal fun ColorScheme.forDialog(style: Style): ColorScheme = when {
+    style == Style.CLASSIC || background.luminance() > 0.5f -> this
+    style == Style.PRECISION -> copy(
+        background = Color(0xFF161F30), surface = Color(0xFF1F2A40), surfaceTint = Color(0xFF1F2A40),
+        surfaceVariant = Color(0xFF2A3856), primaryContainer = Color(0xFF2A3856), surfaceContainerHighest = Color(0xFF2A3856),
+        surfaceContainer = Color(0xFF22356B), outlineVariant = Color(0xFF3A4966),
+    )
+    else -> walletDialog()
+}
+
+private fun ColorScheme.walletDialog(): ColorScheme = copy(
     background = Color(0xFF25272D), surface = Color(0xFF34373F), surfaceTint = Color(0xFF34373F),
     surfaceVariant = Color(0xFF41454E), primaryContainer = Color(0xFF41454E), surfaceContainerHighest = Color(0xFF41454E),
     outlineVariant = Color(0xFF4B4F59),
@@ -192,15 +283,25 @@ fun MarkGoTheme(settings: ThemeSettings = ThemeSettings(), content: @Composable 
         ThemeMode.DARK -> true
     }
     val context = LocalContext.current
-    val wallet = settings.style == Style.WALLET
+    val dynamic = settings.dynamic && dynamicColorsAvailable
     val base = when {
-        settings.dynamic && dynamicColorsAvailable ->
+        dynamic ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         else -> accentScheme(settings.accent, dark)
     }
     val colors = when {
         // Portefeuille : l'accent (ou la couleur du fond d'écran) ne sert qu'aux boutons, le reste est neutre.
-        wallet -> walletScheme(base.primary, base.onPrimary, dark, settings.black)
+        settings.style == Style.WALLET -> walletScheme(base.primary, base.onPrimary, dark, settings.black)
+        settings.style == Style.PRECISION -> {
+            val primary = if (dynamic) base.primary else settings.accent.fill(Style.PRECISION, dark)
+            val onPrimary = when {
+                dynamic || !dark -> base.onPrimary
+                settings.accent == Accent.BLUE -> Color(0xFF081433)
+                settings.accent == Accent.INK -> Color(0xFF0F1726)
+                else -> base.onPrimary
+            }
+            precisionScheme(primary, onPrimary, dark, settings.black)
+        }
         dark && settings.black -> base.pureBlack()
         else -> base
     }
@@ -210,21 +311,27 @@ fun MarkGoTheme(settings: ThemeSettings = ThemeSettings(), content: @Composable 
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !dark
+                // Précision : l'heure et les pictogrammes sont sur le bandeau bleu, donc toujours clairs.
+                isAppearanceLightStatusBars = !dark && settings.style != Style.PRECISION
                 isAppearanceLightNavigationBars = !dark
             }
         }
     }
     // Champs de saisie et listes déroulantes plus arrondis (0.6.12, demande de Greg) : extraSmall sert aux champs et aux menus.
-    val shapes = if (wallet) {
-        Shapes(
+    val shapes = when (settings.style) {
+        Style.WALLET -> Shapes(
             extraSmall = RoundedCornerShape(14.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp),
             large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp),
         )
-    } else {
-        Shapes(extraSmall = RoundedCornerShape(12.dp))
+        Style.PRECISION -> RoundedCornerShape(4.dp).let { Shapes(extraSmall = it, small = it, medium = it, large = it, extraLarge = RoundedCornerShape(6.dp)) }
+        Style.CLASSIC -> Shapes(extraSmall = RoundedCornerShape(12.dp))
+    }
+    val typography = when (settings.style) {
+        Style.WALLET -> walletTypography
+        Style.PRECISION -> precisionTypography
+        Style.CLASSIC -> MaterialTheme.typography
     }
     CompositionLocalProvider(LocalStyle provides settings.style) {
-        MaterialTheme(colorScheme = colors, shapes = shapes, typography = if (wallet) walletTypography else MaterialTheme.typography, content = content)
+        MaterialTheme(colorScheme = colors, shapes = shapes, typography = typography, content = content)
     }
 }
