@@ -715,7 +715,7 @@ fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: Str
                     ListItem(
                         modifier = Modifier.clickable { creating = true },
                         leadingContent = if (wallet) {
-                            { Box(Modifier.size(41.dp, 34.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { Text("+", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge) } }
+                            { Box(Modifier.size(34.dp, 28.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) { Text("+", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge) } }
                         } else null,
                         headlineContent = {
                             Text(
@@ -840,6 +840,7 @@ fun ListEditDialog(list: ShoppingList?, stores: List<Store>, onDismiss: () -> Un
                     label = { Text(stringResource(R.string.list_name)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Picker(
                     label = stringResource(R.string.card_store),

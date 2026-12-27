@@ -153,6 +153,8 @@ internal fun ListItem(
     leadingContent: @Composable (() -> Unit)? = null,
     supportingContent: @Composable (() -> Unit)? = null,
     trailingContent: @Composable (() -> Unit)? = null,
+    /** Portefeuille : [trailingContent] sous le texte au lieu d'être à droite (écran étroit). */
+    trailingBelow: Boolean = false,
     headlineContent: @Composable () -> Unit,
 ) {
     if (!wallet) {
@@ -173,8 +175,9 @@ internal fun ListItem(
         Column(Modifier.weight(1f)) {
             ProvideTextStyle(type.bodyLarge.copy(fontWeight = FontWeight.SemiBold, lineHeight = 21.sp, color = colors.onSurface), headlineContent)
             if (supportingContent != null) ProvideTextStyle(type.bodySmall.copy(color = colors.onSurfaceVariant), supportingContent)
+            if (trailingBelow && trailingContent != null) Box(Modifier.padding(top = 6.dp)) { trailingContent() }
         }
-        trailingContent?.invoke()
+        if (!trailingBelow) trailingContent?.invoke()
     }
 }
 
@@ -547,7 +550,7 @@ internal fun CardTicket(plastic: Plastic, favorite: Boolean, barcode: com.gregze
     val shape = RoundedCornerShape(22.dp)
     Column(Modifier.fillMaxWidth().shadow(6.dp, shape).clip(shape).background(fill)) {
         Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 18.dp, bottom = if (barcode != null) 30.dp else 22.dp)) {
-            Text(plastic.name, style = MaterialTheme.typography.headlineSmall, color = ink, modifier = Modifier.weight(1f))
+            Text(plastic.name, style = MaterialTheme.typography.headlineSmall, color = ink, modifier = Modifier.weight(1f).padding(end = if (favorite) 10.dp else 0.dp))
             if (favorite) Icon(painterResource(R.drawable.ic_star), stringResource(R.string.cards_favorites), Modifier.size(24.dp), tint = ink)
         }
         if (barcode != null) {

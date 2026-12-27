@@ -180,7 +180,7 @@ private fun LazyListScope.walletEntries(
             style.layout != BrowseLayout.GRID -> rows(group, inset)
             style.stack && group.all { it.star && it.plastic != null } -> item(key = "$scope:stack") {
                 // Chaque favorite laisse voir le nom de celle du dessous ; en compact, elles sont plus serrées.
-                val (height, step) = if (style.compact) 112.dp to 58.dp else 138.dp to 70.dp
+                val (height, step) = if (style.compact) 112.dp to 68.dp else 138.dp to 70.dp
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(step - height)) {
                     group.forEach { e -> PlasticEntry(e, style.loadPhoto, Modifier.fillMaxWidth().height(height), stacked = true) }
                 }
@@ -221,7 +221,7 @@ private fun EntryLine(e: Entry, iconHeight: Dp) {
         supportingContent = if (!e.subtitle.isNullOrEmpty() || e.progress != null) {
             {
                 Column {
-                    if (!e.subtitle.isNullOrEmpty()) Text(e.subtitle, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                    if (!e.subtitle.isNullOrEmpty()) Text(e.subtitle, maxLines = if ('\n' in e.subtitle) 3 else 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                     e.progress?.let { ProgressBar(it, Modifier.padding(top = 6.dp)) }
                 }
             }
@@ -237,7 +237,7 @@ private fun EntryLine(e: Entry, iconHeight: Dp) {
 @Composable
 internal fun CompactRow(e: Entry) {
     Row(
-        Modifier.fillMaxWidth().entryClick(e).padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().entryClick(e).padding(horizontal = 16.dp, vertical = if (wallet) 9.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

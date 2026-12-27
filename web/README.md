@@ -17,6 +17,8 @@ Firefox et Safari ne proposent pas l'accès aux dossiers (File System Access API
 | `js/tools.js` | Import Loyalty Card et données de démo |
 | `js/folder.js` | Accès au dossier (File System Access API), mémorisation dans IndexedDB |
 | `js/app.js` | Interface |
+| `css/style.css`, `css/wallet.css` | Mise en forme commune (style Classique) et style Portefeuille |
+| `fonts/` | Police [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) du style Portefeuille, licence SIL OFL, embarquée |
 | `vendor/bwip-js/` | Dessin des codes-barres ([bwip-js](https://github.com/metafloor/bwip-js) 4.11.4, licence MIT), embarqué sans CDN |
 | `test/core.test.js` | Tests sur `samples/`, comparés à `samples/expected.json` |
 

@@ -55,6 +55,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.core.MarkGoFolder
@@ -240,6 +242,8 @@ internal fun BrowseDialog(
     fun add(p: Product) = step(p, 1.0)
     fun remove(p: Product) = step(p, -qty(p))
 
+    // Écran étroit ou grande taille d'interface : les boutons passent sous le nom, qui garde sa place.
+    val narrow = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } < 350.dp
     FullScreenDialog(onDismiss) {
         Scaffold(
             topBar = {
@@ -304,6 +308,7 @@ internal fun BrowseDialog(
                                     },
                                     headlineContent = { Text(p.name) },
                                     supportingContent = listOfNotNull(p.brand, p.defaultUnit).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+                                    trailingBelow = narrow,
                                     trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }, units[p.id], onSetQuantity?.let { { unitFor = p } }) },
                                 )
                                 if (!wallet) HorizontalDivider()
@@ -313,14 +318,14 @@ internal fun BrowseDialog(
                     BrowseLayout.GRID -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(104.dp),
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(12.dp),
+                        contentPadding = PaddingValues(if (wallet) 16.dp else 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         groups.forEach { (c, group) ->
-                            if (c == firstOther) item(key = "other", span = { GridItemSpan(maxLineSpan) }) { OtherAislesHeader(otherLabel) }
+                            if (c == firstOther) item(key = "other", span = { GridItemSpan(maxLineSpan) }) { OtherAislesHeader(otherLabel, start = if (wallet) 0.dp else 16.dp) }
                             if (chosen == null) {
-                                item(key = "h:$c", span = { GridItemSpan(maxLineSpan) }) { GroupHeader(c.ifEmpty { noCategory }) }
+                                item(key = "h:$c", span = { GridItemSpan(maxLineSpan) }) { GroupHeader(c.ifEmpty { noCategory }, start = if (wallet) 0.dp else 16.dp) }
                             }
                             items(group, key = { it.id }) { p ->
                                 val ph = photo(p)
@@ -362,7 +367,8 @@ internal fun BrowseDialog(
                                     ListItem(
                                         leadingContent = { EntityIcon(IconShape.Product, p.name, p.color, p.textColor, null, photo(p), loadPhoto, height = 36.dp, bgColor = p.bgColor) },
                                         headlineContent = { Text(p.name) },
-                                        trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }, units[p.id], onSetQuantity?.let { { unitFor = p } }) },
+                                        trailingBelow = narrow,
+                                    trailingContent = { QuantityStepper(qty(p), onMinus = { step(p, -1.0) }, onPlus = { step(p, 1.0) }, units[p.id], onSetQuantity?.let { { unitFor = p } }) },
                                     )
                                 } }
                             }
@@ -547,14 +553,14 @@ internal fun UnitDialog(title: String, quantity: Double, unit: String?, onDismis
 
 /** Séparation avant les rayons qui ne sont pas liés au type du magasin de la liste (0.6.11). */
 @Composable
-private fun OtherAislesHeader(text: String) {
+private fun OtherAislesHeader(text: String, start: androidx.compose.ui.unit.Dp = 16.dp) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         if (!wallet) HorizontalDivider(thickness = 2.dp)
         Text(
             text,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+            modifier = Modifier.padding(start = start + if (wallet) 4.dp else 0.dp, top = 8.dp),
         )
     }
 }

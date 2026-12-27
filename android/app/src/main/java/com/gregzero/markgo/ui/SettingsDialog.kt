@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.gregzero.markgo.ui.theme.Style
@@ -243,19 +244,28 @@ fun TabSettingsDialog(
 ) {
     FullScreenSettings(stringResource(R.string.tab_settings_title, stringResource(tab.label)), onDismiss) {
         // Plus de « Disposition » (0.6.20, demande de Greg) : le bouton d'affichage de l'onglet suffit.
+        val group: @Composable (@Composable () -> Unit) -> Unit = { rows ->
+            if (wallet) Panel { Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) { rows() } } else rows()
+        }
         // Achats : les infos (total, articles) restent toujours affichées.
-        if (tab != Tab.Purchases) Text(stringResource(R.string.card_info_title), style = MaterialTheme.typography.titleSmall)
-        if (tab == Tab.Cards) {
+        if (tab != Tab.Purchases) {
+            if (wallet) GroupHeader(stringResource(R.string.card_info_title), start = 0.dp)
+            else Text(stringResource(R.string.card_info_title), style = MaterialTheme.typography.titleSmall)
+        }
+        if (tab == Tab.Cards) group {
             CardInfo.entries.forEach { info ->
                 Choice(stringResource(info.label), info == cardDisplay.info) { onSetCardDisplay(cardDisplay.copy(info = info)) }
             }
-        } else if (tab != Tab.Purchases) {
+        } else if (tab != Tab.Purchases) group {
             Choice(stringResource(R.string.tab_info_name_only), !display.info) { onSetDisplay(display.copy(info = false)) }
             Choice(stringResource(tabInfoLabel(tab)), display.info) { onSetDisplay(display.copy(info = true)) }
         }
         val compact = if (tab == Tab.Cards) cardDisplay.compact else display.compact
-        SwitchRow(stringResource(R.string.card_compact), stringResource(R.string.card_compact_hint), compact) {
-            if (tab == Tab.Cards) onSetCardDisplay(cardDisplay.copy(compact = it)) else onSetDisplay(display.copy(compact = it))
+        if (wallet) Spacer(Modifier.height(12.dp))
+        group {
+            SwitchRow(stringResource(R.string.card_compact), stringResource(R.string.card_compact_hint), compact) {
+                if (tab == Tab.Cards) onSetCardDisplay(cardDisplay.copy(compact = it)) else onSetDisplay(display.copy(compact = it))
+            }
         }
     }
 }

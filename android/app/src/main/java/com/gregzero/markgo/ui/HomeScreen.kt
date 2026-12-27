@@ -567,7 +567,9 @@ internal fun MarkGoCard.plastic(snapshot: Snapshot) = Plastic(color, textColor, 
 @Composable
 private fun SearchPanel(tab: Tab, snapshot: Snapshot, query: String, onQuery: (String) -> Unit, filter: String?, onFilter: (String?) -> Unit) {
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Portefeuille : sur le fond de l'écran, sinon les champs blancs se perdent dans la barre blanche.
+    val back = if (wallet) Modifier.background(MaterialTheme.colorScheme.background).padding(top = 8.dp) else Modifier
+    Column(back.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val hint = when (tab) {
             Tab.Cards -> R.string.search_cards
             Tab.Stores -> R.string.search_stores

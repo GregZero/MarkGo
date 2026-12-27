@@ -192,7 +192,7 @@ body.mobile .plastics.stack .plastic + .plastic { margin-top: -68px; }
 body.mobile .plastics.stack .plastic .nm { font-size: 21px; -webkit-line-clamp: 1; }
 body.mobile .plastics.stack .plastic .mono { font-size: 100px; right: 20px; bottom: -6px; }
 body.mobile #cards.compact .plastics.stack .plastic { height: 112px; }
-body.mobile #cards.compact .plastics.stack .plastic + .plastic { margin-top: -54px; }
+body.mobile #cards.compact .plastics.stack .plastic + .plastic { margin-top: -44px; }
 
 /* --- Fiches --- */
 [data-style="wallet"] dialog { background: var(--bg); border: 1px solid transparent; border-radius: 28px; box-shadow: 0 24px 60px rgb(0 0 0 / .35); }

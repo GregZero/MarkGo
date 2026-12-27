@@ -4,6 +4,22 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.7.0] - 2026-12-27
+
+Nouveau style Portefeuille, d'après les visuels validés par Greg (Android et web).
+
+### Ajouté
+- Style « Portefeuille », affiché par défaut : cartes pleines aux couleurs des enseignes, favorites empilées en tête de l'onglet Cartes, lignes réunies dans des pavés arrondis, grands titres, petites fenêtres et menus redessinés, police Hanken Grotesk embarquée (licence SIL OFL). En clair, en sombre et en noir pur.
+- Réglages généraux : choix du style, « Portefeuille » ou « Classique » (l'affichage d'avant, inchangé). Chaque style garde sa couleur de boutons et sa disposition de l'onglet Cartes ; Portefeuille ajoute la couleur « Noir ».
+- Listes : barre de progression des articles pris, dans l'onglet Listes et en haut d'une liste ouverte (Portefeuille).
+
+### Modifié
+- Portefeuille : dans l'onglet Achats, l'enseigne est affichée en premier, la date en dessous et le montant à droite.
+- Données de démo : une deuxième carte favorite, pour voir l'empilement.
+
+### Retiré
+- Icônes d'adresse et de lien dans la barre du haut des fiches (ajoutées en 0.6.25). L'adresse et le lien restent cliquables dans la fiche.
+
 ## [0.6.25] - 2026-12-27
 
 Retours de Greg sur la 0.6.24 (Android et web).
