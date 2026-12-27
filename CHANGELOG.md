@@ -4,7 +4,7 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
-## [0.6.25] - 2026-12-26
+## [0.6.25] - 2026-12-27
 
 Retours de Greg sur la 0.6.24 (Android et web).
 
