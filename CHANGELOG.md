@@ -4,6 +4,21 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.7.1] - 2026-12-28
+
+Nouveau style Précision, d'après les visuels validés par Greg (Android et web).
+
+### Ajouté
+- Style « Précision », à choisir dans les Réglages généraux à côté de « Portefeuille » (toujours affiché par défaut) et « Classique » : bandeau bleu en haut, angles nets, lignes plus serrées séparées par un trait, titres de groupe en bandeau avec leur nombre, chiffres alignés, police IBM Plex embarquée (licence SIL OFL). En clair, en sombre et en noir pur.
+- Précision : les cartes s'affichent en lignes, avec les quatre derniers chiffres de leur numéro à droite ; chaque onglet indique combien d'éléments il contient. Couleur des boutons : bleu par défaut, vert, noir, orange ou violet, réglée à part des autres styles.
+
+### Modifié
+- Portefeuille (Android) : le détail sous les noms est en gris, comme sur les visuels ; le nom d'une liste ouverte et « Open Food Facts » ne sont plus coupés sur un petit téléphone.
+
+### Corrigé
+- Page web : la police du style Portefeuille n'était pas publiée avec la page, qui affichait celle de l'appareil.
+- Page web : en Portefeuille, le choix « Vert » pour la couleur des boutons donnait des boutons noirs.
+
 ## [0.7.0] - 2026-12-27
 
 Nouveau style Portefeuille, d'après les visuels validés par Greg (Android et web).
