@@ -60,15 +60,23 @@
   const ACCENTS = { green: ["Vert", "#2e7d32"], blue: ["Bleu", "#1565c0"], orange: ["Orange", "#9a4a00"], violet: ["Violet", "#6750a4"] };
   const themeMode = () => (THEME_MODES[localStorage.getItem("markgo.theme")] ? localStorage.getItem("markgo.theme") : "auto");
   /**
-   * Style de l'interface (0.7.0, choix de Greg) : Portefeuille (cartes pleines, le reste neutre, css/wallet.css) ou
+   * Style de l'interface (0.7.0, choix de Greg) : Portefeuille (cartes pleines, le reste neutre, css/wallet.css),
+   * Précision (0.7.1 : bandeau bleu, angles nets, lignes serrées ; reprend Portefeuille, puis css/precision.css) ou
    * Classique (l'affichage d'avant). Chaque style garde sa propre couleur de boutons.
    */
-  const STYLES = { wallet: "Portefeuille", classic: "Classique" };
+  const STYLES = { wallet: "Portefeuille", precision: "Précision", classic: "Classique" };
   const styleName = () => (STYLES[localStorage.getItem("markgo.style")] ? localStorage.getItem("markgo.style") : "wallet");
-  const isWallet = () => styleName() === "wallet";
-  const accents = () => (isWallet() ? { ink: ["Noir", "#17181b"], ...ACCENTS } : ACCENTS);
-  const accentKey = () => (isWallet() ? "markgo.accent.wallet" : "markgo.accent");
-  const accentName = () => (accents()[localStorage.getItem(accentKey())] ? localStorage.getItem(accentKey()) : isWallet() ? "ink" : "green");
+  /** Construction commune à Portefeuille et Précision (icônes pleines, pavés, montants à droite), par opposition à Classique. */
+  const isWallet = () => styleName() !== "classic";
+  const isPrecision = () => styleName() === "precision";
+  const STYLE_ACCENTS = {
+    wallet: { ink: ["Noir", "#17181b"], ...ACCENTS },
+    precision: { blue: ["Bleu", "#1440b8"], green: ACCENTS.green, ink: ["Noir", "#0f1726"], orange: ACCENTS.orange, violet: ACCENTS.violet },
+    classic: ACCENTS,
+  };
+  const accents = () => STYLE_ACCENTS[styleName()];
+  const accentKey = () => (isWallet() ? `markgo.accent.${styleName()}` : "markgo.accent");
+  const accentName = () => (accents()[localStorage.getItem(accentKey())] ? localStorage.getItem(accentKey()) : { wallet: "ink", precision: "blue", classic: "green" }[styleName()]);
   const themeBlack = () => localStorage.getItem("markgo.themeBlack") === "1";
   const applyTheme = () => {
     const root = document.documentElement;
@@ -76,8 +84,8 @@
     else root.setAttribute("data-theme", themeMode());
     root.toggleAttribute("data-black", themeBlack());
     root.setAttribute("data-style", styleName());
-    if (accentName() === "green") root.removeAttribute("data-accent");
-    else root.setAttribute("data-accent", accentName());
+    root.toggleAttribute("data-wallet", isWallet()); // base commune de css/wallet.css
+    root.setAttribute("data-accent", accentName());
   };
   applyTheme();
   // Noms sous les icônes de la barre d'onglets : masqués par défaut (0.6.24, demande de Greg).
@@ -1038,13 +1046,13 @@
     button.refresh = draw;
     return button;
   }
-  // Portefeuille : l'onglet Cartes a son propre réglage, en grille de cartes pleines par défaut.
-  const layoutKey = (screen) => (screen === "cards" && isWallet() ? "markgo.layout.wallet.cards" : screen === "browse" ? "markgo.browseLayout" : `markgo.layout.${screen}`);
+  // L'onglet Cartes a son propre réglage en Portefeuille (grille de cartes pleines par défaut) et en Précision (lignes).
+  const layoutKey = (screen) => (screen === "cards" && isWallet() ? `markgo.layout.${styleName()}.cards` : screen === "browse" ? "markgo.browseLayout" : `markgo.layout.${screen}`);
   const layoutName = (screen) => {
     const valid = (v) => LAYOUTS.some(([k]) => k === v);
     const v = localStorage.getItem(layoutKey(screen));
     if (valid(v)) return v;
-    if (screen === "cards" && isWallet()) return "grid";
+    if (screen === "cards" && isWallet()) return isPrecision() ? "rows" : "grid";
     const fallback = localStorage.getItem(layoutKey("browse"));
     return valid(fallback) ? fallback : "rows";
   };
@@ -1112,17 +1120,20 @@
         el(
           "div",
           { class: "info" },
-          el("div", { class: "name" }, e.title, e.star && el("span", { class: "star", title: "Favori" }, "★")),
+          el("div", { class: "name" }, e.title, e.star && e.number == null && el("span", { class: "star", title: "Favori" }, "★")),
           e.sub && el("div", { class: "sub" }, e.sub),
           e.progress != null && progressBar(e.progress),
         ),
         e.aside && el("span", { class: "aside" }, e.aside),
+        // Précision : numéros alignés à droite, l'étoile après.
+        e.number != null && el("span", { class: "number" }, e.number),
+        e.number != null && el("span", { class: "star", title: e.star ? "Favori" : null }, e.star ? "★" : ""),
       );
       const node = withGestures(tile, e);
       return e.after ? el("div", { class: "product-row" }, node, e.after) : node;
     };
     const tile = (e) => {
-      if (scope === "cards" && isWallet()) return withGestures(plasticCard(e), e);
+      if (scope === "cards" && isWallet() && !isPrecision()) return withGestures(plasticCard(e), e);
       const im = el("div", { class: "im" + (e.wide ? " wide" : "") }, icon(e.kind, e.obj, 56));
       if (e.photo) photoUrl(e.photo).then((url) => url && im.replaceChildren(el("img", { src: url, alt: "" })));
       const node = el(
@@ -1164,8 +1175,8 @@
         if (expanded) box.append(el("div", { class: "rows" }, entries.map((e) => row(e, 32))));
         continue;
       }
-      if (headers && title) box.append(groupTitle(title, aside));
-      const cardsClass = scope === "cards" && isWallet() ? "plastics" + (entries.every((e) => e.star) ? " stack" : "") : "browse-grid";
+      if (headers && title) box.append(groupTitle(title, aside || (isPrecision() && String(entries.length))));
+      const cardsClass = scope === "cards" && isWallet() && !isPrecision() ? "plastics" + (entries.every((e) => e.star) ? " stack" : "") : "browse-grid";
       box.append(layout === "grid" ? el("div", { class: cardsClass }, entries.map(tile)) : el("div", { class: "grid" }, entries.map((e) => row(e, compact ? 24 : undefined))));
     }
   }
@@ -1176,6 +1187,7 @@
   const searches = Object.fromEntries([...TABS, "items"].map((k) => [k, { open: false, q: "", filter: null }]));
   const PLACEHOLDERS = { cards: "Rechercher une carte…", stores: "Rechercher une enseigne…", products: "Rechercher un article…", lists: "Rechercher une liste…", purchases: "Rechercher un achat…", items: "Rechercher dans la liste…" };
   const searchPanels = {};
+  const pageCounts = Object.fromEntries(TABS.map((t) => [t, el("span", { class: "page-count" })]));
   /** Panneau de recherche d'un onglet (champ + emplacement du filtre), créé une fois pour garder le focus. */
   function searchPanel(tab, onChange) {
     if (searchPanels[tab]) return searchPanels[tab];
@@ -1223,17 +1235,28 @@
     return select;
   }
 
+  /** Quatre derniers caractères du numéro d'une carte (Précision), pour la reconnaître d'un coup d'œil. */
+  const lastDigits = (card) => String(card.cardNumber || (card.barcode && card.barcode.value) || "").replace(/\s/g, "").slice(-4);
+
   /** Infos sous le nom d'une carte, selon le réglage (0.6.11 : rien par défaut). */
   function cardSubtitle(card) {
     const info = cardInfo();
+    // Précision : le numéro est déjà à droite de la ligne.
     const store = (info === "store" || info === "both") && core.ref(snapshot.stores, card.storeId);
-    const number = (info === "number" || info === "both") && core.shortNumber(card.cardNumber || (card.barcode && card.barcode.value));
+    const number = !isPrecision() && (info === "number" || info === "both") && core.shortNumber(card.cardNumber || (card.barcode && card.barcode.value));
     return [card.demo && "Démo", store && store.name, number].filter(Boolean).join(" · ");
+  }
+
+  /** Nombre d'éléments d'un onglet : à côté de son nom, et en toutes lettres dans sa barre en Précision (« 8 cartes »). */
+  function tabCount(tab, count, one, many) {
+    const label = $(`count-${tab}`);
+    if (label) label.textContent = `(${count})`;
+    pageCounts[tab].textContent = plural(count, one, many);
   }
 
   function renderCards() {
     const all = core.sortedCards(snapshot);
-    $("count-cards").textContent = `(${all.length})`;
+    tabCount("cards", all.length, "carte", "cartes");
     const st = searches.cards;
     const typeOf = (c) => core.cardType(snapshot, c) || "";
     if (st.filter !== null && !all.some((c) => typeOf(c) === st.filter)) st.filter = null;
@@ -1272,6 +1295,7 @@
         title: card.name,
         sub,
         star: card.favorite,
+        number: isPrecision() ? lastDigits(card) : null,
         photo: core.photo(snapshot, "cards", card.id, "front") || core.photo(snapshot, "cards", card.id, "icon"),
         wide: true,
         onclick: () => openCard(card.id),
@@ -1334,8 +1358,8 @@
     const code = card.barcode && barcodeBox(card.barcode);
     if (code) code.addEventListener("click", () => fullscreenBarcode(card));
     const node = el("section", { class: "ticket" }, el("div", { class: "ticket-name" }, el("span", {}, card.name), card.favorite && el("span", { class: "star", title: "Favori" }, "★")), code);
-    node.style.background = background || "var(--sig)";
-    node.style.color = ink || "var(--sig-ink)";
+    node.style.setProperty("--card", background || "var(--sig)");
+    node.style.setProperty("--card-ink", ink || "var(--sig-ink)");
     return node;
   }
 
@@ -1908,7 +1932,7 @@
 
   function renderStores() {
     const allStores = core.active(snapshot.stores).sort((a, b) => a.name.localeCompare(b.name, "fr"));
-    $("count-stores").textContent = `(${allStores.length})`;
+    tabCount("stores", allStores.length, "enseigne", "enseignes");
     const st = searches.stores;
     if (st.filter !== null && !allStores.some((x) => (x.type || "") === st.filter)) st.filter = null;
     if (searchPanels.stores) searchPanels.stores.filter.replaceChildren(typeFilter(allStores, (x) => x.type, st.filter, (t) => ((st.filter = t), renderStores())));
@@ -2052,7 +2076,7 @@
           field("Notes", store.notes),
         ),
         products > 0 && el("p", { class: "hint" }, plural(products, "article habituel", "articles habituels")),
-        cards.length > 0 && [el("h3", {}, "Cartes"), isWallet()
+        cards.length > 0 && [el("h3", {}, "Cartes"), isWallet() && !isPrecision()
           ? el("div", { class: "plastics small" }, cards.map((c) => plasticCard({ obj: c, title: c.name, star: c.favorite, onclick: () => (close(), openCard(c.id)) })))
           : el("div", { class: "rows" }, cards.map((c) => linkRow("card", c, c.name, null, () => (close(), openCard(c.id)))))],
         lists.length > 0 && [
@@ -2238,7 +2262,7 @@
 
   function renderProducts() {
     const all = core.sortedProducts(snapshot);
-    $("count-products").textContent = `(${all.length})`;
+    tabCount("products", all.length, "article", "articles");
     const st = searches.products;
     if (st.filter !== null && !all.some((p) => (p.category || "") === st.filter)) st.filter = null;
     if (searchPanels.products) searchPanels.products.filter.replaceChildren(...(all.length ? [categoryFilter(all, st.filter, (c) => ((st.filter = c), renderProducts()))] : []));
@@ -2867,7 +2891,7 @@
 
   function renderLists() {
     const allLists = core.activeLists(snapshot).sort((a, b) => a.name.localeCompare(b.name, "fr"));
-    $("count-lists").textContent = `(${allLists.length})`;
+    tabCount("lists", allLists.length, "liste", "listes");
     const q = searches.lists.q.trim().toLocaleLowerCase("fr");
     const lists = allLists.filter((l) => matches(q, l.name, (core.ref(snapshot.stores, l.storeId) || {}).name));
     const opened = openListId && snapshot.lists.get(openListId);
@@ -3299,6 +3323,7 @@
   function renderPurchases() {
     const box = $("purchases");
     box.replaceChildren();
+    tabCount("purchases", core.activeCheckouts(snapshot).length, "achat", "achats");
     const q = searches.purchases.q.trim().toLocaleLowerCase("fr");
     const all = core.activeCheckouts(snapshot).filter((c) => {
       const store = core.ref(snapshot.stores, c.storeId);
@@ -4050,7 +4075,7 @@
         ` ${short(label)}`,
       ),
     );
-    // Style (0.7.0) : deux aperçus dessinés en CSS ; le changement est immédiat, sans quitter les réglages.
+    // Style (0.7.0) : aperçus dessinés en CSS ; le changement est immédiat, sans quitter les réglages.
     const styles = Object.entries(STYLES).map(([name, label]) =>
       el(
         "label",
@@ -4318,7 +4343,7 @@
     // Catégories : étiquette à gauche de la loupe dans l'onglet Articles, plus dans le menu ⋮ (0.6.16, demande de Greg).
     if (tab === "products") toolbar.prepend(el("button", { type: "button", class: "icon-button", title: "Catégories", "aria-label": "Catégories", onclick: () => openCategories() }, svgIcon("tag")));
     toolbar.append(layoutToggle(tab, draw));
-    toolbar.prepend(el("h1", { class: "page-title" }, TAB_NAMES[tab])); // affiché en Portefeuille
+    toolbar.prepend(el("h1", { class: "page-title" }, TAB_NAMES[tab]), pageCounts[tab]); // le nom en Portefeuille, le nombre en Précision
     toolbar.after(searchPanel(tab, draw));
   }
   $("cards").before(el("div", { id: "card-sorts", class: "chips sort-chips", hidden: true }));
