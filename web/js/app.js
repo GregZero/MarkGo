@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.6.25";
+  const VERSION = "0.7.0";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -59,13 +59,23 @@
   const THEME_MODES = { auto: "Automatique (comme le système)", light: "Clair", dark: "Sombre" };
   const ACCENTS = { green: ["Vert", "#2e7d32"], blue: ["Bleu", "#1565c0"], orange: ["Orange", "#9a4a00"], violet: ["Violet", "#6750a4"] };
   const themeMode = () => (THEME_MODES[localStorage.getItem("markgo.theme")] ? localStorage.getItem("markgo.theme") : "auto");
-  const accentName = () => (ACCENTS[localStorage.getItem("markgo.accent")] ? localStorage.getItem("markgo.accent") : "green");
+  /**
+   * Style de l'interface (0.7.0, choix de Greg) : Portefeuille (cartes pleines, le reste neutre, css/wallet.css) ou
+   * Classique (l'affichage d'avant). Chaque style garde sa propre couleur de boutons.
+   */
+  const STYLES = { wallet: "Portefeuille", classic: "Classique" };
+  const styleName = () => (STYLES[localStorage.getItem("markgo.style")] ? localStorage.getItem("markgo.style") : "wallet");
+  const isWallet = () => styleName() === "wallet";
+  const accents = () => (isWallet() ? { ink: ["Noir", "#17181b"], ...ACCENTS } : ACCENTS);
+  const accentKey = () => (isWallet() ? "markgo.accent.wallet" : "markgo.accent");
+  const accentName = () => (accents()[localStorage.getItem(accentKey())] ? localStorage.getItem(accentKey()) : isWallet() ? "ink" : "green");
   const themeBlack = () => localStorage.getItem("markgo.themeBlack") === "1";
   const applyTheme = () => {
     const root = document.documentElement;
     if (themeMode() === "auto") root.removeAttribute("data-theme");
     else root.setAttribute("data-theme", themeMode());
     root.toggleAttribute("data-black", themeBlack());
+    root.setAttribute("data-style", styleName());
     if (accentName() === "green") root.removeAttribute("data-accent");
     else root.setAttribute("data-accent", accentName());
   };
@@ -124,7 +134,7 @@
 
   /** Remplace le contenu d'un nœud en ignorant les enfants vides (null, false, ""). */
   function fill(node, ...children) {
-    node.replaceChildren(...children.filter((c) => c != null && c !== false && c !== ""));
+    node.replaceChildren(...children.flat(Infinity).filter((c) => c != null && c !== false && c !== ""));
   }
 
   function show(id) {
@@ -158,8 +168,6 @@
       ["M8.2,10.8V6.6A3.8,3.8 0 0,1 15.8,6.6V10.8", 1.9],
     ],
     // Lien d'une carte ou d'une enseigne, adresse sur la carte (0.6.25), comme ic_link et ic_place sur Android.
-    link: "M3.9,12c0,-1.71 1.39,-3.1 3.1,-3.1h4V7H7c-2.76,0 -5,2.24 -5,5s2.24,5 5,5h4v-1.9H7c-1.71,0 -3.1,-1.39 -3.1,-3.1zM8,13h8v-2H8v2zM17,7h-4v1.9h4c1.71,0 3.1,1.39 3.1,3.1s-1.39,3.1 -3.1,3.1h-4V17h4c2.76,0 5,-2.24 5,-5s-2.24,-5 -5,-5z",
-    place: "M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM7,9c0,-2.76 2.24,-5 5,-5s5,2.24 5,5c0,2.88 -2.88,7.19 -5,9.88C9.92,16.21 7,11.85 7,9zM12,6.5a2.5,2.5 0 1,0 0,5a2.5,2.5 0 1,0 0,-5z",
     // Liste (0.6.24, demande de Greg) : la feuille au coin plié de l'icône des listes, avec des coches et des lignes, en traits [tracé, épaisseur].
     list: [
       ["M1.5,3.6H18.3L22.5,7.8V20.4H1.5zM18.3,3.6V7.8H22.5", 1.7],
@@ -348,10 +356,6 @@
     if (/^https?:\/\/\S+$/i.test(t)) return t;
     return /^[\p{L}\d_-]+(\.[\p{L}\d_-]+)*\.[a-z]{2,}(\/\S*)?$/iu.test(t) ? `https://${t}` : null;
   }
-  /** Lien d'une fiche, en icône dans la bande du haut (0.6.25, demande de Greg). */
-  function linkButton(href, name, title) {
-    return el("a", { class: "icon-button", href, target: "_blank", rel: "noopener", title, "aria-label": title }, svgIcon(name));
-  }
 
   // --- Affichage des cartes (Réglages, 0.6.11) ---
   const CARD_INFOS = { none: "Rien", store: "Enseigne", number: "Numéro raccourci", both: "Enseigne et numéro" };
@@ -379,12 +383,12 @@
   // Icônes en contour (0.4.2), même dessin qu'Android (Icons.kt) : repère de 80 de haut, trait de 4.
   const SVG = "http://www.w3.org/2000/svg";
   const ICON_SHAPES = {
-    card: { width: 100, letterY: 49, fills: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z"], paths: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z", "M0 18 H100"] },
+    card: { width: 100, letterY: 49, fills: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z"], paths: ["M12 0 H88 A12 12 0 0 1 100 12 V68 A12 12 0 0 1 88 80 H12 A12 12 0 0 1 0 68 V12 A12 12 0 0 1 12 0 Z", "M0 18 H100"], lines: ["M2 18 H98"] },
     // Coins arrondis (0.6.24, demande de Greg).
-    store: { width: 100, letterY: 51, fills: ["M6 22 Q0 22 3.4 17 L11.1 5.8 Q15 0 22 0 H78 Q85 0 88.9 5.8 L96.6 17 Q100 22 94 22 Z", "M7 22 V70 Q7 80 17 80 H83 Q93 80 93 70 V22 Z"], paths: ["M6 22 Q0 22 3.4 17 L11.1 5.8 Q15 0 22 0 H78 Q85 0 88.9 5.8 L96.6 17 Q100 22 94 22 Z", "M7 22 V70 Q7 80 17 80 H83 Q93 80 93 70 V22"] },
+    store: { width: 100, letterY: 51, fills: ["M6 22 Q0 22 3.4 17 L11.1 5.8 Q15 0 22 0 H78 Q85 0 88.9 5.8 L96.6 17 Q100 22 94 22 Z", "M7 22 V70 Q7 80 17 80 H83 Q93 80 93 70 V22 Z"], paths: ["M6 22 Q0 22 3.4 17 L11.1 5.8 Q15 0 22 0 H78 Q85 0 88.9 5.8 L96.6 17 Q100 22 94 22 Z", "M7 22 V70 Q7 80 17 80 H83 Q93 80 93 70 V22"], lines: ["M8 22 H92"] },
     // Lettre à gauche, coches et lignes à droite (0.6.24, demande de Greg).
-    list: { width: 100, letterX: 27, letterY: 42, letterSize: 38, fills: ["M0 0 H80 L100 20 V80 H0 Z"], paths: ["M0 0 H80 L100 20 V80 H0 Z", "M80 0 V20 H100", "M52 30 l4 4 l7 -8", "M72 31 H88", "M52 52 l4 4 l7 -8", "M72 53 H88"] },
-    product: { width: 100, letterY: 40, fills: ["M8 0 H92 A8 8 0 0 1 100 8 V72 A8 8 0 0 1 92 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"], paths: ["M8 0 H92 A8 8 0 0 1 100 8 V72 A8 8 0 0 1 92 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"] },
+    list: { width: 100, letterX: 27, letterY: 42, letterSize: 38, fills: ["M0 0 H80 L100 20 V80 H0 Z"], paths: ["M0 0 H80 L100 20 V80 H0 Z", "M80 0 V20 H100", "M52 30 l4 4 l7 -8", "M72 31 H88", "M52 52 l4 4 l7 -8", "M72 53 H88"], lines: ["M80 0 V20 H100", "M52 30 l4 4 l7 -8", "M72 31 H88", "M52 52 l4 4 l7 -8", "M72 53 H88"] },
+    product: { width: 100, letterY: 40, fills: ["M8 0 H92 A8 8 0 0 1 100 8 V72 A8 8 0 0 1 92 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"], paths: ["M8 0 H92 A8 8 0 0 1 100 8 V72 A8 8 0 0 1 92 80 H8 A8 8 0 0 1 0 72 V8 A8 8 0 0 1 8 0 Z"], lines: [] },
   };
 
   // Zone de la photo d'icône et largeur utile du texte, par forme (mêmes valeurs qu'Android, Icons.kt).
@@ -411,6 +415,7 @@
    * puis sa petite photo, sinon son texte (initiale par défaut) dans la couleur de la lettre.
    */
   function icon(kind, obj, height) {
+    const filled = isWallet();
     const shape = ICON_SHAPES[kind];
     const inner = ICON_INNER[kind];
     const h = height || 40;
@@ -420,17 +425,21 @@
     svg.setAttribute("height", String(h));
     svg.setAttribute("class", "icon");
     svg.setAttribute("aria-hidden", "true");
-    const stroke = color(obj.color) || "currentColor";
-    const fill = color(obj.bgColor);
+    // Portefeuille (0.7.0) : icône pleine, lettre et traits par-dessus ; gris neutre sans couleur choisie.
+    const solid = filled ? core.filledColors(obj) : null;
+    const stroke = solid ? solid.ink || "var(--sig-ink)" : color(obj.color) || "currentColor";
+    const fill = solid ? solid.fill || "var(--sig)" : color(obj.bgColor);
     if (fill) {
       for (const d of shape.fills) {
         const path = document.createElementNS(SVG, "path");
         path.setAttribute("d", d);
         path.setAttribute("fill", fill);
+        // Portefeuille : un liseré pour une icône presque blanche ou presque noire, qui se perdrait sur le fond.
+        if (solid && solid.fill && (core.contrastRatio(solid.fill, "#FFFFFF") < 1.3 || core.contrastRatio(solid.fill, "#000000") < 1.5)) for (const [k, v] of [["stroke", "var(--muted)"], ["stroke-width", "2"], ["stroke-opacity", ".6"]]) path.setAttribute(k, v);
         svg.append(path);
       }
     }
-    for (const d of shape.paths) {
+    for (const d of filled ? shape.lines : shape.paths) {
       const path = document.createElementNS(SVG, "path");
       path.setAttribute("d", d);
       path.setAttribute("fill", "none");
@@ -438,6 +447,7 @@
       path.setAttribute("stroke-width", "4");
       path.setAttribute("stroke-linecap", "round");
       path.setAttribute("stroke-linejoin", "round");
+      if (filled) path.setAttribute("opacity", ".75");
       svg.append(path);
     }
     const label = core.iconLabel(obj.name, obj.iconText);
@@ -448,7 +458,7 @@
     text.setAttribute("dominant-baseline", "central");
     text.setAttribute("font-size", String(shape.letterSize || iconFontSize(label, inner.w)));
     text.setAttribute("font-weight", "700");
-    text.setAttribute("fill", color(obj.textColor) || stroke);
+    text.setAttribute("fill", (filled ? null : color(obj.textColor)) || stroke);
     text.textContent = label;
     svg.append(text);
     // Photo d'icône : celle du dossier (§ 7), ou obj.iconSrc pendant la modification (null : retirée).
@@ -461,14 +471,18 @@
         const clip = document.createElementNS(SVG, "clipPath");
         clip.setAttribute("id", id);
         const rect = document.createElementNS(SVG, "rect");
-        for (const [k, v] of Object.entries({ x: inner.x, y: inner.y, width: inner.w, height: inner.h, rx: 6 })) rect.setAttribute(k, String(v));
+        // Portefeuille : la photo d'un article remplit toute l'icône.
+        const full = filled && kind === "product";
+        const area = full ? { x: 0, y: 0, w: 100, h: 80 } : inner;
+        for (const [k, v] of Object.entries({ x: area.x, y: area.y, width: area.w, height: area.h, rx: full ? 14 : 6 })) rect.setAttribute(k, String(v));
         clip.append(rect);
         const image = document.createElementNS(SVG, "image");
-        for (const [k, v] of Object.entries({ x: inner.x, y: inner.y, width: inner.w, height: inner.h })) image.setAttribute(k, String(v));
+        for (const [k, v] of Object.entries({ x: area.x, y: area.y, width: area.w, height: area.h })) image.setAttribute(k, String(v));
         image.setAttribute("href", url);
         image.setAttribute("preserveAspectRatio", "xMidYMid slice");
         image.setAttribute("clip-path", `url(#${id})`);
         text.remove();
+        if (full) svg.replaceChildren();
         svg.append(clip, image);
       });
     }
@@ -1024,11 +1038,13 @@
     button.refresh = draw;
     return button;
   }
-  const layoutKey = (screen) => (screen === "browse" ? "markgo.browseLayout" : `markgo.layout.${screen}`);
+  // Portefeuille : l'onglet Cartes a son propre réglage, en grille de cartes pleines par défaut.
+  const layoutKey = (screen) => (screen === "cards" && isWallet() ? "markgo.layout.wallet.cards" : screen === "browse" ? "markgo.browseLayout" : `markgo.layout.${screen}`);
   const layoutName = (screen) => {
     const valid = (v) => LAYOUTS.some(([k]) => k === v);
     const v = localStorage.getItem(layoutKey(screen));
     if (valid(v)) return v;
+    if (screen === "cards" && isWallet()) return "grid";
     const fallback = localStorage.getItem(layoutKey("browse"));
     return valid(fallback) ? fallback : "rows";
   };
@@ -1039,8 +1055,41 @@
    * Affiche des entrées groupées dans [box] selon la mise en page choisie. [groups] : [[titre, entrées]] ; une entrée a
    * kind, obj, title, sub, star?, photo? (chemin de la vignette en grille), wide? (vignette au format carte), onclick,
    * onhold? (appui long ou clic droit), onswipe? (glissement vers la droite), after? (bouton à côté de la ligne). [headers] : titres de groupe en Lignes et Grille.
-   * [expandAll] : en Groupes, tout ouvrir (recherche en cours).
+   * [expandAll] : en Groupes, tout ouvrir (recherche en cours). Un groupe peut porter un troisième élément, affiché à droite
+   * du titre (total du mois) ; une entrée, `aside` (montant à droite) et `progress` (0 à 1, barre sous le nom).
    */
+  /** Titre de groupe et son complément : à droite en Portefeuille, à la suite en Classique. */
+  function groupTitle(title, aside, sep = " · ") {
+    if (!aside) return el("h3", { class: "group" }, title);
+    return isWallet() ? el("h3", { class: "group" }, el("span", {}, title), el("span", { class: "aside" }, aside)) : el("h3", { class: "group" }, `${title}${sep}${aside}`);
+  }
+
+  /** Barre d'avancement d'une liste, de 0 à 1 (Portefeuille). */
+  function progressBar(value) {
+    const fillBar = el("i");
+    fillBar.style.width = `${Math.round(value * 100)}%`;
+    return el("span", { class: "progress", "aria-hidden": "true" }, fillBar);
+  }
+
+  /** Carte pleine à la couleur de l'enseigne (Portefeuille, 0.7.0) : nom, étoile, initiale géante ou photo d'icône. */
+  function plasticCard(e) {
+    const { fill: background, ink } = core.filledColors(e.obj);
+    const mono = el("span", { class: "mono", "aria-hidden": "true" }, core.iconLabel(e.obj.name, e.obj.iconText));
+    const node = el(
+      "button",
+      { type: "button", class: "plastic" + (e.star ? " favorite" : ""), onclick: e.onclick },
+      mono,
+      el("span", { class: "nm" }, e.title),
+      e.sub && el("span", { class: "sub" }, e.sub),
+      e.star && el("span", { class: "star", title: "Favori" }, "★"),
+    );
+    node.style.background = background || "var(--sig)";
+    node.style.color = ink || "var(--sig-ink)";
+    const logo = core.photo(snapshot, "cards", e.obj.id, "icon");
+    if (logo) photoUrl(logo).then((url) => url && mono.replaceWith(el("img", { class: "logo-photo", src: url, alt: "" })));
+    return node;
+  }
+
   /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
   const SEPARATOR = "\u0000separator";
 
@@ -1065,12 +1114,15 @@
           { class: "info" },
           el("div", { class: "name" }, e.title, e.star && el("span", { class: "star", title: "Favori" }, "★")),
           e.sub && el("div", { class: "sub" }, e.sub),
+          e.progress != null && progressBar(e.progress),
         ),
+        e.aside && el("span", { class: "aside" }, e.aside),
       );
       const node = withGestures(tile, e);
       return e.after ? el("div", { class: "product-row" }, node, e.after) : node;
     };
     const tile = (e) => {
+      if (scope === "cards" && isWallet()) return withGestures(plasticCard(e), e);
       const im = el("div", { class: "im" + (e.wide ? " wide" : "") }, icon(e.kind, e.obj, 56));
       if (e.photo) photoUrl(e.photo).then((url) => url && im.replaceChildren(el("img", { src: url, alt: "" })));
       const node = el(
@@ -1080,10 +1132,11 @@
         e.star && el("span", { class: "ok" }, "★"),
         el("span", { class: "n" }, e.title),
         el("span", { class: "sub" }, e.sub || " "),
+        e.aside && el("span", { class: "aside" }, e.aside),
       );
       return withGestures(node, e);
     };
-    for (const [rawTitle, entries] of groups) {
+    for (const [rawTitle, entries, aside] of groups) {
       if (rawTitle === SEPARATOR) box.append(el("div", { class: "separator", role: "separator" }));
       const title = rawTitle === SEPARATOR ? "" : rawTitle;
       if (layout === "sections" && !title) {
@@ -1105,14 +1158,15 @@
               },
             },
             el("span", {}, `${expanded ? "▾" : "▸"} ${title}`),
-            el("span", { class: "sub" }, plural(entries.length, ...unit)),
+            el("span", { class: "sub" }, [aside, plural(entries.length, ...unit)].filter(Boolean).join(" · ")),
           ),
         );
         if (expanded) box.append(el("div", { class: "rows" }, entries.map((e) => row(e, 32))));
         continue;
       }
-      if (headers && title) box.append(el("h3", { class: "group" }, title));
-      box.append(layout === "grid" ? el("div", { class: "browse-grid" }, entries.map(tile)) : el("div", { class: "grid" }, entries.map((e) => row(e, compact ? 24 : undefined))));
+      if (headers && title) box.append(groupTitle(title, aside));
+      const cardsClass = scope === "cards" && isWallet() ? "plastics" + (entries.every((e) => e.star) ? " stack" : "") : "browse-grid";
+      box.append(layout === "grid" ? el("div", { class: cardsClass }, entries.map(tile)) : el("div", { class: "grid" }, entries.map((e) => row(e, compact ? 24 : undefined))));
     }
   }
 
@@ -1247,9 +1301,10 @@
     const groups = new Map();
     const favorites = cards.filter((c) => c.favorite);
     const others = cards.filter((c) => !c.favorite);
-    if (favorites.length) groups.set("", favorites.map(entry));
-    if (others.length) groups.set(favorites.length ? SEPARATOR : "", others.map(entry));
-    renderEntries(box, "cards", [...groups], { compact: cardCompact(), unit: ["carte", "cartes"] });
+    const titled = isWallet() && favorites.length > 0; // Portefeuille : « Favoris » et « Autres » en titres
+    if (favorites.length) groups.set(titled ? "Favoris" : "", favorites.map(entry));
+    if (others.length) groups.set(titled ? "Autres" : favorites.length ? SEPARATOR : "", others.map(entry));
+    renderEntries(box, "cards", [...groups], { headers: titled, expandAll: titled, compact: cardCompact(), unit: ["carte", "cartes"] });
   }
 
   /** Ouverture d'une carte, comptée pour les tris (§ 8.3, événement « open » dans l'historique de cet appareil). */
@@ -1265,7 +1320,24 @@
     return el("div", { class: "field" }, el("div", { class: "label" }, label), el("div", { class: "value" }, value));
   }
 
+  /** Champs d'une fiche, dans un même pavé en Portefeuille ; rien s'ils sont tous vides. */
+  function fields(...children) {
+    const shown = children.filter(Boolean);
+    return shown.length ? el("div", { class: "fields" }, shown) : null;
+  }
+
   // --- Fiche d'une carte ---
+
+  /** Haut de la fiche en Portefeuille : la carte à sa couleur, code-barres sur blanc, un clic l'affiche en grand. */
+  function cardTicket(card) {
+    const { fill: background, ink } = core.filledColors(card);
+    const code = card.barcode && barcodeBox(card.barcode);
+    if (code) code.addEventListener("click", () => fullscreenBarcode(card));
+    const node = el("section", { class: "ticket" }, el("div", { class: "ticket-name" }, el("span", {}, card.name), card.favorite && el("span", { class: "star", title: "Favori" }, "★")), code);
+    node.style.background = background || "var(--sig)";
+    node.style.color = ink || "var(--sig-ink)";
+    return node;
+  }
 
   async function openCard(id) {
     const card = snapshot.cards.get(id);
@@ -1289,13 +1361,21 @@
     });
     fill(
       detail,
-      detailBand(icon("card", card, 40), card.name, site && linkButton(site, "link", "Ouvrir le lien"), editButton(() => ($("card-dialog").close(), editCard(card, () => openCard(card.id))))),
-      (store || core.cardType(snapshot, card)) && el("div", { class: "sub" }, [store && store.name, core.cardType(snapshot, card)].filter(Boolean).join(" · ")),
-      card.barcode && barcodeBox(card.barcode),
+      detailBand(icon("card", card, 40), card.name, editButton(() => ($("card-dialog").close(), editCard(card, () => openCard(card.id))))),
+      isWallet()
+        ? cardTicket(card)
+        : [
+            (store || core.cardType(snapshot, card)) && el("div", { class: "sub" }, [store && store.name, core.cardType(snapshot, card)].filter(Boolean).join(" · ")),
+            card.barcode && barcodeBox(card.barcode),
+          ],
       card.barcode && el("button", { type: "button", class: "wide", onclick: () => fullscreenBarcode(card) }, "Afficher en grand pour la caisse"),
-      field("Numéro de carte", card.cardNumber),
-      site && field("Site web", el("a", { href: site, target: "_blank", rel: "noopener" }, url)),
-      field("Notes", card.notes),
+      fields(
+        isWallet() && field("Enseigne", store && store.name),
+        isWallet() && field("Type", core.cardType(snapshot, card)),
+        field("Numéro de carte", card.cardNumber),
+        site && field("Site web", el("a", { href: site, target: "_blank", rel: "noopener" }, url)),
+        field("Notes", card.notes),
+      ),
       el("div", { class: "photos", id: "detail-photos" }),
       el(
         "div",
@@ -1925,8 +2005,8 @@
   // --- Fiches d'affichage d'un magasin et d'un article (0.6.11) ---
 
   /** Ligne cliquable d'une fiche (carte, liste…). */
-  function linkRow(kind, obj, title, sub, onclick) {
-    return el("button", { type: "button", class: "row tile", onclick }, icon(kind, obj, 32), el("div", { class: "info" }, el("div", { class: "name" }, title), sub && el("div", { class: "sub" }, sub)));
+  function linkRow(kind, obj, title, sub, onclick, aside = null) {
+    return el("button", { type: "button", class: "row tile", onclick }, icon(kind, obj, 32), el("div", { class: "info" }, el("div", { class: "name" }, title), sub && el("div", { class: "sub" }, sub)), aside && el("span", { class: "aside" }, aside));
   }
 
   function showTab(name) {
@@ -1964,12 +2044,17 @@
       el(
         "div",
         { class: "editor" },
-        detailBand(icon("store", store, 40), store.name, address && linkButton(address, site ? "link" : "place", site ? "Ouvrir le lien" : "Voir sur la carte"), !readOnly && editButton(() => (close(), editStore(store, () => openStore(id))))),
-        store.type && el("div", { class: "sub" }, store.type),
-        address && field("Adresse", el("a", { href: address, target: "_blank", rel: "noopener" }, store.address)),
-        field("Notes", store.notes),
+        detailBand(icon("store", store, 40), store.name, !readOnly && editButton(() => (close(), editStore(store, () => openStore(id))))),
+        !isWallet() && store.type && el("div", { class: "sub" }, store.type),
+        fields(
+          isWallet() && field("Type", store.type),
+          address && field("Adresse", el("a", { href: address, target: "_blank", rel: "noopener" }, store.address)),
+          field("Notes", store.notes),
+        ),
         products > 0 && el("p", { class: "hint" }, plural(products, "article habituel", "articles habituels")),
-        cards.length > 0 && [el("h3", {}, "Cartes"), el("div", { class: "rows" }, cards.map((c) => linkRow("card", c, c.name, null, () => (close(), openCard(c.id)))))],
+        cards.length > 0 && [el("h3", {}, "Cartes"), isWallet()
+          ? el("div", { class: "plastics small" }, cards.map((c) => plasticCard({ obj: c, title: c.name, star: c.favorite, onclick: () => (close(), openCard(c.id)) })))
+          : el("div", { class: "rows" }, cards.map((c) => linkRow("card", c, c.name, null, () => (close(), openCard(c.id)))))],
         lists.length > 0 && [
           el("h3", {}, "Listes en cours"),
           el("div", { class: "rows" }, lists.map((l) => linkRow("list", l, l.name, forStore.get(l) ? plural(forStore.get(l), "article à acheter ici", "articles à acheter ici") : listSubtitle(l), () => (close(), openList(l.id))))),
@@ -1979,6 +2064,13 @@
       ),
     );
     if (!dialog.open) dialog.showModal();
+  }
+
+  /** Photo d'une fiche article en Portefeuille ; un clic l'agrandit. */
+  function bigPhoto(photo, name) {
+    const node = el("button", { type: "button", class: "big-photo", title: "Afficher la photo", onclick: () => viewPhoto(photo, name) });
+    photoUrl(photo).then((url) => url && node.append(el("img", { src: url, alt: name })));
+    return node;
   }
 
   /** Fiche d'un article : photo (agrandie au clic), rayon, code-barres, achats, « Ajouter à une liste » ; crayon pour modifier. */
@@ -2029,12 +2121,16 @@
           p.name,
           !readOnly && editButton(() => (close(), editProduct(p, null, null, () => openProduct(id)))),
         ),
-        p.brand && el("div", { class: "sub" }, p.brand),
-        field("Rayon", p.category),
-        field("Code-barres", p.barcode && `${p.barcode.value} (${p.barcode.format})`),
-        field("Unité par défaut", p.defaultUnit),
-        field("Enseigne habituelle", store && store.name),
-        field("Notes", p.notes),
+        !isWallet() && p.brand && el("div", { class: "sub" }, p.brand),
+        // Portefeuille : la photo à gauche, marque et rayon à droite.
+        isWallet() && (photo ? el("div", { class: "product-top" }, bigPhoto(photo, p.name), fields(field("Marque", p.brand), field("Rayon", p.category))) : fields(field("Marque", p.brand), field("Rayon", p.category))),
+        fields(
+          !isWallet() && field("Rayon", p.category),
+          field("Code-barres", p.barcode && `${p.barcode.value} (${p.barcode.format})`),
+          field("Unité par défaut", p.defaultUnit),
+          field("Enseigne habituelle", store && store.name),
+          field("Notes", p.notes),
+        ),
         factsBox,
         bought.length > 0 && el("p", { class: "hint" }, `Acheté ${plural(bought.length, "fois", "fois")}, dernier achat ${core.ago(last)}`),
         // Derniers achats (0.6.15) : date, magasin, quantité ; un clic ouvre le passage en caisse.
@@ -2274,8 +2370,9 @@
             ),
           );
           if (!expanded) continue;
+          const box = rows.appendChild(el("div", { class: "browse-box" }));
           for (const p of group) {
-            rows.append(
+            box.append(
               el("div", { class: "browse-row compact" + (qty(p) > 0 ? " added" : "") }, icon("product", p, 32), el("div", { class: "info" }, el("div", { class: "name" }, p.name)), stepper(p)),
             );
           }
@@ -2312,9 +2409,10 @@
           );
           continue;
         }
+        const box = rows.appendChild(el("div", { class: "browse-box" }));
         for (const p of group) {
           const ph = photoOf(p);
-          rows.append(
+          box.append(
             el(
               "div",
               { class: "browse-row" },
@@ -2736,6 +2834,12 @@
     return [meta.demo && "Démo", store && store.name, `${done} / ${items.length} pris`].filter(Boolean).join(" · ");
   }
 
+  /** Part des articles cochés d'une liste, de 0 à 1. */
+  function listProgress(listId) {
+    const items = core.listItems(snapshot, listId);
+    return items.length ? items.filter((i) => i.checked).length / items.length : 0;
+  }
+
   /** Magasin d'une liste : celui rattaché, sinon celui dont le nom figure dans le nom de la liste (0.6.11). */
   function listStore(meta) {
     const attached = core.ref(snapshot.stores, meta.storeId);
@@ -2779,6 +2883,7 @@
       obj: meta,
       title: meta.name,
       sub: entrySub("lists", meta, listSubtitle(meta)),
+      progress: isWallet() && tabInfo("lists") ? listProgress(meta.id) : null,
       onclick: () => openList(meta.id),
       onhold: readOnly ? null : () => editList(meta),
     });
@@ -2872,10 +2977,16 @@
             onclick: () => !readOnly && !shopping && editItem(listId, item),
           },
           el("span", { class: "label" }, core.itemName(snapshot, item)),
-          product && product.brand && el("span", { class: "qty" }, product.brand),
-          quantity(item) && el("span", { class: "qty" }, quantity(item)),
-          item.notes && el("span", { class: "qty" }, `(${item.notes})`),
+          // Portefeuille : détails sous le nom ; en course, la quantité à droite, bien visible.
+          isWallet()
+            ? el("span", { class: "qty" }, [product && product.brand, !shopping && quantity(item), item.notes].filter(Boolean).join(" · "))
+            : [
+                product && product.brand && el("span", { class: "qty" }, product.brand),
+                quantity(item) && el("span", { class: "qty" }, quantity(item)),
+                item.notes && el("span", { class: "qty" }, `(${item.notes})`),
+              ],
         ),
+        isWallet() && shopping && quantity(item) && el("span", { class: "amount" }, quantity(item)),
         paidLink(item),
       );
       // Appui long (ou clic droit) : la petite fenêtre de l'article, aussi en course (0.6.22, demande de Greg).
@@ -2954,7 +3065,12 @@
         "div",
         { class: "list-view" },
         panel,
-        el("div", { class: "sub" }, [store && store.name, meta.archived && "Archivée", `${allItems.filter((i) => i.checked).length} / ${allItems.length} pris`].filter(Boolean).join(" · ")),
+        isWallet()
+          ? [
+              el("div", { class: "list-state" }, el("span", {}, [store && store.name, meta.archived && "Archivée"].filter(Boolean).join(" · ")), el("b", {}, `${allItems.filter((i) => i.checked).length} / ${allItems.length} pris`)),
+              shopping && progressBar(listProgress(listId)),
+            ]
+          : el("div", { class: "sub" }, [store && store.name, meta.archived && "Archivée", `${allItems.filter((i) => i.checked).length} / ${allItems.length} pris`].filter(Boolean).join(" · ")),
         suggestions.length > 0 &&
           el(
             "div",
@@ -2967,8 +3083,8 @@
         !allItems.length && el("p", { class: "empty" }, "Liste vide. Ajoutez des articles avec le bouton +."),
         allItems.length > 0 && !items.length && el("p", { class: "empty" }, "Aucun article ne correspond."),
         [...groups].map(([c, group]) => [el("h3", { class: "group" }, c || "Autres"), el("ul", { class: "items" }, group.map(row))]),
-        basket.length > 0 && [el("h3", { class: "group" }, `Dans le panier (${basketCount})`), el("ul", { class: "items" }, basket.map(row))],
-        paid.length > 0 && [el("h3", { class: "group" }, `Déjà acheté (${paid.length})`), el("ul", { class: "items" }, paid.map(row))],
+        basket.length > 0 && [isWallet() ? groupTitle("Dans le panier", String(basketCount)) : el("h3", { class: "group" }, `Dans le panier (${basketCount})`), el("ul", { class: "items basket" }, basket.map(row))],
+        paid.length > 0 && [isWallet() ? groupTitle("Déjà acheté", String(paid.length)) : el("h3", { class: "group" }, `Déjà acheté (${paid.length})`), el("ul", { class: "items basket" }, paid.map(row))],
         floatingBack(() => ((openListId = null), renderLists())),
         // Boutons flottants en bas à droite (le scan reste sur Android) : + pour parcourir le catalogue en préparation,
         // et « Ajout rapide », bien visible, dans les deux modes (0.6.20, demande de Greg).
@@ -3157,9 +3273,16 @@
     $("edit-dialog").showModal();
   }
 
+  /** « 12 articles + · ticket · Courses de la semaine » : le contenu d'un passage, sans le montant. */
+  function checkoutDetails(c) {
+    return [plural((c.items || []).length, "article", "articles") + (c.otherItems ? " +" : ""), core.photo(snapshot, "checkouts", c.id, "ticket") && "ticket", c.listName].filter(Boolean).join(" · ");
+  }
+
   /** Une ligne d'historique : date, magasin ; articles, total, ticket. */
   function checkoutRow(c, onclick) {
     const store = core.ref(snapshot.stores, c.storeId);
+    // Portefeuille : la date en titre (l'enseigne est celle de la fiche), le montant à droite.
+    if (isWallet()) return linkRow(store ? "store" : "list", store || { name: c.listName || "?" }, checkoutDay(c), checkoutDetails(c), onclick, c.total != null && euros(c.total));
     const sub = [
       plural((c.items || []).length, "article", "articles") + (c.otherItems ? " +" : ""),
       c.total != null && euros(c.total),
@@ -3190,14 +3313,27 @@
     const entry = (c) => {
       const store = core.ref(snapshot.stores, c.storeId);
       const ticket = core.photo(snapshot, "checkouts", c.id, "ticket");
-      return {
+      const base = {
         kind: store ? "store" : "list",
         obj: store || { name: c.listName || "?" },
-        title: byStore ? checkoutDay(c) : [checkoutDay(c), store && store.name].filter(Boolean).join(" · "),
-        sub: [plural((c.items || []).length, "article", "articles") + (c.otherItems ? " +" : ""), c.total != null && euros(c.total), ticket && "ticket", c.listName].filter(Boolean).join(" · "),
         // En grille, la photo du ticket s'il y en a une.
         photo: ticket || (store && core.photo(snapshot, "stores", store.id, "icon")),
         onclick: () => openCheckout(c.id),
+      };
+      // Portefeuille : l'enseigne d'abord, la date dessous, le montant à droite.
+      if (isWallet()) {
+        const details = checkoutDetails(c);
+        return {
+          ...base,
+          title: byStore ? checkoutDay(c) : store ? store.name : c.listName || "Sans enseigne",
+          sub: byStore ? details : el("span", {}, checkoutDay(c), el("br"), details),
+          aside: c.total != null && euros(c.total),
+        };
+      }
+      return {
+        ...base,
+        title: byStore ? checkoutDay(c) : [checkoutDay(c), store && store.name].filter(Boolean).join(" · "),
+        sub: [plural((c.items || []).length, "article", "articles") + (c.otherItems ? " +" : ""), c.total != null && euros(c.total), ticket && "ticket", c.listName].filter(Boolean).join(" · "),
       };
     };
     const groups = new Map();
@@ -3213,7 +3349,7 @@
       const group = groups.get(k);
       const sum = group.reduce((t, c) => t + (c.total || 0), 0);
       const name = k ? k.charAt(0).toUpperCase() + k.slice(1) : "Sans enseigne";
-      return [name + (sum > 0 ? ` · ${euros(sum)}` : ""), group.map(entry)];
+      return [name, group.map(entry), sum > 0 ? euros(sum) : null];
     });
     const list = el("div");
     box.append(list);
@@ -3862,7 +3998,16 @@
     if (!dialog.open) dialog.showModal();
   }
 
+  /** Applique le style choisi et redessine tout : les icônes et les lignes ne sont pas construites de la même façon. */
+  function applyStyle() {
+    applyTheme();
+    for (const b of document.querySelectorAll(".layout-toggle")) b.refresh && b.refresh();
+    if (snapshot) render();
+  }
+
   function openSettings() {
+    // Portefeuille : choix côte à côte, sans la précision entre parenthèses.
+    const short = (label) => (isWallet() ? label.replace(/ \(.*\)$/, "") : label);
     const scales = Object.entries(UI_SCALES).map(([name, s]) =>
       el(
         "label",
@@ -3894,7 +4039,7 @@
         "label",
         { class: "choice" },
         el("input", { type: "radio", name: "layout-mode", checked: name === layoutMode(), onchange: () => (localStorage.setItem("markgo.layoutMode", name), applyLayoutMode()) }),
-        ` ${label}`,
+        ` ${short(label)}`,
       ),
     );
     const modes = Object.entries(THEME_MODES).map(([name, label]) =>
@@ -3902,15 +4047,25 @@
         "label",
         { class: "choice" },
         el("input", { type: "radio", name: "theme-mode", checked: name === themeMode(), onchange: () => (localStorage.setItem("markgo.theme", name), applyTheme()) }),
-        ` ${label}`,
+        ` ${short(label)}`,
       ),
     );
-    const accents = Object.entries(ACCENTS).map(([name, [label, color]]) =>
+    // Style (0.7.0) : deux aperçus dessinés en CSS ; le changement est immédiat, sans quitter les réglages.
+    const styles = Object.entries(STYLES).map(([name, label]) =>
+      el(
+        "label",
+        { class: `style-tile ${name}` },
+        el("input", { type: "radio", name: "style", checked: name === styleName(), onchange: () => (localStorage.setItem("markgo.style", name), applyStyle(), openSettings()) }),
+        el("span", { class: "preview", "aria-hidden": "true" }, el("i"), el("i"), el("i"), el("i")),
+        el("span", {}, label),
+      ),
+    );
+    const accentDots = Object.entries(accents()).map(([name, [label, color]]) =>
       el(
         "label",
         {},
-        el("input", { type: "radio", name: "accent", checked: name === accentName(), onchange: () => (localStorage.setItem("markgo.accent", name), applyTheme()) }),
-        el("span", { class: "dot", style: `background:${color}` }),
+        el("input", { type: "radio", name: "accent", checked: name === accentName(), onchange: () => (localStorage.setItem(accentKey(), name), applyTheme()) }),
+        el("span", { class: `dot ${name}`, style: `--dot:${color}` }),
         label,
       ),
     );
@@ -3926,19 +4081,21 @@
       dialogTitle("Réglages généraux"),
       // Plein écran (0.6.12, demande de Greg) ; l'affichage de chaque onglet est dans « Réglages de l'onglet » (0.6.19).
       el("h2", { class: "part" }, "Affichage"),
+      el("h3", {}, "Style"),
+      el("div", { class: "style-tiles" }, styles),
       el("h3", {}, "Thème"),
-      el("div", { class: "choices" }, modes),
+      el("div", { class: "choices segments" }, modes),
       el(
         "label",
         { class: "check" },
         el("input", { type: "checkbox", checked: themeBlack(), onchange: (e) => (localStorage.setItem("markgo.themeBlack", e.target.checked ? "1" : "0"), applyTheme()) }),
         " Noir pur en sombre (écrans OLED)",
       ),
-      el("h3", {}, "Couleur d'accent"),
-      el("div", { class: "accents" }, accents),
+      el("h3", {}, isWallet() ? "Couleur des boutons" : "Couleur d'accent"),
+      el("div", { class: "accents" }, accentDots),
       el("h3", {}, "Taille de l'interface"),
       el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
-      el("div", { class: "choices" }, scales),
+      el("div", { class: "choices segments" }, scales),
       el("h3", {}, "Barre d'onglets"),
       el(
         "label",
@@ -3955,7 +4112,7 @@
       el("h2", { class: "part" }, "Page web"),
       el("h3", {}, "Disposition"),
       el("p", { class: "hint" }, "Version smartphone : en-tête réduit, onglets en bas de l'écran, boutons plus petits. Ce réglage n'existe que sur la page web."),
-      el("div", { class: "choices" }, layouts),
+      el("div", { class: "choices segments" }, layouts),
       el("h2", { class: "part" }, "Photos"),
       el("h3", {}, "Taille des photos"),
       el("p", { class: "hint" }, "Pour les nouvelles photos de ce navigateur (côté le plus long). Les icônes restent à 256 px."),
@@ -4161,6 +4318,7 @@
     // Catégories : étiquette à gauche de la loupe dans l'onglet Articles, plus dans le menu ⋮ (0.6.16, demande de Greg).
     if (tab === "products") toolbar.prepend(el("button", { type: "button", class: "icon-button", title: "Catégories", "aria-label": "Catégories", onclick: () => openCategories() }, svgIcon("tag")));
     toolbar.append(layoutToggle(tab, draw));
+    toolbar.prepend(el("h1", { class: "page-title" }, TAB_NAMES[tab])); // affiché en Portefeuille
     toolbar.after(searchPanel(tab, draw));
   }
   $("cards").before(el("div", { id: "card-sorts", class: "chips sort-chips", hidden: true }));

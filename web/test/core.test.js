@@ -657,3 +657,14 @@ test("passage en caisse : un article tapé à la main va au catalogue, rayon « 
   assert.deepEqual(items.map((i) => i.productId), [milk.id, created[0].id, created[0].id, milk.id]);
   assert.equal(items[2].quantity, 2);
 });
+
+test("couleurs pleines d'une carte (style Portefeuille)", () => {
+  assert.deepEqual(core.filledColors({}), { fill: null, ink: null });
+  assert.deepEqual(core.filledColors({ color: "#D32F2F" }), { fill: "#D32F2F", ink: "#FFFFFF" });
+  // Lettre de la couleur du fond : illisible, remplacée.
+  assert.deepEqual(core.filledColors({ color: "#D32F2F", textColor: "#D32F2F" }), { fill: "#D32F2F", ink: "#FFFFFF" });
+  // Fond choisi : la lettre prend le contour s'il se lit dessus.
+  assert.deepEqual(core.filledColors({ color: "#FFFFFF", bgColor: "#388E3C" }), { fill: "#388E3C", ink: "#FFFFFF" });
+  assert.deepEqual(core.filledColors({ color: "#1976D2", bgColor: "#FFFFFF" }), { fill: "#FFFFFF", ink: "#1976D2" });
+  assert.deepEqual(core.filledColors({ color: "#AFB42B" }), { fill: "#AFB42B", ink: "#212121" });
+});

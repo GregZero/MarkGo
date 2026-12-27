@@ -370,6 +370,7 @@ button.round { width: 40px; height: 40px; border-radius: 50%; padding: 0; font-s
 .stepper button.primary { background: var(--primary); color: var(--primary-text); }
 .stepper button:disabled { opacity: 0.35; }
 .stepper.zero span { color: var(--muted); }
+.browse-box { display: flex; flex-direction: column; gap: 6px; }
 .browse-row.compact { padding: 4px 10px; }
 .browse-row.added .name { color: var(--primary); }
 /* Passage en caisse et historique des courses (0.6.15) */
@@ -654,12 +655,23 @@ form.editor .icon-row { align-items: flex-start; flex-wrap: nowrap; margin-top: 
 form.editor .icon-row .photo-slot { width: 88px; height: 42px; margin-top: 21px; font-size: var(--text-sm); }
 form.editor .product-head .photo-slot { margin-top: 33px; height: 112px; }
 form.editor .photo-field { min-width: 0; }
-a.icon-button {
-  flex: none; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
-}
-a.icon-button[target="_blank"] { color: var(--muted); }
-a.icon-button:hover { color: var(--primary); border-color: var(--primary); }
 /* « + Liste » : sur PC seulement ; au doigt, on fait glisser l'article vers la droite (demande de Greg). */
 body.mobile .product-row .add-to-list { display: none; }
 @media (hover: none) and (pointer: coarse) { .product-row .add-to-list { display: none; } }
+/* 0.7.0 : style Portefeuille ou Classique (Réglages) ; ce fichier porte le Classique et la base, wallet.css le Portefeuille. */
+.page-title { display: none; }
+.accents .dot { background: var(--dot); }
+.style-tiles { display: flex; gap: 12px; margin-top: 6px; }
+.style-tile { flex: 1; max-width: 220px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); font-weight: 600; cursor: pointer; }
+.style-tile input { position: absolute; opacity: 0; pointer-events: none; }
+.style-tile:has(input:checked) { outline: 2.5px solid var(--primary); outline-offset: -1px; }
+.style-tile:has(input:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+.style-tile .preview { width: 100%; height: 84px; border-radius: 12px; padding: 10px; display: grid; gap: 4px; }
+.style-tile.wallet .preview { background: #e9e8e6; grid-template: 1fr 1fr 1.3fr / 1fr 1fr; }
+.style-tile.wallet i { border-radius: 4px; background: #1f4e9e; }
+.style-tile.wallet i:nth-child(1) { grid-column: 1 / 3; background: #b3202c; }
+.style-tile.wallet i:nth-child(2) { grid-column: 1 / 3; background: #9a5418; }
+.style-tile.wallet i:nth-child(4) { background: #0a6b57; }
+.style-tile.classic .preview { background: #f6f7f6; grid-template-rows: repeat(3, 1fr); }
+.style-tile.classic i { border: 1px solid #dfe4e0; border-radius: 4px; background: linear-gradient(90deg, #2e7d32 0 12px, transparent 12px) 6px center / 12px 8px no-repeat, #fff; }
+.style-tile.classic i:nth-child(4) { display: none; }

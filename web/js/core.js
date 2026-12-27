@@ -1182,6 +1182,34 @@
     return lum > 150 ? "#212121" : "#FFFFFF";
   }
 
+  /** Contraste entre deux couleurs (WCAG), de 1 à 21. */
+  function contrastRatio(a, b) {
+    const lum = (hex) => {
+      const c = hexRgb(hex);
+      const [r, g, bl] = [16, 8, 0].map((s) => {
+        const v = ((c >> s) & 255) / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+    };
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  /**
+   * Couleurs pleines d'une carte ou d'une icône (style Portefeuille, 0.7.0) : le fond choisi, sinon le contour ; la lettre
+   * choisie (sinon le contour sur un fond choisi) si elle se lit, sinon blanc ou noir. `fill` null : aucune couleur choisie.
+   */
+  function filledColors(obj) {
+    const valid = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : null);
+    const bg = valid(obj.bgColor);
+    const fill = bg || valid(obj.color);
+    if (!fill) return { fill: null, ink: null };
+    const wanted = valid(obj.textColor) || (bg && valid(obj.color));
+    if (wanted && contrastRatio(wanted, fill) >= 3) return { fill, ink: wanted };
+    return { fill, ink: contrastRatio("#FFFFFF", fill) >= 3 ? "#FFFFFF" : "#212121" };
+  }
+
   /**
    * Couleurs d'une photo : chaque pixel (RGBA, comme ImageData.data) est rapproché de la couleur la plus proche de
    * `palette`, puis classé par fréquence. Fond = la plus fréquente, contour = la suivante, lettre = la troisième
@@ -1293,6 +1321,8 @@
     ago,
     shortNumber,
     contrastColor,
+    filledColors,
+    contrastRatio,
     photoColors,
   };
 
