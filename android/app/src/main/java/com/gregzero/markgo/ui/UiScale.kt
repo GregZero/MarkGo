@@ -18,11 +18,10 @@ enum class UiScale(val factor: Float, @StringRes val label: Int) {
     XLARGE(1.3f, R.string.ui_scale_xlarge),
 }
 
-/** Applique [scale] à tout le contenu : les dp et les sp sont multipliés par le même facteur. */
+/** Applique [scale] à tout le contenu : les dp et les sp sont multipliés par le même facteur, à partir de [density]. */
 @Composable
-fun ScaledUi(scale: UiScale, content: @Composable () -> Unit) {
-    if (scale == UiScale.NORMAL) return content()
-    val density = LocalDensity.current
+fun ScaledUi(scale: UiScale, density: Density = LocalDensity.current, content: @Composable () -> Unit) {
+    if (scale == UiScale.NORMAL && density == LocalDensity.current) return content()
     CompositionLocalProvider(
         LocalDensity provides Density(density.density * scale.factor, density.fontScale),
         content = content,

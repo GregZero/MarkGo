@@ -65,8 +65,6 @@ internal class Entry(
     val progress: Float? = null,
     /** Montant à droite de la ligne, en Portefeuille. */
     val aside: String? = null,
-    /** Fin du numéro d'une carte, à droite de la ligne en Précision (vide sans numéro) ; nul ailleurs. */
-    val number: String? = null,
 )
 
 /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
@@ -234,22 +232,11 @@ private fun EntryLine(e: Entry, iconHeight: Dp) {
                 }
             }
         } else null,
-        trailingContent = if (e.number != null) {
-            { NumberAndStar(e.number, e.star) }
-        } else if (e.star) {
+        trailingContent = if (e.star) {
             { IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
         } else e.aside?.let { { Aside(it) } },
         headlineContent = { Text(e.title) },
     )
-}
-
-/** Fin du numéro d'une carte, puis l'étoile dans une colonne fixe pour que les numéros s'alignent (Précision). */
-@Composable
-private fun NumberAndStar(number: String, star: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(number, style = MaterialTheme.typography.bodyMedium.numbers(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        Box(Modifier.size(20.dp)) { if (star) IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
-    }
 }
 
 /** Ligne serrée (réglage « Affichage compact » des cartes, 0.6.11) : petite icône, nom, détail sur la même ligne. */
@@ -269,8 +256,7 @@ internal fun CompactRow(e: Entry) {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             }
         }
-        if (e.number != null) NumberAndStar(e.number, e.star)
-        else if (e.star) IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary)
+        if (e.star) IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary)
         e.aside?.let { Aside(it) }
     }
 }

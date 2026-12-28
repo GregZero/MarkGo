@@ -43,7 +43,9 @@ import com.gregzero.markgo.core.OffProduct
 import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.BarcodeFormats
 import com.gregzero.markgo.core.PhotoSlot
+import com.gregzero.markgo.core.AISLE_TO_COMPLETE
 import com.gregzero.markgo.core.Product
+import com.gregzero.markgo.core.aisle
 import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.Stored
 import com.gregzero.markgo.core.Timestamps
@@ -88,7 +90,7 @@ fun ProductEditScreen(
     var addToList by rememberSaveable { mutableStateOf(false) }
     var barcodeValue by rememberSaveable { mutableStateOf(product?.barcode?.value ?: preset?.value ?: "") }
     var barcodeFormat by rememberSaveable { mutableStateOf(product?.barcode?.format ?: preset?.format ?: "EAN_13") }
-    var category by rememberSaveable { mutableStateOf(product?.category ?: presetCategory ?: "") }
+    var category by rememberSaveable { mutableStateOf(product?.aisle ?: presetCategory ?: AISLE_TO_COMPLETE) }
     var unit by rememberSaveable { mutableStateOf(product?.defaultUnit ?: "") }
     var storeId by rememberSaveable { mutableStateOf(product?.storeId) }
     var notes by rememberSaveable { mutableStateOf(product?.notes ?: "") }

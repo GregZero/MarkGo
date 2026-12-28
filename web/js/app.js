@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.7.1";
+  const VERSION = "0.7.2";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -35,7 +35,10 @@
     LARGE: { label: "Grande", factor: 1.15 },
     XLARGE: { label: "Très grande", factor: 1.3 },
   };
-  const uiScaleName = () => (UI_SCALES[localStorage.getItem("markgo.uiScale")] ? localStorage.getItem("markgo.uiScale") : "NORMAL");
+  /** Réglage d'affichage : celui de l'aperçu en cours (0.7.2, Réglages, appui long), sinon celui de ce navigateur. */
+  const previewed = new Map();
+  const pref = (key) => (previewed.has(key) ? previewed.get(key) : localStorage.getItem(key));
+  const uiScaleName = () => (UI_SCALES[pref("markgo.uiScale")] ? pref("markgo.uiScale") : "NORMAL");
   /** Agrandit ou réduit toute la page (texte, boutons, marges) : `zoom` est géré par Chromium, seul navigateur pris en charge. */
   const applyUiScale = () => {
     const factor = UI_SCALES[uiScaleName()].factor;
@@ -45,7 +48,7 @@
   applyUiScale();
   /** Disposition (0.6.18, idée de Greg) : version ordinateur ou smartphone ; en automatique, d'après la largeur de la fenêtre. */
   const LAYOUT_MODES = { auto: "Automatique (selon la largeur de l'écran)", desktop: "Version ordinateur", mobile: "Version smartphone" };
-  const layoutMode = () => (LAYOUT_MODES[localStorage.getItem("markgo.layoutMode")] ? localStorage.getItem("markgo.layoutMode") : "auto");
+  const layoutMode = () => (LAYOUT_MODES[pref("markgo.layoutMode")] ? pref("markgo.layoutMode") : "auto");
   const narrowScreen = window.matchMedia("(max-width: 700px)");
   const applyLayoutMode = () => {
     const mode = layoutMode();
@@ -58,14 +61,14 @@
   /** Thème de ce navigateur (0.6.10), comme Réglages › Thème sur Android (sans les couleurs du fond d'écran). */
   const THEME_MODES = { auto: "Automatique (comme le système)", light: "Clair", dark: "Sombre" };
   const ACCENTS = { green: ["Vert", "#2e7d32"], blue: ["Bleu", "#1565c0"], orange: ["Orange", "#9a4a00"], violet: ["Violet", "#6750a4"] };
-  const themeMode = () => (THEME_MODES[localStorage.getItem("markgo.theme")] ? localStorage.getItem("markgo.theme") : "auto");
+  const themeMode = () => (THEME_MODES[pref("markgo.theme")] ? pref("markgo.theme") : "auto");
   /**
    * Style de l'interface (0.7.0, choix de Greg) : Portefeuille (cartes pleines, le reste neutre, css/wallet.css),
    * Précision (0.7.1 : bandeau bleu, angles nets, lignes serrées ; reprend Portefeuille, puis css/precision.css) ou
    * Classique (l'affichage d'avant). Chaque style garde sa propre couleur de boutons.
    */
   const STYLES = { wallet: "Portefeuille", precision: "Précision", classic: "Classique" };
-  const styleName = () => (STYLES[localStorage.getItem("markgo.style")] ? localStorage.getItem("markgo.style") : "wallet");
+  const styleName = () => (STYLES[pref("markgo.style")] ? pref("markgo.style") : "wallet");
   /** Construction commune à Portefeuille et Précision (icônes pleines, pavés, montants à droite), par opposition à Classique. */
   const isWallet = () => styleName() !== "classic";
   const isPrecision = () => styleName() === "precision";
@@ -76,8 +79,8 @@
   };
   const accents = () => STYLE_ACCENTS[styleName()];
   const accentKey = () => (isWallet() ? `markgo.accent.${styleName()}` : "markgo.accent");
-  const accentName = () => (accents()[localStorage.getItem(accentKey())] ? localStorage.getItem(accentKey()) : { wallet: "ink", precision: "blue", classic: "green" }[styleName()]);
-  const themeBlack = () => localStorage.getItem("markgo.themeBlack") === "1";
+  const accentName = () => (accents()[pref(accentKey())] ? pref(accentKey()) : { wallet: "ink", precision: "blue", classic: "green" }[styleName()]);
+  const themeBlack = () => pref("markgo.themeBlack") === "1";
   const applyTheme = () => {
     const root = document.documentElement;
     if (themeMode() === "auto") root.removeAttribute("data-theme");
@@ -89,9 +92,9 @@
   };
   applyTheme();
   // Noms sous les icônes de la barre d'onglets : masqués par défaut (0.6.24, demande de Greg).
-  const tabNames = () => localStorage.getItem("markgo.tabNames") === "1";
+  const tabNames = () => pref("markgo.tabNames") === "1";
   // Sans les noms, icônes agrandies sur la hauteur de la barre avec noms (0.6.24, demande de Greg).
-  const bigTabIcons = () => localStorage.getItem("markgo.bigTabIcons") === "1";
+  const bigTabIcons = () => pref("markgo.bigTabIcons") === "1";
   const applyTabNames = () => {
     document.body.classList.toggle("no-tab-names", !tabNames());
     document.body.classList.toggle("big-tab-icons", !tabNames() && bigTabIcons());
@@ -1120,14 +1123,14 @@
         el(
           "div",
           { class: "info" },
-          el("div", { class: "name" }, e.title, e.star && e.number == null && el("span", { class: "star", title: "Favori" }, "★")),
+          el("div", { class: "name" }, e.title, e.star && !isPrecision() && el("span", { class: "star", title: "Favori" }, "★")),
           e.sub && el("div", { class: "sub" }, e.sub),
           e.progress != null && progressBar(e.progress),
         ),
         e.aside && el("span", { class: "aside" }, e.aside),
         // Précision : numéros alignés à droite, l'étoile après.
-        e.number != null && el("span", { class: "number" }, e.number),
-        e.number != null && el("span", { class: "star", title: e.star ? "Favori" : null }, e.star ? "★" : ""),
+        // Précision : l'étoile à droite de la ligne.
+        e.star && isPrecision() && el("span", { class: "star", title: "Favori" }, "★"),
       );
       const node = withGestures(tile, e);
       return e.after ? el("div", { class: "product-row" }, node, e.after) : node;
@@ -1235,15 +1238,11 @@
     return select;
   }
 
-  /** Quatre derniers caractères du numéro d'une carte (Précision), pour la reconnaître d'un coup d'œil. */
-  const lastDigits = (card) => String(card.cardNumber || (card.barcode && card.barcode.value) || "").replace(/\s/g, "").slice(-4);
-
   /** Infos sous le nom d'une carte, selon le réglage (0.6.11 : rien par défaut). */
   function cardSubtitle(card) {
     const info = cardInfo();
-    // Précision : le numéro est déjà à droite de la ligne.
     const store = (info === "store" || info === "both") && core.ref(snapshot.stores, card.storeId);
-    const number = !isPrecision() && (info === "number" || info === "both") && core.shortNumber(card.cardNumber || (card.barcode && card.barcode.value));
+    const number = (info === "number" || info === "both") && core.shortNumber(card.cardNumber || (card.barcode && card.barcode.value));
     return [card.demo && "Démo", store && store.name, number].filter(Boolean).join(" · ");
   }
 
@@ -1295,7 +1294,6 @@
         title: card.name,
         sub,
         star: card.favorite,
-        number: isPrecision() ? lastDigits(card) : null,
         photo: core.photo(snapshot, "cards", card.id, "front") || core.photo(snapshot, "cards", card.id, "icon"),
         wide: true,
         onclick: () => openCard(card.id),
@@ -2147,9 +2145,9 @@
         ),
         !isWallet() && p.brand && el("div", { class: "sub" }, p.brand),
         // Portefeuille : la photo à gauche, marque et rayon à droite.
-        isWallet() && (photo ? el("div", { class: "product-top" }, bigPhoto(photo, p.name), fields(field("Marque", p.brand), field("Rayon", p.category))) : fields(field("Marque", p.brand), field("Rayon", p.category))),
+        isWallet() && (photo ? el("div", { class: "product-top" }, bigPhoto(photo, p.name), fields(field("Marque", p.brand), field("Rayon", core.aisleOf(p)))) : fields(field("Marque", p.brand), field("Rayon", core.aisleOf(p)))),
         fields(
-          !isWallet() && field("Rayon", p.category),
+          !isWallet() && field("Rayon", core.aisleOf(p)),
           field("Code-barres", p.barcode && `${p.barcode.value} (${p.barcode.format})`),
           field("Unité par défaut", p.defaultUnit),
           field("Enseigne habituelle", store && store.name),
@@ -2185,25 +2183,25 @@
 
   function productSubtitle(p) {
     const store = core.ref(snapshot.stores, p.storeId);
-    return [p.demo && "Démo", p.brand, p.category, store && store.name, p.barcode && p.barcode.value].filter(Boolean).join(" · ");
+    return [p.demo && "Démo", p.brand, core.aisleOf(p), store && store.name, p.barcode && p.barcode.value].filter(Boolean).join(" · ");
   }
 
 
-  /** Articles filtrés par texte et par rayon (null = tous, "" = sans rayon). */
+  /** Articles filtrés par texte et par rayon (null = tous). */
   function filterProducts(all, query, category) {
     const q = query.trim().toLocaleLowerCase("fr");
     return all.filter(
       (p) =>
-        (category === null || (p.category || "") === category) &&
+        (category === null || core.aisleOf(p) === category) &&
         (!q || [p.name, productSubtitle(p), p.notes, p.barcode && p.barcode.value].join(" ").toLocaleLowerCase("fr").includes(q)),
     );
   }
 
-  /** Articles groupés par rayon, dans l'ordre des catégories (`rank`, 0.6.11), « Sans rayon » à la fin. */
+  /** Articles groupés par rayon, dans l'ordre des catégories (`rank`, 0.6.11). */
   function groupByCategory(products, rank = core.aisleRank(snapshot, null)) {
     const groups = new Map();
-    for (const p of [...products].sort((a, b) => rank(a.category) - rank(b.category) || (a.category || "").localeCompare(b.category || "", "fr"))) {
-      const c = p.category || "";
+    for (const p of [...products].sort((a, b) => rank(core.aisleOf(a)) - rank(core.aisleOf(b)) || core.aisleOf(a).localeCompare(core.aisleOf(b), "fr"))) {
+      const c = core.aisleOf(p);
       if (!groups.has(c)) groups.set(c, []);
       groups.get(c).push(p);
     }
@@ -2212,13 +2210,12 @@
 
   /**
    * Filtre par rayon en liste déroulante (0.6.10, demande de Greg, au lieu des puces) : « Tous », chaque rayon avec son
-   * nombre d'articles, « Sans rayon ». Valeurs : null = tous, "" = sans rayon.
+   * nombre d'articles. Valeur null : tous.
    */
   function categoryFilter(all, selected, onSelect, order = categories()) {
     const counts = new Map();
-    for (const p of all) counts.set(p.category || "", (counts.get(p.category || "") || 0) + 1);
+    for (const p of all) counts.set(core.aisleOf(p), (counts.get(core.aisleOf(p)) || 0) + 1);
     const options = [["*", `Tous (${all.length})`], ...order.filter((c) => counts.get(c)).map((c) => [c, `${c} (${counts.get(c)})`])];
-    if (counts.get("")) options.push(["", `Sans rayon (${counts.get("")})`]);
     const select = el(
       "select",
       { class: "filter", "aria-label": "Rayon" },
@@ -2229,21 +2226,24 @@
   }
 
   const PICKER_TEXTS = {
-    aisle: { name: "category", label: "Rayon ou catégorie", none: "Aucun rayon", add: "+ Nouveau rayon…", placeholder: "Nom du nouveau rayon" },
+    aisle: { name: "category", label: "Rayon ou catégorie", add: "+ Nouveau rayon…", placeholder: "Nom du nouveau rayon" },
     storeType: { name: "type", label: "Type d'enseigne", none: "Aucun type", add: "+ Nouveau type…", placeholder: "Nom du nouveau type" },
   };
   /**
    * Choix d'une catégorie en liste déroulante (0.6.10, généralisé en 0.6.11 : rayon d'un article ou type de magasin),
-   * dans l'ordre des catégories, avec « + Nouveau… » qui fait apparaître un champ. `read(FormData)` rend le nom (null : aucun).
+   * dans l'ordre des catégories, avec « + Nouveau… » qui fait apparaître un champ. `read(FormData)` rend le nom (null : aucun
+   * type). Un article a toujours un rayon (0.7.2, demande de Greg) : « À compléter » tant qu'aucun n'est choisi.
    */
   function categoryPicker(current, kind = core.AISLE) {
     const t = PICKER_TEXTS[kind];
     const names = core.categoryNames(snapshot, kind);
-    const cats = current && !names.includes(current) ? [...names, current] : names;
+    const fallback = kind === core.AISLE ? core.AISLE_TO_COMPLETE : null;
+    current = current || fallback;
+    const cats = [...new Set([...names, ...[fallback, current].filter(Boolean)])];
     const select = el(
       "select",
       { name: t.name },
-      el("option", { value: "" }, t.none),
+      t.none && el("option", { value: "" }, t.none),
       cats.map((c) => el("option", { value: c, selected: c === current }, c)),
       el("option", { value: "__new__", class: "new" }, t.add),
     );
@@ -2255,7 +2255,7 @@
     const node = el("label", { class: "input" }, el("span", {}, t.label), select, fresh);
     node.read = (f) => {
       const v = (f.get(t.name) || "").toString();
-      return (v === "__new__" ? (f.get(`${t.name}New`) || "").toString() : v).trim() || null;
+      return (v === "__new__" ? (f.get(`${t.name}New`) || "").toString() : v).trim() || fallback;
     };
     return node;
   }
@@ -2264,7 +2264,7 @@
     const all = core.sortedProducts(snapshot);
     tabCount("products", all.length, "article", "articles");
     const st = searches.products;
-    if (st.filter !== null && !all.some((p) => (p.category || "") === st.filter)) st.filter = null;
+    if (st.filter !== null && !all.some((p) => core.aisleOf(p) === st.filter)) st.filter = null;
     if (searchPanels.products) searchPanels.products.filter.replaceChildren(...(all.length ? [categoryFilter(all, st.filter, (c) => ((st.filter = c), renderProducts()))] : []));
     const productCategory = st.filter;
     const query = st.q;
@@ -2292,7 +2292,7 @@
     renderEntries(
       box,
       "products",
-      grouped.map(([c, group]) => [c || "Sans rayon", group.map(entry)]),
+      grouped.map(([c, group]) => [c, group.map(entry)]),
       { headers: productCategory === null, expandAll: query.trim() !== "", unit: ["article", "articles"] },
     );
   }
@@ -2360,7 +2360,7 @@
     const photoOf = (p) => core.photo(snapshot, "products", p.id, "photo");
     const draw = () => {
       const all = core.sortedProducts(snapshot);
-      if (category !== null && !all.some((p) => (p.category || "") === category)) category = null;
+      if (category !== null && !all.some((p) => core.aisleOf(p) === category)) category = null;
       // Les rayons repliables montrent tous les rayons : pas de filtre par puce.
       const chosen = layout === "sections" ? null : category;
       chips.hidden = layout === "sections";
@@ -2381,7 +2381,7 @@
       counter.textContent = added === 1 ? "1 article ajouté" : `${added} articles ajoutés`;
       if (!products.length) rows.append(el("p", { class: "empty" }, all.length ? "Aucun article ne correspond." : "Le catalogue est vide."));
       for (const [c, group] of groups) {
-        const title = c || "Sans rayon";
+        const title = c;
         if (c === firstOther) rows.append(el("h3", { class: "group other-aisles" }, "Autres rayons"));
         if (layout === "sections") {
           const expanded = search.value.trim() !== "" || open.has(c);
@@ -2951,13 +2951,13 @@
     const box = $("lists");
     const category = (item) => {
       const p = core.ref(snapshot.products, item.productId);
-      return (p && p.category) || "";
+      return core.aisleOf(p); // article tapé à la main compris : « À compléter » (0.7.2)
     };
     // Rayons dans l'ordre des catégories, ceux du type du magasin d'abord (0.6.11).
     const store = listStore(meta);
     const rank = core.aisleRank(snapshot, store && store.type);
     const groups = new Map();
-    for (const item of [...todo].sort((a, b) => rank(category(a) || null) - rank(category(b) || null) || category(a).localeCompare(category(b), "fr"))) {
+    for (const item of [...todo].sort((a, b) => rank(category(a)) - rank(category(b)) || category(a).localeCompare(category(b), "fr"))) {
       const c = category(item);
       if (!groups.has(c)) groups.set(c, []);
       groups.get(c).push(item);
@@ -2984,6 +2984,8 @@
             write(() => core.setChecked(folder, deviceId, snapshot, history, listId, item, checked));
           },
         })),
+        // En préparation, un petit crayon gris à la place de la case (0.7.2, demande de Greg).
+        !shopping && !meta.archived && el("span", { class: "prep-mark", "aria-hidden": "true" }, svgIcon("edit", 18)),
         product && core.photo(snapshot, "products", product.id, "photo")
           ? el(
               "button",
@@ -3106,7 +3108,7 @@
           ),
         !allItems.length && el("p", { class: "empty" }, "Liste vide. Ajoutez des articles avec le bouton +."),
         allItems.length > 0 && !items.length && el("p", { class: "empty" }, "Aucun article ne correspond."),
-        [...groups].map(([c, group]) => [el("h3", { class: "group" }, c || "Autres"), el("ul", { class: "items" }, group.map(row))]),
+        [...groups].map(([c, group]) => [el("h3", { class: "group" }, c), el("ul", { class: "items" }, group.map(row))]),
         basket.length > 0 && [isWallet() ? groupTitle("Dans le panier", String(basketCount)) : el("h3", { class: "group" }, `Dans le panier (${basketCount})`), el("ul", { class: "items basket" }, basket.map(row))],
         paid.length > 0 && [isWallet() ? groupTitle("Déjà acheté", String(paid.length)) : el("h3", { class: "group" }, `Déjà acheté (${paid.length})`), el("ul", { class: "items basket" }, paid.map(row))],
         floatingBack(() => ((openListId = null), renderLists())),
@@ -3962,7 +3964,7 @@
     } else if (view && view.action === "delete") {
       body = [
         dialogTitle(`Supprimer « ${view.name} » ?`, again),
-        el("p", {}, "Les éléments qui la portent n'auront plus de catégorie."),
+        el("p", {}, view.kind === core.AISLE ? `Ses articles passent dans « ${core.AISLE_TO_COMPLETE} ».` : "Les éléments qui la portent n'auront plus de catégorie."),
         el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: again }, "Annuler"), el("button", { type: "button", class: "danger", onclick: () => act(() => core.deleteCategory(folder, snapshot, view.kind, view.name)) }, "Supprimer")),
       ];
     } else if (view && view.action === "add") {
@@ -4030,20 +4032,98 @@
     if (snapshot) render();
   }
 
+  /**
+   * Aperçu des Réglages (0.7.2, demande de Greg) : un appui long sur un choix montre l'onglet Cartes avec ce choix, sans rien
+   * enregistrer ; relâcher ramène aux réglages. Même remplissage que les autres appuis longs, et relâcher avant la fin
+   * vaut un appui bref. [read] rend la valeur à montrer, ou null (choix sans effet pour l'instant).
+   */
+  function previewable(node, key, read) {
+    const dialog = $("settings-dialog");
+    let timers = [];
+    let start = null;
+    let restore = null; // aperçu affiché : ce qui remet l'écran en place
+    let skipClick = false;
+    const redraw = () => {
+      applyUiScale();
+      applyLayoutMode();
+      applyTabNames();
+      applyStyle();
+      updateTopbar();
+    };
+    const show = (value) => {
+      const tab = document.querySelector('.tabs button[aria-selected="true"]').dataset.tab;
+      const [page, settings] = [window.scrollY, dialog.scrollTop];
+      previewed.set(key, value);
+      document.documentElement.classList.add("previewing");
+      showTab("cards");
+      redraw();
+      window.scrollTo(0, 0);
+      restore = () => {
+        previewed.clear();
+        document.documentElement.classList.remove("previewing");
+        showTab(tab);
+        redraw();
+        window.scrollTo(0, page);
+        dialog.scrollTop = settings;
+      };
+    };
+    const end = () => {
+      timers.forEach(clearTimeout);
+      timers = [];
+      start = null;
+      node.classList.remove("holding");
+      for (const type of ["pointerup", "pointercancel", "blur"]) window.removeEventListener(type, end);
+      if (!restore) return;
+      restore();
+      restore = null;
+      setTimeout(() => (skipClick = false), 400); // aucun clic n'a suivi
+    };
+    node.classList.add("holdable");
+    node.addEventListener("pointerdown", (e) => {
+      skipClick = false;
+      if (e.button !== 0 || !e.isPrimary || read() === null) return;
+      start = { x: e.clientX, y: e.clientY };
+      for (const type of ["pointerup", "pointercancel", "blur"]) window.addEventListener(type, end);
+      timers = [
+        setTimeout(() => node.classList.add("holding"), HOLD_DELAY),
+        setTimeout(() => {
+          node.classList.remove("holding");
+          skipClick = true;
+          if (navigator.vibrate) navigator.vibrate(20);
+          show(read());
+        }, HOLD_DELAY + HOLD_FILL),
+      ];
+    });
+    node.addEventListener("pointermove", (e) => {
+      if (start && !restore && Math.hypot(e.clientX - start.x, e.clientY - start.y) >= 10) end();
+    });
+    // Le doigt peut bouger pendant l'aperçu : la page ne défile pas, ce qui l'interromprait.
+    node.addEventListener("touchmove", (e) => restore && e.preventDefault(), { passive: false });
+    node.addEventListener("contextmenu", (e) => start && e.preventDefault());
+    node.addEventListener("dragstart", (e) => e.preventDefault());
+    // Relâcher après un aperçu ne choisit rien.
+    node.addEventListener("click", (e) => skipClick && ((skipClick = false), e.preventDefault(), e.stopImmediatePropagation()), true);
+    return node;
+  }
+
   function openSettings() {
     // Portefeuille : choix côte à côte, sans la précision entre parenthèses.
     const short = (label) => (isWallet() ? label.replace(/ \(.*\)$/, "") : label);
     const scales = Object.entries(UI_SCALES).map(([name, s]) =>
-      el(
-        "label",
-        { class: "choice" },
-        el("input", {
-          type: "radio",
-          name: "ui-scale",
-          checked: name === uiScaleName(),
-          onchange: () => (localStorage.setItem("markgo.uiScale", name), applyUiScale()),
-        }),
-        ` ${s.label}`,
+      previewable(
+        el(
+          "label",
+          { class: "choice" },
+          el("input", {
+            type: "radio",
+            name: "ui-scale",
+            checked: name === uiScaleName(),
+            onchange: () => (localStorage.setItem("markgo.uiScale", name), applyUiScale()),
+          }),
+          ` ${s.label}`,
+        ),
+        "markgo.uiScale",
+        () => name,
       ),
     );
     const choices = Object.entries(PHOTO_SIZES).map(([name, s]) =>
@@ -4060,38 +4140,54 @@
       ),
     );
     const layouts = Object.entries(LAYOUT_MODES).map(([name, label]) =>
-      el(
-        "label",
-        { class: "choice" },
-        el("input", { type: "radio", name: "layout-mode", checked: name === layoutMode(), onchange: () => (localStorage.setItem("markgo.layoutMode", name), applyLayoutMode()) }),
-        ` ${short(label)}`,
+      previewable(
+        el(
+          "label",
+          { class: "choice" },
+          el("input", { type: "radio", name: "layout-mode", checked: name === layoutMode(), onchange: () => (localStorage.setItem("markgo.layoutMode", name), applyLayoutMode()) }),
+          ` ${short(label)}`,
+        ),
+        "markgo.layoutMode",
+        () => name,
       ),
     );
     const modes = Object.entries(THEME_MODES).map(([name, label]) =>
-      el(
-        "label",
-        { class: "choice" },
-        el("input", { type: "radio", name: "theme-mode", checked: name === themeMode(), onchange: () => (localStorage.setItem("markgo.theme", name), applyTheme()) }),
-        ` ${short(label)}`,
+      previewable(
+        el(
+          "label",
+          { class: "choice" },
+          el("input", { type: "radio", name: "theme-mode", checked: name === themeMode(), onchange: () => (localStorage.setItem("markgo.theme", name), applyTheme()) }),
+          ` ${short(label)}`,
+        ),
+        "markgo.theme",
+        () => name,
       ),
     );
     // Style (0.7.0) : aperçus dessinés en CSS ; le changement est immédiat, sans quitter les réglages.
     const styles = Object.entries(STYLES).map(([name, label]) =>
-      el(
-        "label",
-        { class: `style-tile ${name}` },
-        el("input", { type: "radio", name: "style", checked: name === styleName(), onchange: () => (localStorage.setItem("markgo.style", name), applyStyle(), openSettings()) }),
-        el("span", { class: "preview", "aria-hidden": "true" }, el("i"), el("i"), el("i"), el("i")),
-        el("span", {}, label),
+      previewable(
+        el(
+          "label",
+          { class: `style-tile ${name}` },
+          el("input", { type: "radio", name: "style", checked: name === styleName(), onchange: () => (localStorage.setItem("markgo.style", name), applyStyle(), openSettings()) }),
+          el("span", { class: "preview", "aria-hidden": "true" }, el("i"), el("i"), el("i"), el("i")),
+          el("span", {}, label),
+        ),
+        "markgo.style",
+        () => name,
       ),
     );
     const accentDots = Object.entries(accents()).map(([name, [label, color]]) =>
-      el(
-        "label",
-        {},
-        el("input", { type: "radio", name: "accent", checked: name === accentName(), onchange: () => (localStorage.setItem(accentKey(), name), applyTheme()) }),
-        el("span", { class: `dot ${name}`, style: `--dot:${color}` }),
-        label,
+      previewable(
+        el(
+          "label",
+          {},
+          el("input", { type: "radio", name: "accent", checked: name === accentName(), onchange: () => (localStorage.setItem(accentKey(), name), applyTheme()) }),
+          el("span", { class: `dot ${name}`, style: `--dot:${color}` }),
+          label,
+        ),
+        accentKey(),
+        () => name,
       ),
     );
     const bigIcons = el("input", {
@@ -4106,15 +4202,20 @@
       dialogTitle("Réglages généraux"),
       // Plein écran (0.6.12, demande de Greg) ; l'affichage de chaque onglet est dans « Réglages de l'onglet » (0.6.19).
       el("h2", { class: "part" }, "Affichage"),
+      el("p", { class: "hint" }, "Appui long sur un choix : aperçu, sans rien changer. Relâchez pour revenir ici."),
       el("h3", {}, "Style"),
       el("div", { class: "style-tiles" }, styles),
       el("h3", {}, "Thème"),
       el("div", { class: "choices segments" }, modes),
-      el(
-        "label",
-        { class: "check" },
-        el("input", { type: "checkbox", checked: themeBlack(), onchange: (e) => (localStorage.setItem("markgo.themeBlack", e.target.checked ? "1" : "0"), applyTheme()) }),
-        " Noir pur en sombre (écrans OLED)",
+      previewable(
+        el(
+          "label",
+          { class: "check" },
+          el("input", { type: "checkbox", checked: themeBlack(), onchange: (e) => (localStorage.setItem("markgo.themeBlack", e.target.checked ? "1" : "0"), applyTheme()) }),
+          " Noir pur en sombre (écrans OLED)",
+        ),
+        "markgo.themeBlack",
+        () => (themeBlack() ? "0" : "1"),
       ),
       el("h3", {}, isWallet() ? "Couleur des boutons" : "Couleur d'accent"),
       el("div", { class: "accents" }, accentDots),
@@ -4122,17 +4223,25 @@
       el("p", { class: "hint" }, "Texte, boutons et icônes de ce navigateur. Le zoom du navigateur (Ctrl +, Ctrl −) reste possible en plus."),
       el("div", { class: "choices segments" }, scales),
       el("h3", {}, "Barre d'onglets"),
-      el(
-        "label",
-        { class: "check" },
-        el("input", {
-          type: "checkbox",
-          checked: tabNames(),
-          onchange: (e) => (localStorage.setItem("markgo.tabNames", e.target.checked ? "1" : "0"), applyTabNames(), (bigIcons.disabled = tabNames())),
-        }),
-        " Afficher le nom sous chaque icône",
+      previewable(
+        el(
+          "label",
+          { class: "check" },
+          el("input", {
+            type: "checkbox",
+            checked: tabNames(),
+            onchange: (e) => (localStorage.setItem("markgo.tabNames", e.target.checked ? "1" : "0"), applyTabNames(), (bigIcons.disabled = tabNames())),
+          }),
+          " Afficher le nom sous chaque icône",
+        ),
+        "markgo.tabNames",
+        () => (tabNames() ? "0" : "1"),
       ),
-      el("label", { class: "check" }, bigIcons, " Grandes icônes quand les noms sont masqués"),
+      previewable(
+        el("label", { class: "check" }, bigIcons, " Grandes icônes quand les noms sont masqués"),
+        "markgo.bigTabIcons",
+        () => (tabNames() ? null : bigTabIcons() ? "0" : "1"),
+      ),
       // Réglages propres à la page web, bien séparés (0.6.19, demande de Greg).
       el("h2", { class: "part" }, "Page web"),
       el("h3", {}, "Disposition"),

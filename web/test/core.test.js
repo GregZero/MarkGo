@@ -490,6 +490,23 @@ test("export zip : tout le dossier sauf les fichiers temporaires", async () => {
   assert.match(core.exportFileName(new Date(2026, 11, 6)), /^MarkGo-2026-12-06\.zip$/);
 });
 
+test("rayons : un article sans rayon est dans « À compléter », après les autres rayons", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-aisle-"));
+  const folder = nodeFolder(dir);
+  await core.initialize(folder);
+  await core.save(folder, "products", core.create({ name: "Piles" }));
+  await core.save(folder, "products", core.create({ name: "Colle", category: " " }));
+  await core.save(folder, "products", core.create({ name: "Zeste", category: "Épicerie" }));
+  let s = await core.load(folder);
+  assert.deepEqual(core.categoryNames(s, core.AISLE), ["Épicerie", core.AISLE_TO_COMPLETE]);
+  assert.equal(core.categoriesUsed(s, core.AISLE).get(core.AISLE_TO_COMPLETE), 2);
+  assert.ok(!core.active(s.products).find((p) => p.name === "Piles").category);
+  assert.equal(core.aisleOf(null), core.AISLE_TO_COMPLETE);
+  await core.deleteCategory(folder, s, core.AISLE, "Épicerie");
+  s = await core.load(folder);
+  assert.deepEqual(core.categoryNames(s, core.AISLE), [core.AISLE_TO_COMPLETE]);
+});
+
 test("catégories : ordre, rayons liés au type, renommer, fusionner, supprimer ; ouvertures de cartes", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "markgo-cat-"));
   const folder = nodeFolder(dir);

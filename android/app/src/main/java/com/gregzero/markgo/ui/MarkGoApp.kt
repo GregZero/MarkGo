@@ -176,6 +176,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onSetBigTabIcons = vm::setBigTabIcons,
                 theme = state.theme,
                 onSetTheme = vm::setTheme,
+                styleSettings = vm::styleSettings,
                 layouts = state.layouts,
                 onSetLayout = vm::setLayout,
                 onSetPhotoSize = vm::setPhotoSize,

@@ -147,7 +147,9 @@ fun CategoriesScreen(snapshot: Snapshot, readOnly: Boolean, onBack: () -> Unit, 
         is CategoryDialog.Delete -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(stringResource(R.string.category_delete_title, d.entry.name)) },
-            text = { Text(stringResource(R.string.category_delete_text)) },
+            text = { Text(
+                    if (d.entry.kind == CategoryKind.AISLE) stringResource(R.string.category_delete_aisle, com.gregzero.markgo.core.AISLE_TO_COMPLETE) else stringResource(R.string.category_delete_text),
+                ) },
             confirmButton = {
                 TextButton(onClick = {
                     dialog = null

@@ -2,6 +2,15 @@ package com.gregzero.markgo.ui
 
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.selection.selectableGroup
@@ -46,6 +55,28 @@ import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
 import com.gregzero.markgo.media.PhotoSize
 
+/** Réglages montrés dans un aperçu (0.7.2) : ceux de l'appareil, sauf le choix sur lequel on appuie. */
+data class SettingsPreview(val theme: ThemeSettings, val uiScale: UiScale, val tabNames: Boolean, val bigTabIcons: Boolean)
+
+/** Affiche l'aperçu tant que le doigt reste appuyé ; nul pour revenir aux réglages. */
+private class Previewer(val current: SettingsPreview, val show: (SettingsPreview?) -> Unit) {
+    /** Rappel d'un choix : [change] donne les réglages à montrer. */
+    fun of(change: SettingsPreview.() -> SettingsPreview): (Boolean) -> Unit = { shown -> show(if (shown) current.change() else null) }
+}
+
+/**
+ * Choix d'un réglage : un appui le prend ; avec [onPreview] (0.7.2, demande de Greg), un appui long montre l'aperçu
+ * (vrai), puis revient en relâchant (faux), sans rien enregistrer.
+ */
+@Composable
+internal fun Modifier.pick(selected: Boolean, onPreview: ((Boolean) -> Unit)?, enabled: Boolean = true, role: Role = Role.RadioButton, onSelect: () -> Unit): Modifier = when {
+    onPreview == null || !enabled -> if (role == Role.Switch) toggleable(selected, enabled = enabled, role = role) { onSelect() } else selectable(selected, enabled = enabled, role = role, onClick = onSelect)
+    else -> semantics {
+        this.role = role
+        if (role == Role.Switch) toggleableState = ToggleableState(selected) else this.selected = selected
+    }.tapOrHold(onTap = onSelect, onHold = { onPreview(true) }, onRelease = { onPreview(false) })
+}
+
 /**
  * Réglages généraux de cet appareil (0.6.10, renommés en 0.6.19) : thème, taille de l'interface, taille des nouvelles
  * photos. Rien n'est écrit dans le dossier synchronisé. Depuis 0.6.19 (demande de Greg), l'affichage de chaque onglet est
@@ -65,16 +96,21 @@ fun SettingsDialog(
     photoSize: PhotoSize,
     onSetPhotoSize: (PhotoSize) -> Unit,
     onDismiss: () -> Unit,
+    /** Écran d'exemple avec ces réglages (0.7.2), montré pendant un appui long sur un choix. */
+    preview: @Composable (SettingsPreview) -> Unit,
 ) {
-    FullScreenSettings(stringResource(R.string.settings_title), onDismiss) {
+    var shown by remember { mutableStateOf<SettingsPreview?>(null) }
+    val previewer = Previewer(SettingsPreview(theme, uiScale, tabNames, bigTabIcons)) { shown = it }
+    FullScreenSettings(stringResource(R.string.settings_title), onDismiss, overlay = { shown?.let { PreviewOverlay { preview(it) } } }) {
         if (wallet) {
-            WalletSettings(theme, onSetTheme, uiScale, onSetUiScale, tabNames, onSetTabNames, bigTabIcons, onSetBigTabIcons, photoSize, onSetPhotoSize)
+            WalletSettings(previewer, theme, onSetTheme, uiScale, onSetUiScale, tabNames, onSetTabNames, bigTabIcons, onSetBigTabIcons, photoSize, onSetPhotoSize)
             return@FullScreenSettings
         }
         Text(stringResource(R.string.settings_display), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        Text(stringResource(R.string.preview_hint), style = MaterialTheme.typography.bodySmall)
         Text(stringResource(R.string.style_title), style = MaterialTheme.typography.titleSmall)
-        StyleTiles(theme, onSetTheme)
-        ThemeSection(theme, onSetTheme)
+        StyleTiles(theme, previewer, onSetTheme)
+        ThemeSection(theme, previewer, onSetTheme)
         Text(
             stringResource(R.string.ui_scale_title),
             style = MaterialTheme.typography.titleSmall,
@@ -82,10 +118,10 @@ fun SettingsDialog(
         )
         Text(stringResource(R.string.ui_scale_hint), style = MaterialTheme.typography.bodySmall)
         UiScale.entries.forEach { scale ->
-            Choice(stringResource(scale.label), scale == uiScale) { onSetUiScale(scale) }
+            Choice(stringResource(scale.label), scale == uiScale, previewer.of { copy(uiScale = scale) }) { onSetUiScale(scale) }
         }
-        SwitchRow(stringResource(R.string.tab_names), stringResource(R.string.tab_names_hint), tabNames, onChange = onSetTabNames)
-        SwitchRow(stringResource(R.string.big_tab_icons), stringResource(R.string.big_tab_icons_hint), bigTabIcons, enabled = !tabNames, onChange = onSetBigTabIcons)
+        SwitchRow(stringResource(R.string.tab_names), stringResource(R.string.tab_names_hint), tabNames, onPreview = previewer.of { copy(tabNames = !tabNames) }, onChange = onSetTabNames)
+        SwitchRow(stringResource(R.string.big_tab_icons), stringResource(R.string.big_tab_icons_hint), bigTabIcons, enabled = !tabNames, onPreview = previewer.of { copy(bigTabIcons = !bigTabIcons) }, onChange = onSetBigTabIcons)
         Text(
             stringResource(R.string.settings_photos),
             style = MaterialTheme.typography.titleLarge,
@@ -102,7 +138,7 @@ fun SettingsDialog(
 
 /** Réglages › Style (0.7.0, demande de Greg) : Portefeuille, Précision (0.7.1) ou Classique, chacun avec un petit aperçu. */
 @Composable
-private fun StyleTiles(theme: ThemeSettings, onSet: (ThemeSettings) -> Unit) {
+private fun StyleTiles(theme: ThemeSettings, previewer: Previewer, onSet: (ThemeSettings) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Style.entries.forEach { style ->
@@ -111,7 +147,7 @@ private fun StyleTiles(theme: ThemeSettings, onSet: (ThemeSettings) -> Unit) {
             Column(
                 Modifier.weight(1f).clip(shape).background(if (wallet) colors.surface else colors.surfaceContainer)
                     .border(if (selected || !precision) 2.dp else 1.dp, if (selected) colors.primary else if (precision) colors.outlineVariant else Color.Transparent, shape)
-                    .selectable(selected, role = Role.RadioButton) { onSet(theme.copy(style = style)) }.padding(8.dp),
+                    .pick(selected, previewer.of { copy(theme = theme.copy(style = style)) }) { onSet(theme.copy(style = style)) }.padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 StylePreview(style)
@@ -165,6 +201,7 @@ private fun StylePreview(style: Style) {
 /** Réglages généraux dans le style Portefeuille : choix en segments, interrupteurs dans des pavés. Mêmes réglages. */
 @Composable
 private fun WalletSettings(
+    previewer: Previewer,
     theme: ThemeSettings, onSetTheme: (ThemeSettings) -> Unit, uiScale: UiScale, onSetUiScale: (UiScale) -> Unit, tabNames: Boolean, onSetTabNames: (Boolean) -> Unit,
     bigTabIcons: Boolean, onSetBigTabIcons: (Boolean) -> Unit, photoSize: PhotoSize, onSetPhotoSize: (PhotoSize) -> Unit,
 ) {
@@ -179,34 +216,35 @@ private fun WalletSettings(
     @Composable
     fun short(text: Int) = stringResource(text).substringBefore(" (")
     part(R.string.settings_display)
+    Text(stringResource(R.string.preview_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = if (precision) 0.dp else 4.dp))
     title(R.string.style_title)
-    StyleTiles(theme, onSetTheme)
+    StyleTiles(theme, previewer, onSetTheme)
     title(R.string.theme_title)
-    Segments(ThemeMode.entries.map { it to short(it.label) }, theme.mode) { onSetTheme(theme.copy(mode = it)) }
+    Segments(ThemeMode.entries.map { it to short(it.label) }, theme.mode, { mode -> previewer.of { if (mode == null) this else copy(theme = theme.copy(mode = mode)) }(mode != null) }) { onSetTheme(theme.copy(mode = it)) }
     Panel(Modifier.padding(top = 12.dp)) {
         val inside = Modifier.padding(horizontal = edge, vertical = 4.dp)
         Box(inside) {
-            SwitchRow(stringResource(R.string.theme_black), stringResource(R.string.theme_black_hint), theme.black, enabled = theme.mode != ThemeMode.LIGHT) { onSetTheme(theme.copy(black = it)) }
+            SwitchRow(stringResource(R.string.theme_black), stringResource(R.string.theme_black_hint), theme.black, enabled = theme.mode != ThemeMode.LIGHT, onPreview = previewer.of { copy(theme = theme.copy(black = !theme.black)) }) { onSetTheme(theme.copy(black = it)) }
         }
         if (dynamicColorsAvailable) {
             PanelLine(16.dp)
-            Box(inside) { SwitchRow(stringResource(R.string.theme_dynamic), stringResource(R.string.theme_dynamic_hint), theme.dynamic) { onSetTheme(theme.copy(dynamic = it)) } }
+            Box(inside) { SwitchRow(stringResource(R.string.theme_dynamic), stringResource(R.string.theme_dynamic_hint), theme.dynamic, onPreview = previewer.of { copy(theme = theme.copy(dynamic = !theme.dynamic)) }) { onSetTheme(theme.copy(dynamic = it)) } }
         }
         PanelLine(16.dp)
         val dynamic = theme.dynamic && dynamicColorsAvailable
         Column(Modifier.padding(horizontal = edge, vertical = 12.dp).alpha(if (dynamic) 0.45f else 1f)) {
             Text(stringResource(R.string.theme_buttons), fontWeight = nameWeight)
-            AccentChoices(theme, !dynamic, onSetTheme)
+            AccentChoices(theme, !dynamic, previewer, onSetTheme)
         }
     }
     title(R.string.ui_scale_title)
-    Segments(UiScale.entries.map { it to stringResource(it.label) }, uiScale, onSetUiScale)
+    Segments(UiScale.entries.map { it to stringResource(it.label) }, uiScale, { scale -> previewer.of { if (scale == null) this else copy(uiScale = scale) }(scale != null) }, onSetUiScale)
     Text(stringResource(R.string.ui_scale_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
     Panel(Modifier.padding(top = 6.dp)) {
         val inside = Modifier.padding(horizontal = edge, vertical = 4.dp)
-        Box(inside) { SwitchRow(stringResource(R.string.tab_names), stringResource(R.string.tab_names_hint), tabNames, onChange = onSetTabNames) }
+        Box(inside) { SwitchRow(stringResource(R.string.tab_names), stringResource(R.string.tab_names_hint), tabNames, onPreview = previewer.of { copy(tabNames = !tabNames) }, onChange = onSetTabNames) }
         PanelLine(16.dp)
-        Box(inside) { SwitchRow(stringResource(R.string.big_tab_icons), stringResource(R.string.big_tab_icons_hint), bigTabIcons, enabled = !tabNames, onChange = onSetBigTabIcons) }
+        Box(inside) { SwitchRow(stringResource(R.string.big_tab_icons), stringResource(R.string.big_tab_icons_hint), bigTabIcons, enabled = !tabNames, onPreview = previewer.of { copy(bigTabIcons = !bigTabIcons) }, onChange = onSetBigTabIcons) }
     }
     part(R.string.settings_photos)
     title(R.string.photo_size_title)
@@ -220,7 +258,7 @@ private fun WalletSettings(
 
 /** Couleurs des boutons proposées dans le style en cours. */
 @Composable
-private fun AccentChoices(theme: ThemeSettings, enabled: Boolean, onSet: (ThemeSettings) -> Unit) {
+private fun AccentChoices(theme: ThemeSettings, enabled: Boolean, previewer: Previewer, onSet: (ThemeSettings) -> Unit) {
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Accent.of(theme.style).forEach { accent ->
@@ -228,7 +266,7 @@ private fun AccentChoices(theme: ThemeSettings, enabled: Boolean, onSet: (ThemeS
             val color = accent.fill(theme.style, accent == Accent.INK && dark)
             val selected = accent == theme.accent
             Column(
-                Modifier.selectable(selected = selected, enabled = enabled, onClick = { onSet(theme.copy(accent = accent)) }).padding(4.dp),
+                Modifier.pick(selected, previewer.of { copy(theme = theme.copy(accent = accent)) }, enabled) { onSet(theme.copy(accent = accent)) }.padding(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(
@@ -293,7 +331,7 @@ private fun tabInfoLabel(tab: Tab) = when (tab) {
 /** Écran de réglages plein écran avec le bouton retour (0.6.12, demande de Greg). */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun FullScreenSettings(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun FullScreenSettings(title: String, onDismiss: () -> Unit, overlay: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     FullScreenDialog(onDismiss) {
         androidx.compose.material3.Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -309,23 +347,42 @@ private fun FullScreenSettings(title: String, onDismiss: () -> Unit, content: @C
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) { content() }
         }
+        // Dans la même fenêtre que les réglages : le doigt appuyé reste suivi par le choix, dessous.
+        overlay()
+    }
+}
+
+/** Aperçu par-dessus les réglages : l'écran [content], sans réaction aux appuis, et le rappel « relâchez pour revenir ». */
+@Composable
+private fun PreviewOverlay(content: @Composable () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().pointerInput(Unit) {
+            awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+        }.clearAndSetSemantics {},
+    ) {
+        content()
+        Text(
+            stringResource(R.string.preview_release), color = Color.White, style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 168.dp)
+                .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp),
+        )
     }
 }
 
 /** Réglages › Thème (0.6.10) : clair, sombre ou automatique, noir pur, couleurs du fond d'écran ou accent. */
 @Composable
-private fun ThemeSection(theme: ThemeSettings, onSet: (ThemeSettings) -> Unit) {
+private fun ThemeSection(theme: ThemeSettings, previewer: Previewer, onSet: (ThemeSettings) -> Unit) {
     Text(stringResource(R.string.theme_title), style = MaterialTheme.typography.titleSmall)
     ThemeMode.entries.forEach { mode ->
-        Choice(stringResource(mode.label), mode == theme.mode) { onSet(theme.copy(mode = mode)) }
+        Choice(stringResource(mode.label), mode == theme.mode, previewer.of { copy(theme = theme.copy(mode = mode)) }) { onSet(theme.copy(mode = mode)) }
     }
-    SwitchRow(stringResource(R.string.theme_black), stringResource(R.string.theme_black_hint), theme.black, enabled = theme.mode != ThemeMode.LIGHT) {
+    SwitchRow(stringResource(R.string.theme_black), stringResource(R.string.theme_black_hint), theme.black, enabled = theme.mode != ThemeMode.LIGHT, onPreview = previewer.of { copy(theme = theme.copy(black = !theme.black)) }) {
         onSet(theme.copy(black = it))
     }
     Text(stringResource(R.string.theme_colors), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
     val dynamic = theme.dynamic && dynamicColorsAvailable
     if (dynamicColorsAvailable) {
-        SwitchRow(stringResource(R.string.theme_dynamic), stringResource(R.string.theme_dynamic_hint), theme.dynamic) {
+        SwitchRow(stringResource(R.string.theme_dynamic), stringResource(R.string.theme_dynamic_hint), theme.dynamic, onPreview = previewer.of { copy(theme = theme.copy(dynamic = !theme.dynamic)) }) {
             onSet(theme.copy(dynamic = it))
         }
     }
@@ -335,14 +392,14 @@ private fun ThemeSection(theme: ThemeSettings, onSet: (ThemeSettings) -> Unit) {
         modifier = Modifier.padding(top = 4.dp),
     )
     // Accents grisés tant que les couleurs du fond d'écran sont actives.
-    Box(Modifier.alpha(if (dynamic) 0.45f else 1f)) { AccentChoices(theme, !dynamic, onSet) }
+    Box(Modifier.alpha(if (dynamic) 0.45f else 1f)) { AccentChoices(theme, !dynamic, previewer, onSet) }
 }
 
 /** Ligne avec interrupteur : libellé, explication, toute la ligne est cliquable. */
 @Composable
-private fun SwitchRow(label: String, hint: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(label: String, hint: String, checked: Boolean, enabled: Boolean = true, onPreview: ((Boolean) -> Unit)? = null, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, onValueChange = onChange).padding(vertical = 6.dp)
+        Modifier.fillMaxWidth().pick(checked, onPreview, enabled, Role.Switch) { onChange(!checked) }.padding(vertical = 6.dp)
             .alpha(if (enabled) 1f else 0.45f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -356,9 +413,9 @@ private fun SwitchRow(label: String, hint: String, checked: Boolean, enabled: Bo
 
 /** Ligne d'un choix unique : bouton radio et libellé, toute la ligne est cliquable. */
 @Composable
-fun Choice(label: String, selected: Boolean, onSelect: () -> Unit) {
+fun Choice(label: String, selected: Boolean, onPreview: ((Boolean) -> Unit)? = null, onSelect: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onSelect).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().pick(selected, onPreview, onSelect = onSelect).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)

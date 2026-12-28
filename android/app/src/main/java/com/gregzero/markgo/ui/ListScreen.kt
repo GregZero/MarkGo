@@ -56,6 +56,7 @@ import com.gregzero.markgo.core.ListItem as MarkGoItem
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Product
+import com.gregzero.markgo.core.aisle
 import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.Snapshot
 import com.gregzero.markgo.core.Store
@@ -170,6 +171,8 @@ fun ListScreen(
     var checkoutDraft by remember { mutableStateOf<CheckoutDraft?>(null) }
     // Mode En course (0.6.20, demande de Greg) : écran simplifié, grosses cases, seul l'ajout rapide.
     val shopping = actions.shopping && !list.archived
+    // Préparation : un petit crayon gris devant chaque article, à la place de la case (0.7.2, demande de Greg).
+    val preparing = !shopping && !list.archived
 
     if (scanning) {
         ScanScreen(onResult = { scanning = false; actions.onScanned(it) }, onCancel = { scanning = false })
@@ -187,10 +190,10 @@ fun ListScreen(
     val storeType = store?.type
     // Rayons dans l'ordre des catégories, ceux du type du magasin d'abord (0.6.11).
     val rank = remember(snapshot, storeType) { com.gregzero.markgo.core.Categories.aisleRank(snapshot, storeType) }
-    fun category(item: MarkGoItem) = snapshot.product(item.productId)?.category.orEmpty()
+    fun category(item: MarkGoItem) = snapshot.product(item.productId).aisle // article tapé à la main compris : « À compléter » (0.7.2)
     fun visible(item: MarkGoItem) = query.isBlank() || snapshot.itemName(item).contains(query.trim(), ignoreCase = true) ||
         snapshot.product(item.productId)?.brand?.contains(query.trim(), ignoreCase = true) == true
-    val groups = todo.filter(::visible).sortedWith(compareBy<MarkGoItem> { category(it).isEmpty() }.thenBy { rank(category(it)) }.thenBy { category(it).lowercase() })
+    val groups = todo.filter(::visible).sortedWith(compareBy<MarkGoItem> { rank(category(it)) }.thenBy { category(it).lowercase() })
         .groupBy { category(it) }
     val shownBasket = basket.filter(::visible)
     val shownPaid = paid.filter(::visible)
@@ -354,13 +357,13 @@ fun ListScreen(
                 }
             }
             groups.forEach { (category, group) ->
-                item(key = "g:$category") { GroupHeader(category.ifEmpty { stringResource(R.string.list_other) }, aside = if (precision) group.size.toString() else null, strongAside = false) }
+                item(key = "g:$category") { GroupHeader(category, aside = if (precision) group.size.toString() else null, strongAside = false) }
                 itemsIndexed(group, key = { _, it -> it.id }) { i, item ->
-                    ItemPanelRow(i, group.size, shopping) {
+                    ItemPanelRow(i, group.size, shopping, preparing) {
                         ItemRow(
                             snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
                             onOpen = { editing = item.id },
-                            onPhoto = { viewing = it }, large = shopping,
+                            onPhoto = { viewing = it }, large = shopping, preparing = preparing,
                         )
                     }
                 }
@@ -371,11 +374,11 @@ fun ListScreen(
                     else GroupHeader(stringResource(R.string.list_basket, basket.size))
                 }
                 itemsIndexed(shownBasket, key = { _, it -> it.id }) { i, item ->
-                    ItemPanelRow(i, shownBasket.size, shopping) {
+                    ItemPanelRow(i, shownBasket.size, shopping, preparing) {
                         ItemRow(
                             snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
                             onOpen = { editing = item.id },
-                            onPhoto = { viewing = it }, large = shopping,
+                            onPhoto = { viewing = it }, large = shopping, preparing = preparing,
                         )
                     }
                 }
@@ -391,11 +394,11 @@ fun ListScreen(
                         val text = listOfNotNull(stringResource(R.string.list_paid_on, PAID_FORMAT.format(cc.at.atZone(java.time.ZoneId.systemDefault()))), snapshot.store(cc.storeId)?.name).joinToString(" · ")
                         text to { actions.onOpenCheckout(cc.id) }
                     }
-                    ItemPanelRow(i, shownPaid.size, shopping) {
+                    ItemPanelRow(i, shownPaid.size, shopping, preparing) {
                         ItemRow(
                             snapshot, item, !readOnly, loadPhoto, onCheck = { if (it) actions.onCheck(item.id, true) else uncheckPaid = item.id },
                             onOpen = { editing = item.id }, onPhoto = { viewing = it },
-                            paidLink = link, large = shopping,
+                            paidLink = link, large = shopping, preparing = preparing,
                         )
                     }
                 }
@@ -508,11 +511,13 @@ private fun ItemRow(
     paidLink: Pair<String, () -> Unit>? = null,
     /** Mode En course (0.6.20) : grosse case et texte plus grand. */
     large: Boolean = false,
+    /** Mode Préparation (0.7.2) : un crayon gris à la place de la case. */
+    preparing: Boolean = false,
 ) {
     val product = snapshot.product(item.productId)
     val photo = product?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it.id, PhotoSlot.PHOTO) }
     if (wallet) {
-        WalletItemRow(snapshot, item, product, photo, enabled, loadPhoto, onCheck, onOpen, onPhoto, paidLink, large)
+        WalletItemRow(snapshot, item, product, photo, enabled, loadPhoto, onCheck, onOpen, onPhoto, paidLink, large, preparing)
         return
     }
     val detail = listOfNotNull(product?.brand, quantityText(item.quantity, item.unit), item.notes).joinToString(" · ")
@@ -527,6 +532,8 @@ private fun ItemRow(
         // Cases à cocher seulement en course (0.6.21, demande de Greg) ; en préparation, la liste à remplir.
         leadingContent = if (large) {
             { Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled, modifier = Modifier.scale(1.5f).padding(4.dp)) }
+        } else if (preparing) {
+            { PrepMark() }
         } else null,
         trailingContent = if (photo != null && product != null) {
             {
@@ -560,23 +567,29 @@ private fun ItemRow(
             color = if (paidLink != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         )
     }
-    HorizontalDivider(Modifier.padding(start = if (large) 72.dp else 16.dp))
+    HorizontalDivider(Modifier.padding(start = if (large) 72.dp else if (preparing) 52.dp else 16.dp))
 }
+
+/** Petit crayon gris d'un article en préparation (0.7.2, demande de Greg). */
+@Composable
+private fun PrepMark() = androidx.compose.material3.Icon(
+    androidx.compose.ui.res.painterResource(R.drawable.ic_edit), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 /** Ligne d'un article dans le pavé de son rayon en Portefeuille ; telle quelle en Classique. */
 @Composable
-private fun ItemPanelRow(index: Int, count: Int, shopping: Boolean, content: @Composable () -> Unit) {
-    if (wallet) PanelRow(index, count, if (shopping) 62.dp else 14.dp, content = content) else Column { content() }
+private fun ItemPanelRow(index: Int, count: Int, shopping: Boolean, preparing: Boolean, content: @Composable () -> Unit) {
+    if (wallet) PanelRow(index, count, if (shopping) 62.dp else if (preparing) 46.dp else 14.dp, content = content) else Column { content() }
 }
 
 /**
- * [ItemRow] en Portefeuille : en course, la case ronde, la photo, le nom et la quantité à droite ; en préparation, le nom,
+ * [ItemRow] en Portefeuille : en course, la case ronde, la photo, le nom et la quantité à droite ; en préparation, le crayon, le nom,
  * le détail et la photo à droite. Mêmes gestes.
  */
 @Composable
 private fun WalletItemRow(
     snapshot: Snapshot, item: MarkGoItem, product: Product?, photo: String?, enabled: Boolean, loadPhoto: PhotoLoader, onCheck: (Boolean) -> Unit,
-    onOpen: () -> Unit, onPhoto: (Pair<String, String>) -> Unit, paidLink: Pair<String, () -> Unit>?, large: Boolean,
+    onOpen: () -> Unit, onPhoto: (Pair<String, String>) -> Unit, paidLink: Pair<String, () -> Unit>?, large: Boolean, preparing: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -601,6 +614,8 @@ private fun WalletItemRow(
         if (large) {
             RoundCheck(item.checked, enabled, onCheck)
             thumb()
+        } else if (preparing) {
+            PrepMark()
         }
         Column(Modifier.weight(1f).padding(start = if (large && photo != null) 4.dp else 0.dp)) {
             Text(
@@ -648,7 +663,7 @@ private fun QuickAddDialog(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
-                CategoryPicker(category, (categories + com.gregzero.markgo.core.AISLE_TO_COMPLETE).distinct()) { category = it }
+                CategoryPicker(category, categories) { category = it }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                     val accent = MaterialTheme.colorScheme.primary
                     AccentIconButton({ onFull(name.trim(), category.clean(), photo) }, R.drawable.ic_product_add, stringResource(R.string.quick_add_full), accent)
@@ -672,7 +687,7 @@ private fun QuickAddDialog(
 private fun QuickProductDialog(initial: String, categories: List<String>, onDismiss: () -> Unit, onFull: (String, String?) -> Unit, onCreate: (String, String?, String?) -> Unit) {
     var name by rememberSaveable { mutableStateOf(initial) }
     var brand by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf(com.gregzero.markgo.core.AISLE_TO_COMPLETE) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.product_new_title)) },

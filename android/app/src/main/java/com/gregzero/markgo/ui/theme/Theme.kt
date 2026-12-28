@@ -52,6 +52,9 @@ enum class Style(@StringRes val label: Int) {
 /** Style en cours, lu par les composants communs (Wallet.kt). */
 val LocalStyle = staticCompositionLocalOf { Style.CLASSIC }
 
+/** Couleur du logo sur le bandeau bleu de Précision : le ton clair de la couleur choisie (0.7.2) ; nul ailleurs. */
+internal val LocalLogoColor = staticCompositionLocalOf<Color?> { null }
+
 /** Bleu de MarkGo dans le style Précision : le bandeau du haut et la couleur des boutons par défaut. */
 internal val PRECISION_BLUE = Color(0xFF1440B8)
 
@@ -331,7 +334,15 @@ fun MarkGoTheme(settings: ThemeSettings = ThemeSettings(), content: @Composable 
         Style.PRECISION -> precisionTypography
         Style.CLASSIC -> MaterialTheme.typography
     }
-    CompositionLocalProvider(LocalStyle provides settings.style) {
+    // Le bandeau est bleu aussi en clair : le ton sombre de l'accent s'y perdrait.
+    val logo = when {
+        settings.style != Style.PRECISION -> null
+        dynamic -> if (dark) base.primary else dynamicDarkColorScheme(context).primary
+        // Bleu sur bleu : un ton encore plus clair.
+        settings.accent == Accent.BLUE -> Color(0xFFB5CBFF)
+        else -> settings.accent.fill(Style.PRECISION, dark = true)
+    }
+    CompositionLocalProvider(LocalStyle provides settings.style, LocalLogoColor provides logo) {
         MaterialTheme(colorScheme = colors, shapes = shapes, typography = typography, content = content)
     }
 }

@@ -21,7 +21,7 @@
   --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --text-sm: 13.5px; --text-xs: 13px;
 }
-:root[data-style="precision"][data-accent="blue"] { --accent-l: #1440b8; --accent-d: #8fb0ff; --accent-d-text: #081433; }
+:root[data-style="precision"][data-accent="blue"] { --logo: #b5cbff; --accent-l: #1440b8; --accent-d: #8fb0ff; --accent-d-text: #081433; }
 :root[data-style="precision"][data-accent="ink"] { --accent-l: #0f1726; --accent-d: #eaf0fa; --accent-d-text: #0f1726; }
 :root[data-style="precision"][data-theme="dark"] {
   --bg: #0a0e16; --top: #17254d; --surface: #121926; --text: #eaf0fa; --muted: #9aa9c0; --line: #263247;
@@ -42,7 +42,7 @@
 [data-style="precision"] body { font-weight: 400; letter-spacing: 0; }
 [data-style="precision"] :is(button, .menu summary, select, input, textarea, .photo-slot, .big-photo, .photos img, .chip, .banner, .toast, .version, .problem, .swatch, .browse-tile .ok, .swipe, .swipe-back) { border-radius: 4px; }
 [data-style="precision"] :is(button.fab, button.back, button.save.float, button.round-btn) { border-radius: 6px; }
-[data-style="precision"] :is(.aside, .number, .page-count, ul.items .amount, .stepper span, .stepper button.qty-pill, .browse-foot .sub, .barcode-box .value, .checkout-total input, .editor .input input[name="barcodeValue"]) { font-family: var(--mono); }
+[data-style="precision"] :is(.aside, .page-count, ul.items .amount, .stepper span, .stepper button.qty-pill, .browse-foot .sub, .barcode-box .value, .checkout-total input, .editor .input input[name="barcodeValue"]) { font-family: var(--mono); }
 [data-style="precision"] .aside { font-weight: 600; font-size: 15px; }
 /* Boutons doux : fond clair et contour à l'accent. */
 [data-style="precision"] :is(button.wide, button.tonal, .dialog-actions button:not(.link, .round-btn, .primary, .danger), .quick-icons button.icon-button) { border: 1px solid var(--primary); background: var(--tone); color: var(--text); }
@@ -50,11 +50,11 @@
 [data-style="precision"] .dialog-actions button:not(.link, .round-btn), [data-style="precision"] .dialog-actions > button.primary { border-radius: 4px; }
 [data-style="precision"] .quick-icons button.icon-button { border-radius: 4px; background: var(--primary); color: var(--primary-text); }
 
-/* --- Bandeau du haut : tout y est blanc, la couleur choisie n'y change rien --- */
+/* --- Bandeau du haut : tout y est blanc, sauf le logo, dans le ton clair de la couleur choisie (lisible sur le bleu) --- */
 [data-style="precision"] :is(.topbar, .detail-band, .dialog-title) { color: #fff; --sig: #ffffff; --sig-ink: #1440b8; }
 [data-style="precision"] .topbar { padding-top: 7px; padding-bottom: 7px; }
-[data-style="precision"] .logo .logo-line { stroke: #fff; }
-[data-style="precision"] .logo .logo-ink { fill: #fff; }
+[data-style="precision"] .logo .logo-line { stroke: var(--logo, var(--accent-d)); }
+[data-style="precision"] .logo .logo-ink { fill: var(--logo, var(--accent-d)); }
 [data-style="precision"] :is(.brand-version, .folder-name) { color: #dbe4ff; }
 [data-style="precision"] :is(#list-bar h2, .detail-band h2) { font-weight: 600; letter-spacing: 0; }
 [data-style="precision"] .menu summary { border-radius: 4px; }
@@ -128,7 +128,6 @@
 [data-style="precision"] .entries .rows .row.tile { padding-left: 12px; }
 [data-style="precision"] .row .name { font-weight: 500; }
 [data-style="precision"] .row .sub { font-weight: 400; }
-[data-style="precision"] .row .number { flex: none; color: var(--muted); font-weight: 500; font-size: 14.5px; }
 [data-style="precision"] .row > .star { flex: none; width: 18px; margin-left: -4px; text-align: center; }
 [data-style="precision"] .entries.compact .row.tile { min-height: 40px; padding-top: 3px; padding-bottom: 3px; }
 [data-style="precision"] .product-row .add-to-list { margin-right: 12px; border-radius: 4px; }

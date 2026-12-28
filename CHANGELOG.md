@@ -4,6 +4,21 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.7.2] - 2026-12-28
+
+Retours de Greg sur la 0.7.1 (Android et web).
+
+### Ajouté
+- Réglages généraux : un appui long sur un choix (style, thème, couleur des boutons, taille de l'interface, barre d'onglets et, sur la page web, disposition) montre l'onglet Cartes avec ce choix, sans rien enregistrer. Relâcher ramène aux réglages ; un appui bref choisit, comme avant.
+- Listes : en mode Préparation, un petit crayon gris devant chaque article, à la place de la case du mode En course.
+
+### Modifié
+- Un article sans rayon est désormais dans le rayon « À compléter » : « Aucun rayon » et « Sans rayon » n'existent plus, et les articles déjà enregistrés sans rayon y apparaissent d'eux-mêmes. Dans une liste, les articles tapés à la main y sont aussi (avant : « Autres »). Supprimer un rayon y range ses articles.
+- Précision : le logo MarkGo prend la couleur des boutons, dans un ton clair pour rester lisible sur le bandeau bleu.
+
+### Retiré
+- Précision : les quatre derniers chiffres du numéro à droite des cartes. Le numéro complet reste dans la fiche, et « Numéro raccourci » dans les réglages de l'onglet.
+
 ## [0.7.1] - 2026-12-28
 
 Nouveau style Précision, d'après les visuels validés par Greg (Android et web).

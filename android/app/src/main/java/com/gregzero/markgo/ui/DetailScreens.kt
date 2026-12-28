@@ -40,6 +40,7 @@ import com.gregzero.markgo.core.Histories
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Product
+import com.gregzero.markgo.core.aisle
 import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.Snapshot
 import com.gregzero.markgo.core.Store
@@ -230,7 +231,7 @@ private fun ClassicProductFields(product: Product, snapshot: Snapshot, photo: St
             product.brand?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
-    InfoField(stringResource(R.string.product_category), product.category)
+    InfoField(stringResource(R.string.product_category), product.aisle)
     InfoField(stringResource(R.string.product_barcode), product.barcode?.let { "${it.value} (${it.format})" })
     InfoField(stringResource(R.string.product_unit), product.defaultUnit)
     InfoField(stringResource(R.string.product_store), snapshot.store(product.storeId)?.name)
@@ -281,7 +282,7 @@ fun ProductDetailScreen(
         ) {
             if (wallet) {
                 // Portefeuille (0.7.0) : photo à gauche, marque et rayon à côté, le reste dans un second pavé.
-                val top = listOfNotNull(infoField(R.string.product_brand, product.brand), infoField(R.string.product_category, product.category))
+                val top = listOfNotNull(infoField(R.string.product_brand, product.brand), infoField(R.string.product_category, product.aisle))
                 if (photo != null) {
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         PhotoThumb(photo, loadPhoto, Modifier.width(124.dp), 1f, true) { viewing = true }

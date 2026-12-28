@@ -27,7 +27,7 @@ object Categories {
         val names = when (kind) {
             CategoryKind.STORE_TYPE -> snapshot.activeStores().mapNotNull { it.type } +
                 snapshot.activeCards().filter { snapshot.store(it.storeId) == null }.mapNotNull { it.type }
-            else -> snapshot.activeProducts().mapNotNull { it.category }
+            else -> snapshot.activeProducts().map { it.aisle }
         }
         return names.map { it.trim() }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount()
     }
@@ -49,6 +49,8 @@ object Categories {
                 oa != null && ob != null && oa != ob -> oa.compareTo(ob)
                 oa != null && ob == null -> -1
                 oa == null && ob != null -> 1
+                // « À compléter » non rangé : après les autres rayons, comme les articles sans rayon avant 0.7.2.
+                kind == CategoryKind.AISLE && (a.name == AISLE_TO_COMPLETE) != (b.name == AISLE_TO_COMPLETE) -> if (a.name == AISLE_TO_COMPLETE) 1 else -1
                 else -> collator.compare(a.name, b.name)
             }
         }
@@ -67,7 +69,7 @@ object Categories {
         return linked.map { it.name } to others.map { it.name }
     }
 
-    /** Position d'un rayon pour trier les articles (rayons liés d'abord), les articles sans rayon à la fin. */
+    /** Position d'un rayon pour trier les articles (rayons liés d'abord), un nom inconnu à la fin. */
     fun aisleRank(snapshot: Snapshot, storeType: String?): (String?) -> Int {
         val (linked, others) = aisles(snapshot, storeType)
         val rank = (linked + others).withIndex().associate { (i, n) -> n to i }
@@ -104,7 +106,7 @@ object Categories {
         if (source != null) folder.saveCategory(source.value.copy(deletedAt = now, updatedAt = now), source.raw)
     }
 
-    /** Supprime une catégorie : les objets qui la portaient n'en ont plus (DATA_FORMAT.md § 4.6). */
+    /** Supprime une catégorie : les objets qui la portaient n'en ont plus, un article passe donc dans « À compléter » (DATA_FORMAT.md § 4.6). */
     fun delete(folder: MarkGoFolder, snapshot: Snapshot, kind: String, name: String, now: Instant = Timestamps.now()) {
         replaceReferences(folder, snapshot, kind, name, null, now)
         snapshot.categories.values.filter { !it.value.isDeleted && it.value.kind == kind && it.value.name == name }
@@ -164,7 +166,7 @@ object Categories {
                     folder.saveCategory(s.value.copy(storeTypes = links.takeIf { it.isNotEmpty() }, updatedAt = now), s.raw)
                 }
         } else {
-            snapshot.products.values.filter { !it.value.isDeleted && it.value.category == old }
+            snapshot.products.values.filter { !it.value.isDeleted && it.value.aisle == old }
                 .forEach { folder.saveProduct(it.value.copy(category = new, updatedAt = now), it.raw) }
         }
     }

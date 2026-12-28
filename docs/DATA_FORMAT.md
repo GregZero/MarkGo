@@ -142,7 +142,7 @@ Catalogue des produits achetés régulièrement, affiché dans la section « Art
 | `name` | chaîne | oui | Nom du produit |
 | `brand` | chaîne | non | Marque (depuis 0.5.1) |
 | `barcode` | code-barres | non | Code-barres du produit (EAN le plus souvent) |
-| `category` | chaîne | non | Rayon, par son nom (ex. « Crèmerie ») ; voir § 4.6 |
+| `category` | chaîne | non | Rayon, par son nom (ex. « Crèmerie ») ; voir § 4.6. Absent ou vide : l'article est dans le rayon `À compléter` (depuis 0.7.2) |
 | `defaultUnit` | chaîne | non | Unité proposée par défaut (ex. « kg », « paquet ») |
 | `storeId` | UUID | non | Magasin habituel (depuis 0.5.0) |
 | `color` | chaîne | non | Couleur du contour de l'icône, `#RRGGBB` (depuis 0.6.13) |
@@ -200,13 +200,15 @@ Deux familles de catégories : les **types de magasin** (portés par les magasin
 | `order` | nombre | non | Position dans sa famille, croissante ; absente : après les catégories rangées, par ordre alphabétique |
 | `storeTypes` | tableau de chaînes | non | Rayons seulement : types de magasin où l'on trouve ce rayon. Une liste rattachée à un magasin de ce type propose ces rayons en premier |
 
+**Rayon par défaut** (depuis 0.7.2) : un produit sans `category` est lu comme rangé dans le rayon `À compléter`, et une ligne de liste sans produit y est affichée aussi. Les fichiers existants ne sont pas réécrits ; le nom est écrit à la prochaine modification du produit. Ce rayon ne peut être ni renommé, ni fusionné, ni supprimé ; sans fichier de catégorie, il s'affiche après tous les autres.
+
 Si deux fichiers actifs portent la même famille et le même nom (créés sur deux appareils), le plus récent (`updatedAt`) fait foi.
 
 Actions des applications (Réglages › Catégories) :
 
 - **Renommer** : réécrit le nom dans le fichier et dans tous les objets qui le citent (magasins, cartes, liens `storeTypes` des rayons, produits). Un nom déjà pris revient à fusionner.
 - **Fusionner** A dans B : les objets qui citent A citent B, les liens `storeTypes` de A s'ajoutent à ceux de B, puis le fichier de A reçoit `deletedAt`.
-- **Supprimer** : les objets qui la citent n'ont plus de catégorie, le fichier reçoit `deletedAt`.
+- **Supprimer** : les objets qui la citent n'ont plus de catégorie, le fichier reçoit `deletedAt`. Un produit passe donc dans `À compléter`.
 - **Ordonner** : réécrit `order` de chaque catégorie de la famille, en créant les fichiers manquants.
 
 Exemple :

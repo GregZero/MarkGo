@@ -679,3 +679,12 @@ body.mobile .product-row .add-to-list { display: none; }
 .style-tile.classic .preview { background: #f6f7f6; grid-template-rows: repeat(3, 1fr); }
 .style-tile.classic i { border: 1px solid #dfe4e0; border-radius: 4px; background: linear-gradient(90deg, #2e7d32 0 12px, transparent 12px) 6px center / 12px 8px no-repeat, #fff; }
 .style-tile.classic i:nth-child(4) { display: none; }
+
+/* 0.7.2 : crayon des articles en préparation, aperçu d'un réglage par appui long. */
+ul.items .prep-mark { flex: none; display: flex; color: var(--muted); }
+.accents label.holdable { overflow: visible; } /* contour de la pastille choisie */
+.previewing #settings-dialog, .previewing #settings-dialog::backdrop { opacity: 0; }
+.previewing body::after {
+  content: "Aperçu · relâchez pour revenir"; position: fixed; z-index: 50; left: 50%; bottom: 160px; transform: translateX(-50%);
+  padding: 8px 16px; border-radius: 999px; background: rgb(0 0 0 / .8); color: #fff; font-size: 14px; white-space: nowrap; pointer-events: none;
+}

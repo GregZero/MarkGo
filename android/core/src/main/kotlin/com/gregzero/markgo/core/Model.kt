@@ -154,8 +154,11 @@ data class CheckoutItem(
     val notes: String? = null,
 )
 
-/** Rayon des articles créés depuis un passage en caisse, à compléter ensuite (§ 4.7, 0.6.16, choix de Greg). */
+/** Rayon par défaut (§ 4.6) : articles créés depuis un passage en caisse (0.6.16) et articles sans rayon (0.7.2, choix de Greg). */
 const val AISLE_TO_COMPLETE = "À compléter"
+
+/** Rayon d'un article du catalogue ; [AISLE_TO_COMPLETE] s'il n'en a pas (ou si l'article est nul). */
+val Product?.aisle: String get() = this?.category?.trim()?.ifEmpty { null } ?: AISLE_TO_COMPLETE
 
 /**
  * Articles tapés à la main dans un passage en caisse (sans `productId`) : reliés à l'article du catalogue de même nom,

@@ -253,7 +253,6 @@
     <string name="list_scan">Scanner un article</string>
     <string name="list_suggestions">À racheter :</string>
     <string name="list_empty_add">Liste vide. Ajoutez des articles avec + en haut.</string>
-    <string name="list_other">Autres</string>
     <string name="list_basket_title">Dans le panier</string>
     <string name="list_paid_title">Déjà acheté</string>
     <string name="list_basket">Dans le panier (%1$d)</string>
@@ -302,8 +301,6 @@
 
     <!-- 0.5.3 -->
     <string name="category_all">Tous (%1$d)</string>
-    <string name="category_none">Sans rayon</string>
-    <string name="category_none_count">Sans rayon (%1$d)</string>
     <string name="browse_action">Parcourir</string>
     <string name="browse_title">Parcourir les articles</string>
     <string name="browse_filter">Filtrer…</string>
@@ -337,6 +334,8 @@
     <string name="tab_info_stores">Type, adresse et nombre de cartes</string>
     <string name="tab_info_products">Marque, rayon, enseigne et code-barres</string>
     <string name="tab_info_lists">Enseigne et articles pris</string>
+    <string name="preview_hint">Appui long sur un choix : aperçu, sans rien changer. Relâchez pour revenir ici.</string>
+    <string name="preview_release">Aperçu · relâchez pour revenir</string>
     <string name="settings_photos">Photos</string>
     <string name="quick_add">Ajout rapide</string>
     <string name="quick_add_full">Fiche complète…</string>
@@ -368,7 +367,6 @@
     <string name="category_choose">Rayon ou catégorie</string>
     <string name="category_new">+ Nouveau rayon…</string>
     <string name="category_new_title">Nouveau rayon</string>
-    <string name="category_unset">Aucun rayon</string>
     <string name="list_add_product">Ajouter un article</string>
     <string name="add_search">Chercher un article ou un code-barres…</string>
     <string name="add_create_barcode">+ Créer l’article avec le code %1$s</string>
@@ -463,6 +461,7 @@
     <string name="category_links_title">Où trouve-t-on « %1$s » ?</string>
     <string name="category_delete_title">Supprimer « %1$s » ?</string>
     <string name="category_delete_text">Les éléments qui la portent n\'auront plus de catégorie.</string>
+    <string name="category_delete_aisle">Ses articles passent dans « %1$s ».</string>
     <string name="category_up">Monter</string>
     <string name="category_down">Descendre</string>
     <plurals name="count_uses">

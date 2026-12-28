@@ -132,6 +132,7 @@
 }
 [data-wallet] .editor .rows > * + *::before { left: 66px; }
 [data-wallet] ul.items > * + *::before { left: 16px; }
+[data-wallet] ul.items > li:has(.prep-mark) + li::before { left: 46px; }
 [data-wallet] .list-view.shopping ul.items > * + *::before { left: 58px; }
 [data-wallet] .row.tile { background: var(--surface); border: none; border-radius: 0; gap: 14px; min-height: 62px; padding: 9px 16px 9px 14px; font-weight: inherit; }
 [data-wallet] button.row.tile:hover { filter: none; background: color-mix(in srgb, var(--text) 4%, var(--surface)); }

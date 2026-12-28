@@ -64,45 +64,47 @@ import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Product
 import com.gregzero.markgo.core.Snapshot
+import com.gregzero.markgo.core.AISLE_TO_COMPLETE
+import com.gregzero.markgo.core.aisle
 
 /*
  * Parcourir le catalogue par rayon (0.5.3), dans l'onglet Articles et depuis une liste. Même règle que la page web :
- * rayon null = tous, "" = sans rayon ; rayons dans l'ordre alphabétique, « Sans rayon » à la fin.
+ * rayon null = tous ; un article sans rayon est dans « À compléter » (0.7.2, demande de Greg).
  */
 
 /** Articles qui correspondent au texte [query] (cherché dans [text]) et au rayon [category]. */
 internal fun filterProducts(all: List<Product>, query: String, category: String?, text: (Product) -> String): List<Product> {
     val q = query.trim().lowercase()
     return all.filter { p ->
-        (category == null || (p.category ?: "") == category) && (q.isEmpty() || text(p).lowercase().contains(q))
+        (category == null || p.aisle == category) && (q.isEmpty() || text(p).lowercase().contains(q))
     }
 }
 
-/** Articles groupés par rayon, dans l'ordre des rayons ([rank], Réglages › Catégories, 0.6.11), « Sans rayon » à la fin. */
+/** Articles groupés par rayon, dans l'ordre des rayons ([rank], Réglages › Catégories, 0.6.11). */
 internal fun groupByCategory(products: List<Product>, rank: (String?) -> Int): List<Pair<String, List<Product>>> =
-    products.groupBy { it.category ?: "" }.toList()
-        .sortedWith(compareBy<Pair<String, List<Product>>> { it.first.isEmpty() }.thenBy { rank(it.first) }.thenBy { it.first.lowercase() })
+    products.groupBy { it.aisle }.toList()
+        .sortedWith(compareBy<Pair<String, List<Product>>> { rank(it.first) }.thenBy { it.first.lowercase() })
 
 /**
  * Filtre par rayon en liste déroulante (0.6.10, demande de Greg, au lieu des puces) : « Tous », chaque rayon avec son
- * nombre d'articles, « Sans rayon ».
+ * nombre d'articles.
  */
 @Composable
 internal fun CategoryFilter(all: List<Product>, selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier, order: List<String> = emptyList()) {
-    val counts = all.groupingBy { it.category ?: "" }.eachCount()
+    val counts = all.groupingBy { it.aisle }.eachCount()
     val options = buildList<Pair<String?, String>> {
         add(null to stringResource(R.string.category_all, all.size))
         val rank = order.withIndex().associate { (i, n) -> n to i }
-        counts.keys.filter { it.isNotEmpty() }.sortedWith(compareBy<String> { rank[it] ?: Int.MAX_VALUE }.thenBy { it.lowercase() })
+        counts.keys.sortedWith(compareBy<String> { rank[it] ?: Int.MAX_VALUE }.thenBy { it.lowercase() })
             .forEach { add(it to "$it (${counts[it]})") }
-        counts[""]?.let { add("" to stringResource(R.string.category_none_count, it)) }
     }
     Dropdown(null, selected, options, onSelect, modifier, compact = true)
 }
 
 /**
  * Choix d'une catégorie en liste déroulante (0.6.10), avec « + Nouveau… » qui demande un nom ; même sélecteur pour
- * les rayons des articles et les types de magasin (0.6.11). [category] : "" = aucune ; [categories] dans l'ordre voulu.
+ * les rayons des articles et les types de magasin (0.6.11). [category] : "" = aucun type, ou « À compléter » pour un
+ * article, qui a toujours un rayon (0.7.2, demande de Greg) ; [categories] dans l'ordre voulu.
  */
 @Composable
 internal fun CategoryPicker(
@@ -113,10 +115,10 @@ internal fun CategoryPicker(
     onChange: (String) -> Unit,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
-    val current = category.trim()
+    val current = category.trim().ifEmpty { if (storeType) "" else AISLE_TO_COMPLETE }
     val options = buildList<Pair<String, String>> {
-        add("" to stringResource(if (storeType) R.string.type_unset else R.string.category_unset))
-        (categories + listOfNotNull(current.ifEmpty { null })).distinct().forEach { add(it to it) }
+        if (storeType) add("" to stringResource(R.string.type_unset))
+        (categories + listOfNotNull(AISLE_TO_COMPLETE.takeUnless { storeType }, current.ifEmpty { null })).distinct().forEach { add(it to it) }
     }
     Dropdown(
         stringResource(if (storeType) R.string.type_choose else R.string.category_choose), current, options, onChange, modifier,
@@ -219,7 +221,7 @@ internal fun BrowseDialog(
     var open by rememberSaveable { mutableStateOf(setOf<String>()) }
     var viewing by remember { mutableStateOf<Pair<String, String>?>(null) }
     val all = snapshot.activeProducts().sortedBy { it.name.lowercase() }
-    if (category != null && all.none { (it.category ?: "") == category }) category = null
+    if (category != null && all.none { it.aisle == category }) category = null
     // Les rayons repliables montrent tous les rayons : le filtre par puce n'y sert pas.
     val chosen = if (layout == BrowseLayout.SECTIONS) null else category
     val products = filterProducts(all, query, chosen) { "${it.name} ${it.brand.orEmpty()} ${it.notes.orEmpty()} ${it.barcode?.value.orEmpty()}" }
@@ -228,7 +230,6 @@ internal fun BrowseDialog(
     val groups = if (chosen == null) groupByCategory(products) { rank[it] ?: Int.MAX_VALUE } else listOf(chosen to products)
     // Premier groupe des « autres rayons », quand la liste a un magasin dont le type a des rayons liés.
     val firstOther = if (linked.isEmpty() || chosen != null) null else groups.firstOrNull { it.first !in linked }?.first
-    val noCategory = stringResource(R.string.category_none)
     val otherLabel = stringResource(R.string.aisles_other)
     fun photo(p: Product) = snapshot.photo(MarkGoFolder.PRODUCTS, p.id, PhotoSlot.PHOTO)
     fun qty(p: Product) = quantities[p.id] ?: 0.0
@@ -299,7 +300,7 @@ internal fun BrowseDialog(
                     BrowseLayout.ROWS -> LazyColumn(Modifier.weight(1f)) {
                         groups.forEach { (c, group) ->
                             if (c == firstOther) item(key = "other") { OtherAislesHeader(otherLabel) }
-                            if (chosen == null) item(key = "h:$c") { GroupHeader(c.ifEmpty { noCategory }) }
+                            if (chosen == null) item(key = "h:$c") { GroupHeader(c) }
                             itemsIndexed(group, key = { _, p -> p.id }) { i, p -> BrowseRow(i, group.size, headed = chosen == null) {
                                 val ph = photo(p)
                                 ListItem(
@@ -327,7 +328,7 @@ internal fun BrowseDialog(
                         groups.forEach { (c, group) ->
                             if (c == firstOther) item(key = "other", span = { GridItemSpan(maxLineSpan) }) { OtherAislesHeader(otherLabel, start = if (wallet) 0.dp else 16.dp) }
                             if (chosen == null) {
-                                item(key = "h:$c", span = { GridItemSpan(maxLineSpan) }) { GroupHeader(c.ifEmpty { noCategory }, start = if (wallet) 0.dp else 16.dp) }
+                                item(key = "h:$c", span = { GridItemSpan(maxLineSpan) }) { GroupHeader(c, start = if (wallet) 0.dp else 16.dp) }
                             }
                             items(group, key = { it.id }) { p ->
                                 val ph = photo(p)
@@ -355,7 +356,7 @@ internal fun BrowseDialog(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(if (expanded) "▾" else "▸", modifier = Modifier.padding(end = 8.dp))
-                                    Text(c.ifEmpty { noCategory }, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                    Text(c, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                     Text(
                                         pluralStringResource(R.plurals.browse_count, group.size, group.size),
                                         style = MaterialTheme.typography.bodySmall.numbers(),

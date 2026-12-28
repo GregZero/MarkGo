@@ -419,8 +419,11 @@
     return ev;
   }
 
-  /** Rayon des articles créés depuis un passage en caisse, à compléter ensuite (§ 4.7, 0.6.16, choix de Greg). */
+  /** Rayon par défaut (§ 4.6) : articles créés depuis un passage en caisse (0.6.16) et articles sans rayon (0.7.2, choix de Greg). */
   const AISLE_TO_COMPLETE = "À compléter";
+
+  /** Rayon d'un article du catalogue ; « À compléter » s'il n'en a pas (ou si `product` est null). */
+  const aisleOf = (product) => (product && typeof product.category === "string" && product.category.trim()) || AISLE_TO_COMPLETE;
 
   /**
    * Articles tapés à la main dans un passage en caisse (sans `productId`) : reliés à l'article du catalogue de même nom,
@@ -989,7 +992,7 @@
         ...active(snapshot.stores).map((s) => s.type),
         ...active(snapshot.cards).filter((c) => !ref(snapshot.stores, c.storeId)).map((c) => c.type),
       ]
-      : active(snapshot.products).map((p) => p.category);
+      : active(snapshot.products).map(aisleOf);
     const out = new Map();
     for (const n of names) {
       const t = typeof n === "string" ? n.trim() : "";
@@ -1025,7 +1028,8 @@
       if (oa !== null && ob !== null && oa !== ob) return oa - ob;
       if (oa !== null && ob === null) return -1;
       if (oa === null && ob !== null) return 1;
-      return byName(a.name, b.name);
+      // « À compléter » non rangé : après les autres rayons, comme les articles sans rayon avant 0.7.2.
+      return (kind === AISLE && (a.name === AISLE_TO_COMPLETE) - (b.name === AISLE_TO_COMPLETE)) || byName(a.name, b.name);
     });
   }
 
@@ -1043,7 +1047,7 @@
     };
   }
 
-  /** Fonction de rang d'un rayon (liés d'abord), sans rayon à la fin. */
+  /** Fonction de rang d'un rayon (liés d'abord), nom inconnu à la fin. */
   function aisleRank(snapshot, storeType) {
     const { linked, others } = aisles(snapshot, storeType);
     const rank = new Map([...linked, ...others].map((n, i) => [n, i]));
@@ -1071,7 +1075,7 @@
         await saveCategory(folder, { ...c, storeTypes: links.length ? links : null });
       }
     } else {
-      for (const p of active(snapshot.products)) if (p.category === oldName) await save(folder, "products", { ...p, category: newName });
+      for (const p of active(snapshot.products)) if (aisleOf(p) === oldName) await save(folder, "products", { ...p, category: newName });
     }
   }
 
@@ -1098,7 +1102,7 @@
     if (file) await saveCategory(folder, { ...file, name: target });
   }
 
-  /** Supprime une catégorie : les objets qui la portaient n'en ont plus. */
+  /** Supprime une catégorie : les objets qui la portaient n'en ont plus (un article passe donc dans « À compléter »). */
   async function deleteCategory(folder, snapshot, kind, name) {
     await replaceCategory(folder, snapshot, kind, name, null);
     for (const c of active(snapshot.categories || new Map())) {
@@ -1285,6 +1289,7 @@
     isPaid,
     linkFreeItems,
     AISLE_TO_COMPLETE,
+    aisleOf,
     saveList,
     copyList,
     READ_ONLY,

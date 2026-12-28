@@ -30,6 +30,7 @@
       "265d3006-0ff8-5589-be64-b5acd23729c5",
       "4a44bb4d-76ea-5922-aaaa-d8b5dce22aaf",
       "6e3b4fcf-7684-5ded-a8a6-a7287aeb2556",
+      "85132fc9-55f4-5247-ba4d-4ced43555900",
       "8b9129cc-c3f5-5b8e-870b-e27addc73274",
       "9eda9cc7-c374-596e-a0f4-b388e7400657",
       "fac45367-02ae-5ecf-af0f-6c77132ccf1d"
@@ -90,7 +91,8 @@
       "Crèmerie",
       "Boulangerie",
       "Entretien",
-      "Épicerie"
+      "Épicerie",
+      "À compléter"
     ],
     "linkedToAlimentation": [
       "Fruits et légumes",

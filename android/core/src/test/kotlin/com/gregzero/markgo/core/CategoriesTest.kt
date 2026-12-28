@@ -46,6 +46,22 @@ class CategoriesTest {
         Categories.delete(f, s, CategoryKind.AISLE, "Crèmerie")
         s = f.load()
         assertNull(s.product(milk.id)!!.category)
-        assertEquals(emptyList(), Categories.names(s, CategoryKind.AISLE))
+        // Sans rayon : « À compléter » (0.7.2).
+        assertEquals(AISLE_TO_COMPLETE, s.product(milk.id).aisle)
+        assertEquals(listOf(AISLE_TO_COMPLETE), Categories.names(s, CategoryKind.AISLE))
+    }
+
+    @Test
+    fun productWithoutAisleIsToComplete() {
+        val f = folder()
+        product(f, "Piles", null)
+        product(f, "Colle", " ")
+        product(f, "Zeste", "Épicerie")
+        val s = f.load()
+        // Non rangé, il vient après les autres rayons ; les fichiers ne sont pas réécrits.
+        assertEquals(listOf("Épicerie", AISLE_TO_COMPLETE), Categories.names(s, CategoryKind.AISLE))
+        assertEquals(2, Categories.used(s, CategoryKind.AISLE)[AISLE_TO_COMPLETE])
+        assertNull(s.activeProducts().single { it.name == "Piles" }.category)
+        assertEquals(AISLE_TO_COMPLETE, (null as Product?).aisle)
     }
 }

@@ -67,12 +67,13 @@ private class PressEnd(val up: PointerInputChange?)
 
 /**
  * Appui bref, ou relâché avant la fin du remplissage (choix de Greg) : [onTap] (nul : rien). Appui long : une couleur remplit la ligne de gauche à droite, puis [onHold].
- * [shape] : forme de l'élément, pour que la couleur suive ses coins.
+ * [shape] : forme de l'élément, pour que la couleur suive ses coins. [onRelease] : le doigt se lève après [onHold] (0.7.2).
  */
 @Composable
-internal fun Modifier.tapOrHold(onTap: (() -> Unit)?, onHold: () -> Unit, shape: Shape = RectangleShape): Modifier {
+internal fun Modifier.tapOrHold(onTap: (() -> Unit)?, onHold: () -> Unit, shape: Shape = RectangleShape, onRelease: () -> Unit = {}): Modifier {
     val tap by rememberUpdatedState(onTap)
     val hold by rememberUpdatedState(onHold)
+    val release by rememberUpdatedState(onRelease)
     val fill = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -116,10 +117,14 @@ internal fun Modifier.tapOrHold(onTap: (() -> Unit)?, onHold: () -> Unit, shape:
                 scope.launch { fill.snapTo(0f) }
                 hold()
                 // Le reste du geste est absorbé : lever le doigt n'appuie sur rien d'autre.
-                do {
-                    val event = awaitPointerEvent()
-                    event.changes.forEach { it.consume() }
-                } while (event.changes.any { it.pressed })
+                try {
+                    do {
+                        val event = awaitPointerEvent()
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                } finally {
+                    release()
+                }
             }
         }
 }

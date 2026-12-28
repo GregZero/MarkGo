@@ -332,8 +332,8 @@ fun DetailButtons(
 @Composable
 fun MarkGoLogo(height: androidx.compose.ui.unit.Dp = 48.dp, modifier: Modifier = Modifier) {
     // 0.6.25 (proposition 2, validée par Greg) : même dessin et mêmes proportions que l'icône de l'appli (240 × 160), en
-    // contour couleur d'accent sur fond transparent.
-    Icon(painterResource(R.drawable.logo_markgo), "MarkGo", modifier.size(height * 1.5f, height), tint = MaterialTheme.colorScheme.primary)
+    // contour couleur d'accent sur fond transparent ; sur le bandeau bleu de Précision aussi (0.7.2, demande de Greg).
+    Icon(painterResource(R.drawable.logo_markgo), "MarkGo", modifier.size(height * 1.5f, height), tint = com.gregzero.markgo.ui.theme.LocalLogoColor.current ?: MaterialTheme.colorScheme.primary)
 }
 
 /**

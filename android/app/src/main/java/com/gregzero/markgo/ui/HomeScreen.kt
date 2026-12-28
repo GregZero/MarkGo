@@ -49,6 +49,7 @@ import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Card as MarkGoCard
 import com.gregzero.markgo.core.DemoData
 import com.gregzero.markgo.core.Product
+import com.gregzero.markgo.core.aisle
 import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.PhotoSlot
@@ -82,7 +83,7 @@ enum class Tab(val label: Int, val icon: Int) {
 }
 
 /** Actions de l'écran principal. */
-class HomeActions(
+data class HomeActions(
     val onSelectTab: (Tab) -> Unit,
     val onOpenCard: (String) -> Unit,
     val onAddCard: () -> Unit,
@@ -124,6 +125,8 @@ class HomeActions(
     val onSetBigTabIcons: (Boolean) -> Unit,
     val theme: com.gregzero.markgo.ui.theme.ThemeSettings,
     val onSetTheme: (com.gregzero.markgo.ui.theme.ThemeSettings) -> Unit,
+    /** Couleurs et affichages gardés par un style (0.7.2), pour son aperçu dans les Réglages. */
+    val styleSettings: (com.gregzero.markgo.ui.theme.Style) -> Pair<com.gregzero.markgo.ui.theme.ThemeSettings, Map<LayoutScreen, BrowseLayout>>,
     /** Affichage des listes (0.6.7), même réglage que « Parcourir ». */
     val layouts: Map<LayoutScreen, BrowseLayout>,
     val onSetLayout: (LayoutScreen, BrowseLayout) -> Unit,
@@ -332,7 +335,6 @@ fun HomeScreen(
             demo = stringResource(R.string.demo_label),
             favorites = stringResource(R.string.group_favorites),
             noStore = stringResource(R.string.group_no_store),
-            noCategory = stringResource(R.string.category_none),
             cards = { resources.getQuantityString(R.plurals.store_cards, it, it) },
             opened = { resources.getQuantityString(R.plurals.opened_times, it, it) },
             neverOpened = stringResource(R.string.never_opened),
@@ -414,6 +416,23 @@ fun HomeScreen(
             photoSize = actions.photoSize,
             onSetPhotoSize = actions.onSetPhotoSize,
             onDismiss = { settingsDialog = false },
+            // Aperçu (0.7.2, demande de Greg) : ce même écran, onglet Cartes, avec les réglages montrés ; rien n'y agit.
+            preview = { shown ->
+                val (theme, layouts) = if (shown.theme.style == actions.theme.style) shown.theme to actions.layouts else actions.styleSettings(shown.theme.style)
+                com.gregzero.markgo.ui.theme.MarkGoTheme(theme) {
+                    ScaledUi(shown.uiScale, androidx.compose.ui.unit.Density(LocalContext.current)) {
+                        androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                            HomeScreen(
+                                Tab.Cards, snapshot, readOnly, banners = {},
+                                actions = actions.copy(
+                                    theme = theme, layouts = layouts, uiScale = shown.uiScale, tabNames = shown.tabNames, bigTabIcons = shown.bigTabIcons, swipeNotice = null,
+                                ),
+                                loadPhoto = loadPhoto, lists = lists, history = history,
+                            )
+                        }
+                    }
+                }
+            },
         )
     }
     if (tabSettings) {
@@ -529,7 +548,6 @@ private fun LazyListScope.cards(
             photo = snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.FRONT) ?: snapshot.photo(MarkGoFolder.CARDS, card.id, PhotoSlot.ICON),
             wide = true,
             plastic = if (style.wallet && !style.precision) card.plastic(snapshot) else null,
-            number = if (style.precision) (card.cardNumber ?: card.barcode?.value).orEmpty().filterNot { it.isWhitespace() }.takeLast(4) else null,
             star = card.favorite,
             onClick = { onOpen(card.id) },
             onLongClick = onEdit?.let { { it(card.id) } },
@@ -627,7 +645,6 @@ private class HomeLabels(
     val demo: String,
     val favorites: String,
     val noStore: String,
-    val noCategory: String,
     val cards: (Int) -> String,
     val progress: (Int, Int) -> String,
     val opened: (Int) -> String,
@@ -675,7 +692,7 @@ private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String
 private fun LazyListScope.products(
     snapshot: Snapshot,
     query: String,
-    /** Rayon choisi (0.5.3) : null = tous, "" = sans rayon. */
+    /** Rayon choisi (0.5.3) : null = tous. */
     category: String?,
     style: EntriesStyle,
     info: Boolean,
@@ -685,8 +702,8 @@ private fun LazyListScope.products(
     onSwipe: ((Product) -> Unit)?,
 ) {
     val all = snapshot.activeProducts().sortedBy { it.name.lowercase() }
-    val selected = category?.takeIf { c -> all.any { (it.category ?: "") == c } }
-    fun subtitle(p: Product) = listOfNotNull(p.category, snapshot.store(p.storeId)?.name, p.barcode?.value).joinToString(" · ")
+    val selected = category?.takeIf { c -> all.any { it.aisle == c } }
+    fun subtitle(p: Product) = listOfNotNull(p.aisle, snapshot.store(p.storeId)?.name, p.barcode?.value).joinToString(" · ")
     val products = filterProducts(all, query, selected) { "${it.name} ${it.brand.orEmpty()} ${subtitle(it)} ${it.notes.orEmpty()}" }
     if (products.isEmpty()) empty(if (all.isEmpty()) R.string.products_empty else R.string.products_no_match)
     val chosen = selected
@@ -704,7 +721,7 @@ private fun LazyListScope.products(
     )
     entries(
         "products",
-        groups.map { (c, g) -> c.ifEmpty { labels.noCategory } to g.map(::entry) },
+        groups.map { (c, g) -> c to g.map(::entry) },
         style,
         { pluralStringResource(R.plurals.browse_count, it, it) },
         headers = chosen == null,

@@ -564,7 +564,7 @@ internal fun RoundCheck(checked: Boolean, enabled: Boolean, onChange: (Boolean) 
 
 /** Choix unique en segments, côte à côte dans un même cadre. */
 @Composable
-internal fun <T> Segments(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> Segments(options: List<Pair<T, String>>, selected: T, onPreview: ((T?) -> Unit)? = null, onSelect: (T) -> Unit) {
     val colors = MaterialTheme.colorScheme
     // Précision : cases collées, séparées par un trait, dans un cadre à la couleur des boutons.
     val joined = precision
@@ -577,7 +577,7 @@ internal fun <T> Segments(options: List<Pair<T, String>>, selected: T, onSelect:
             if (joined && i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.primary))
             Box(
                 Modifier.weight(1f).heightIn(min = 42.dp).then(if (joined) Modifier.fillMaxHeight() else Modifier.clip(RoundedCornerShape(11.dp))).background(if (on) colors.primary else Color.Transparent)
-                    .selectable(on, role = Role.RadioButton) { onSelect(value) }.padding(horizontal = 4.dp, vertical = 4.dp),
+                    .pick(on, onPreview?.let { show -> { shown -> show(value.takeIf { shown }) } }) { onSelect(value) }.padding(horizontal = 4.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = if (on) colors.onPrimary else colors.onSurface, textAlign = TextAlign.Center, maxLines = 2)

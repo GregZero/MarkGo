@@ -27,6 +27,7 @@ import com.gregzero.markgo.core.Store
 import com.gregzero.markgo.core.Barcode
 import com.gregzero.markgo.core.History
 import com.gregzero.markgo.core.ListItem
+import com.gregzero.markgo.core.AISLE_TO_COMPLETE
 import com.gregzero.markgo.core.Product
 import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.newId
@@ -619,7 +620,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val item = stored.value
         val name = item.name?.trim().orEmpty().ifEmpty { return@io }
         val now = Timestamps.now()
-        val product = Product(id = newId(), name = name, createdAt = now, updatedAt = now)
+        val product = Product(id = newId(), name = name, category = AISLE_TO_COMPLETE, createdAt = now, updatedAt = now)
         f.saveProduct(product)
         f.saveItem(listId, item.copy(productId = product.id, name = null, updatedAt = now), stored.raw)
         loadNow()
@@ -847,6 +848,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .getOrDefault(Accent.default(style)),
         style = style,
     )
+
+    /** Réglages gardés par [style] (0.7.2), pour le montrer en aperçu sans le choisir. */
+    fun styleSettings(style: Style) = readTheme(style) to readLayouts(style)
 
     private fun savedStyle() = runCatching { Style.valueOf(prefs.getString(KEY_STYLE, null)!!) }.getOrDefault(Style.WALLET)
 
