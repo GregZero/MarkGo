@@ -118,7 +118,11 @@ data class Product(
 data class ShoppingList(
     override val id: String,
     val name: String,
-    val storeId: String? = null,
+    /** Couleurs et texte de l'icône, comme les cartes (depuis 0.7.3). `storeId`, d'avant 0.7.3, n'est plus lu (§ 4.4). */
+    val color: String? = null,
+    val textColor: String? = null,
+    val bgColor: String? = null,
+    val iconText: String? = null,
     val archived: Boolean = false,
     override val createdAt: Instant,
     override val updatedAt: Instant,

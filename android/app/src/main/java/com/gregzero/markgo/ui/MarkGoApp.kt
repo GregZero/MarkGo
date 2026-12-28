@@ -152,12 +152,12 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onOpenProduct = { vm.navigate(Screen.ProductDetail(it)) },
                 onAddProduct = { vm.navigate(Screen.ProductEdit(null)) },
                 onOpenList = { vm.navigate(Screen.ListView(it)) },
-                onCreateList = { name, storeId -> vm.saveList(name, storeId, null) },
+                onCreateList = { vm.saveList(it, null) },
                 onOpenCheckout = { vm.navigate(Screen.Checkout(it)) },
                 onEditCard = { vm.navigate(Screen.CardEdit(it, direct = true)) },
                 onEditStore = { vm.navigate(Screen.StoreEdit(it, direct = true)) },
                 onEditProduct = { vm.navigate(Screen.ProductEdit(it, direct = true)) },
-                onSaveList = { stored, name, storeId -> vm.saveList(name, storeId, stored, open = false) },
+                onSaveList = { stored, edit -> vm.saveList(edit, stored, open = false) },
                 lastListId = state.lastListId,
                 onSwipe = vm::swipeToList,
                 swipeNotice = state.swipeNotice,
@@ -191,7 +191,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             loadPhoto = vm::loadPhoto,
             history = folder.history,
         )
-        is Screen.Categories -> CategoriesScreen(snapshot, folder.readOnly, onBack = { vm.back() }, onEdit = vm::editCategories)
+        is Screen.Categories -> CategoriesScreen(snapshot, folder.readOnly, onBack = { vm.back() }, onSort = vm::setCategorySort, onEdit = vm::editCategories)
         is Screen.StoreDetail -> {
             val store = snapshot.store(screen.id)
             if (store == null) {
@@ -329,7 +329,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         shopping = id in state.shoppingLists,
                         onSetShopping = { vm.setShopping(id, it) },
                         onScanned = { vm.scanInList(id, it) },
-                        onSaveList = { name, storeId -> vm.saveList(name, storeId, listFolder.list) },
+                        onSaveList = { vm.saveList(it, listFolder.list) },
                         onArchive = { vm.setArchived(listFolder.list, it) },
                         onCopy = { vm.copyList(id, it) },
                         onDelete = { vm.deleteList(listFolder.list) },

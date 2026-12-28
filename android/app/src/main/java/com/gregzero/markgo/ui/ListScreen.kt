@@ -57,6 +57,8 @@ import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.Product
 import com.gregzero.markgo.core.aisle
+import com.gregzero.markgo.core.graphemes
+import com.gregzero.markgo.core.iconLabel
 import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.Snapshot
 import com.gregzero.markgo.core.Store
@@ -80,7 +82,7 @@ class ListActions(
     /** Fiche courte d'un nouvel article : nom, marque, rayon, quantité ; ajouté à la liste. */
     val onCreateProduct: (String, String?, String?, Double?) -> Unit,
     val onScanned: (Barcode) -> Unit,
-    val onSaveList: (String, String?) -> Unit,
+    val onSaveList: (ListEdit) -> Unit,
     val onArchive: (Boolean) -> Unit,
     val onCopy: (String) -> Unit,
     val onDelete: () -> Unit,
@@ -183,8 +185,8 @@ fun ListScreen(
         return
     }
 
-    // Magasin rattaché, ou détecté dans le nom de la liste (0.6.11), et sa carte.
-    val store = snapshot.store(list.storeId) ?: snapshot.activeStores().filter { list.name.contains(it.name, ignoreCase = true) }.maxByOrNull { it.name.length }
+    // Magasin dont le nom figure dans celui de la liste (0.6.11), et sa carte ; une liste n'a plus d'enseigne à elle (0.7.3, demande de Greg).
+    val store = snapshot.activeStores().filter { list.name.contains(it.name, ignoreCase = true) }.maxByOrNull { it.name.length }
     val storeCard = store?.let { s -> snapshot.activeCards().filter { it.storeId == s.id }.sortedBy { !it.favorite }.firstOrNull() }
         ?: snapshot.activeCards().filter { list.name.contains(it.name, ignoreCase = true) }.maxByOrNull { it.name.length }
     val storeType = store?.type
@@ -206,7 +208,7 @@ fun ListScreen(
         topBar = {
             DetailTopBar(
                 list.name,
-                icon = { OutlineIcon(IconShape.List, list.name, null, height = 40.dp) },
+                icon = { ListIcon(list) },
                 // Barre du haut (0.6.16, demande de Greg) : [Passer en caisse (n)] [carte du magasin] [loupe] [⋮], le menu
                 // restant fixe et à droite comme sur les autres écrans.
                 actions = {
@@ -316,11 +318,11 @@ fun ListScreen(
             item {
                 val archived = if (list.archived) stringResource(R.string.list_archived_label) else null
                 if (wallet) {
-                    // Portefeuille (0.7.0) : l'enseigne à gauche, l'avancement à droite, et sa barre en course.
+                    // Portefeuille (0.7.0) : l'avancement à droite, et sa barre en course.
                     Column(Modifier.padding(horizontal = if (precision) edge else 20.dp).padding(top = if (precision) 10.dp else 14.dp, bottom = if (shopping) 6.dp else 0.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                listOfNotNull(snapshot.store(list.storeId)?.name, archived).joinToString(" · "),
+                                archived.orEmpty(),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
                             )
                             Text(stringResource(R.string.list_progress, done.size, items.size), style = MaterialTheme.typography.bodyMedium.numbers(), fontWeight = if (precision) FontWeight.SemiBold else FontWeight.Bold)
@@ -329,9 +331,9 @@ fun ListScreen(
                     }
                     return@item
                 }
-                // Magasin et avancement (le menu ⋮ est dans la barre du haut depuis 0.6.16).
+                // Avancement (le menu ⋮ est dans la barre du haut depuis 0.6.16).
                 Text(
-                    listOfNotNull(snapshot.store(list.storeId)?.name, archived, stringResource(R.string.list_progress, done.size, items.size)).joinToString(" · "),
+                    listOfNotNull(archived, stringResource(R.string.list_progress, done.size, items.size)).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = edge, vertical = 8.dp),
@@ -457,9 +459,9 @@ fun ListScreen(
         if (stored == null) editing = null else ItemDialog(snapshot, stored, actions, onDismiss = { editing = null })
     }
     if (checkingOut) {
-        val draft = checkoutDraft ?: CheckoutDraft(proposedStore(snapshot, list.id, list.storeId)).also { checkoutDraft = it }
+        val draft = checkoutDraft ?: CheckoutDraft(proposedStore(snapshot, list.id)).also { checkoutDraft = it }
         CheckoutDialog(
-            snapshot, list.id, list.storeId, basket.map { snapshot.itemName(it) }, stores, loadPhoto, actions.onAddTicket,
+            snapshot, list.id, basket.map { snapshot.itemName(it) }, stores, loadPhoto, actions.onAddTicket,
             onDismiss = { checkingOut = false; checkoutDraft = null },
             onCreateStore = actions.onCreateStore,
             draft = draft,
@@ -471,9 +473,9 @@ fun ListScreen(
         }
     }
     if (editList) {
-        ListEditDialog(folder.list.value, stores, onDismiss = { editList = false }) { name, storeId ->
+        ListEditDialog(folder.list.value, onDismiss = { editList = false }) {
             editList = false
-            actions.onSaveList(name, storeId)
+            actions.onSaveList(it)
         }
     }
     uncheckPaid?.let { id ->
@@ -749,7 +751,7 @@ fun AddToListDialog(product: Product, lists: List<ShoppingList>, lastListId: Str
                         if (wallet) PanelLine(68.dp)
                         ListItem(
                             modifier = Modifier.clickable { onPick(l.id) },
-                            leadingContent = { OutlineIcon(IconShape.List, l.name, null, height = 28.dp) },
+                            leadingContent = { ListIcon(l, 28.dp) },
                             supportingContent = if (l.id == lastListId) {
                                 { Text(stringResource(R.string.add_to_list_last)) }
                             } else null,
@@ -843,17 +845,28 @@ private fun ItemDialog(snapshot: Snapshot, stored: Stored<MarkGoItem>, actions: 
     }
 }
 
-/** Création ([list] nulle) ou modification du nom et du magasin d'une liste. */
+/** Ce que l'on règle dans la fiche d'une liste : son nom, le texte et les couleurs de son icône (0.7.3). */
+class ListEdit(val name: String, val color: String?, val textColor: String?, val bgColor: String?, val iconText: String?) {
+    fun applyTo(list: ShoppingList) = list.copy(name = name, color = color, textColor = textColor, bgColor = bgColor, iconText = iconText)
+}
+
+/**
+ * Création ([list] nulle) ou modification d'une liste : son nom et son icône, comme une carte ou un article mais en plus
+ * simple et sans photo ; plus d'enseigne, elle se choisit en caisse (0.7.3, demande de Greg).
+ */
 @Composable
-fun ListEditDialog(list: ShoppingList?, stores: List<Store>, onDismiss: () -> Unit, onSave: (String, String?) -> Unit) {
+fun ListEditDialog(list: ShoppingList?, onDismiss: () -> Unit, onSave: (ListEdit) -> Unit) {
     var name by rememberSaveable { mutableStateOf(list?.name ?: "") }
-    var storeId by rememberSaveable { mutableStateOf(list?.storeId) }
+    var iconText by rememberSaveable { mutableStateOf(list?.iconText ?: "") }
+    var color by rememberSaveable { mutableStateOf(list?.color) }
+    var textColor by rememberSaveable { mutableStateOf(list?.textColor) }
+    var bgColor by rememberSaveable { mutableStateOf(list?.bgColor) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { OutlineIcon(IconShape.List, name.ifBlank { "?" }, null, height = 40.dp) },
+        icon = { OutlineIcon(IconShape.List, name.ifBlank { "?" }, color, textColor, iconText, height = 40.dp, bgColor = bgColor) },
         title = { Text(if (list == null) stringResource(R.string.list_new_title) else stringResource(R.string.edit_title, list.name)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -862,16 +875,24 @@ fun ListEditDialog(list: ShoppingList?, stores: List<Store>, onDismiss: () -> Un
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Picker(
-                    label = stringResource(R.string.card_store),
-                    selected = stores.firstOrNull { it.id == storeId }?.name ?: stringResource(R.string.edit_no_store),
-                    options = listOf<Pair<String?, String>>(null to stringResource(R.string.edit_no_store)) + stores.map { it.id to it.name },
-                    onSelect = { storeId = it },
+                OutlinedTextField(
+                    value = iconText,
+                    // Trois caractères au plus : la place à gauche des lignes de l'icône.
+                    onValueChange = { iconText = graphemes(it).take(3).joinToString("") },
+                    label = { Text(stringResource(R.string.list_icon_text)) },
+                    placeholder = { Text(iconLabel(name, null)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                ColorEditor(IconDraft(color, textColor, iconText, null, bgColor), colorPhoto = null, onExtractColors = null) {
+                    color = it.color
+                    textColor = it.textColor
+                    bgColor = it.bgColor
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name, storeId) }, enabled = name.isNotBlank()) {
+            TextButton(onClick = { onSave(ListEdit(name.trim(), color, textColor, bgColor, iconText.clean())) }, enabled = name.isNotBlank()) {
                 if (list == null) Text(stringResource(R.string.create)) else IconRes(R.drawable.ic_save, stringResource(R.string.save))
             }
         },

@@ -1,8 +1,11 @@
 package com.gregzero.markgo.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +39,9 @@ import com.gregzero.markgo.R
 import com.gregzero.markgo.core.Categories
 import com.gregzero.markgo.core.CategoryEntry
 import com.gregzero.markgo.core.CategoryKind
+import com.gregzero.markgo.core.CategoryOrder
+import com.gregzero.markgo.core.CategorySort
+import com.gregzero.markgo.core.Display
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.Snapshot
 
@@ -57,7 +63,7 @@ private sealed interface CategoryDialog {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CategoriesScreen(snapshot: Snapshot, readOnly: Boolean, onBack: () -> Unit, onEdit: CategoryEdit) {
+fun CategoriesScreen(snapshot: Snapshot, readOnly: Boolean, onBack: () -> Unit, onSort: (String, CategorySort) -> Unit = { _, _ -> }, onEdit: CategoryEdit) {
     var dialog by remember { mutableStateOf<CategoryDialog?>(null) }
     val types = Categories.list(snapshot, CategoryKind.STORE_TYPE)
     val aisles = Categories.list(snapshot, CategoryKind.AISLE)
@@ -77,8 +83,8 @@ fun CategoriesScreen(snapshot: Snapshot, readOnly: Boolean, onBack: () -> Unit, 
                     modifier = Modifier.padding(horizontal = edge, vertical = 8.dp),
                 )
             }
-            section(R.string.categories_store_types, types, typeUses, readOnly, onEdit) { dialog = it }
-            section(R.string.categories_aisles, aisles, aisleUses, readOnly, onEdit) { dialog = it }
+            section(R.string.categories_store_types, types, typeUses, snapshot.categoryOrder, readOnly, onSort, onEdit) { dialog = it }
+            section(R.string.categories_aisles, aisles, aisleUses, snapshot.categoryOrder, readOnly, onSort, onEdit) { dialog = it }
         }
     }
 
@@ -165,35 +171,54 @@ private fun LazyListScope.section(
     title: Int,
     entries: List<CategoryEntry>,
     uses: Map<String, Int>,
+    order: CategoryOrder,
     readOnly: Boolean,
+    onSort: (String, CategorySort) -> Unit,
     onEdit: CategoryEdit,
     onDialog: (CategoryDialog) -> Unit,
 ) {
     val kind = if (title == R.string.categories_aisles) CategoryKind.AISLE else CategoryKind.STORE_TYPE
-    item(key = "h:$kind") { GroupHeader(stringResource(title)) }
+    val sort = order.sort(kind)
+    // Ordre au choix (0.7.3, demande de Greg) ; les flèches n'ont de sens que dans l'ordre manuel, qui est gardé.
+    val sortable = entries.size > 1
+    item(key = "h:$kind") { GroupHeader(stringResource(title), attached = !sortable) }
+    if (sortable) item(key = "s:$kind") {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CategorySort.entries.forEach { s ->
+                FilterChip(selected = sort == s, onClick = { onSort(kind, s) }, label = { Text(stringResource(s.label)) })
+            }
+        }
+    }
     if (entries.isEmpty()) item(key = "e:$kind") {
         Text(stringResource(R.string.categories_empty), modifier = Modifier.padding(horizontal = edge, vertical = 8.dp))
     }
     itemsIndexed(entries, key = { _, e -> "$kind:${e.name}" }) { i, e ->
         var menu by remember { mutableStateOf(false) }
-        CategoryPanelRow(i, entries.size) {
+        CategoryPanelRow(i, entries.size, headed = !sortable) {
         Row(Modifier.fillMaxWidth().padding(start = edge, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(e.name, style = MaterialTheme.typography.bodyLarge)
                 val n = uses[e.name] ?: 0
                 val detail = listOfNotNull(
                     pluralStringResource(R.plurals.count_uses, n, n),
+                    (order.purchases[kind].orEmpty()[e.name] ?: 0).takeIf { sort == CategorySort.USED }?.let { pluralStringResource(R.plurals.count_purchases, it, it) },
+                    e.stored?.value?.updatedAt?.takeIf { sort == CategorySort.MODIFIED }?.let { Display.ago(it) },
                     e.storeTypes.joinToString(", ").takeIf { kind == CategoryKind.AISLE && it.isNotEmpty() },
                 ).joinToString(" · ")
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (!readOnly) {
+            if (!readOnly && sort == CategorySort.MANUAL) {
                 IconButton(onClick = { onEdit { f, s -> Categories.move(f, s, kind, e.name, -1) } }, enabled = i > 0) {
                     Text("▲", color = if (i > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant)
                 }
                 IconButton(onClick = { onEdit { f, s -> Categories.move(f, s, kind, e.name, 1) } }, enabled = i < entries.size - 1) {
                     Text("▼", color = if (i < entries.size - 1) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant)
                 }
+            }
+            if (!readOnly) {
                 Box {
                     IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.action_more)) }
                     FramedMenu(expanded = menu, onDismiss = { menu = false }) {
@@ -226,10 +251,18 @@ private fun LazyListScope.section(
     }
 }
 
+private val CategorySort.label: Int
+    get() = when (this) {
+        CategorySort.MANUAL -> R.string.category_sort_manual
+        CategorySort.NAME -> R.string.category_sort_name
+        CategorySort.MODIFIED -> R.string.category_sort_modified
+        CategorySort.USED -> R.string.category_sort_used
+    }
+
 /** Ligne d'une catégorie, dans un pavé en Portefeuille. */
 @Composable
-private fun CategoryPanelRow(index: Int, count: Int, content: @Composable () -> Unit) {
-    if (wallet) PanelRow(index, count, 16.dp, content = content) else Column { content() }
+private fun CategoryPanelRow(index: Int, count: Int, headed: Boolean, content: @Composable () -> Unit) {
+    if (wallet) PanelRow(index, count, 16.dp, headed = headed, content = content) else Column { content() }
 }
 
 @Composable

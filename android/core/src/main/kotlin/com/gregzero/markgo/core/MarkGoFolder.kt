@@ -81,6 +81,8 @@ data class Snapshot(
     val categories: Map<String, Stored<Category>> = emptyMap(),
     /** Passages en caisse (`checkouts/`, depuis 0.6.15). */
     val checkouts: Map<String, Stored<Checkout>> = emptyMap(),
+    /** Ordre d'affichage des catégories choisi sur l'appareil (0.7.3), posé par [Categories.ordered] ; manuel sinon. */
+    val categoryOrder: CategoryOrder = CategoryOrder(),
 ) {
     fun activeCards(): List<Card> = cards.values.active()
     fun activeStores(): List<Store> = stores.values.active()
@@ -256,7 +258,11 @@ class MarkGoFolder(private val store: FolderStore) {
     /** Nouvelle liste reprenant les articles d'une autre, décochés (« refaire la liste »). */
     fun copyList(snapshot: Snapshot, listId: String, name: String, now: Instant = Timestamps.now()): ShoppingList {
         val source = snapshot.lists.getValue(listId)
-        val list = ShoppingList(id = newId(), name = name, storeId = source.list.value.storeId, createdAt = now, updatedAt = now)
+        val from = source.list.value
+        val list = ShoppingList(
+            id = newId(), name = name, color = from.color, textColor = from.textColor, bgColor = from.bgColor, iconText = from.iconText,
+            createdAt = now, updatedAt = now,
+        )
         saveList(list)
         snapshot.listItems(listId).forEachIndexed { i, item ->
             // Horodatages décalés d'une milliseconde pour garder l'ordre d'origine.

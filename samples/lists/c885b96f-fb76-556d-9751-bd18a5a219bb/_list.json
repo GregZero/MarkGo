@@ -2,6 +2,10 @@
   "id": "c885b96f-fb76-556d-9751-bd18a5a219bb",
   "name": "Travaux salle de bain",
   "storeId": "1b1ddcb1-282f-5eda-9d9b-d2cbcc523a52",
+  "color": "#1976D2",
+  "textColor": "#212121",
+  "bgColor": "#FFFFFF",
+  "iconText": "SdB",
   "archived": true,
   "createdAt": "2026-10-20T10:00:00.000Z",
   "updatedAt": "2026-10-28T10:00:00.000Z"

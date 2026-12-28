@@ -473,7 +473,7 @@
   /** Nouvelle liste reprenant les articles non supprimés d'une autre, décochés (« refaire la liste »). */
   async function copyList(folder, snapshot, listId, name) {
     const source = snapshot.lists.get(listId).list;
-    const list = await saveList(folder, create({ name, storeId: source.storeId }));
+    const list = await saveList(folder, create({ name, color: source.color, textColor: source.textColor, bgColor: source.bgColor, iconText: source.iconText }));
     for (const item of listItems(snapshot, listId)) {
       const { id, createdAt, updatedAt, checked, checkedAt, checkoutId, demo, ...fields } = item;
       await save(folder, `lists/${list.id}`, create(fields));
@@ -1011,8 +1011,51 @@
     return best;
   }
 
-  /** Catégories d'une famille [{ kind, name, file, storeTypes }] : par position, puis par nom ; sans position à la fin. */
-  function categoryList(snapshot, kind) {
+  /**
+   * Achats par catégorie (§ 4.6), Map nom → nombre : pour un rayon, les articles achetés ; pour un type de magasin, les
+   * passages en caisse (dans les anciens journaux, un magasin compte une fois par jour).
+   */
+  function categoriesPurchased(snapshot, history, kind) {
+    const out = new Map();
+    const add = (name) => {
+      const t = typeof name === "string" ? name.trim() : "";
+      if (t) out.set(t, (out.get(t) || 0) + 1);
+    };
+    if (kind === AISLE) {
+      for (const p of purchases(snapshot, history)) {
+        const product = ref(snapshot.products, p.productId);
+        if (product) add(aisleOf(product));
+      }
+      return out;
+    }
+    const addStore = (id) => add((ref(snapshot.stores, id) || {}).type);
+    const days = new Set();
+    for (const p of history.purchases) {
+      const key = `${p.storeId} ${Math.floor(time(p.at) / 86400000)}`;
+      if (!p.storeId || days.has(key)) continue;
+      days.add(key);
+      addStore(p.storeId);
+    }
+    for (const c of activeCheckouts(snapshot)) addStore(c.storeId);
+    return out;
+  }
+
+  /**
+   * Pose l'ordre d'affichage des catégories (0.7.3, demande de Greg), choisi sur l'appareil pour chaque famille :
+   * `sorts` { storeType, aisle } vaut "manual" (positions des fiches), "name", "modified" ou "used" (d'après les achats).
+   */
+  function orderCategories(snapshot, history, sorts) {
+    const bought = {};
+    for (const kind of [STORE_TYPE, AISLE]) if (sorts[kind] === "used") bought[kind] = categoriesPurchased(snapshot, history, kind);
+    snapshot.categoryOrder = { sorts, bought };
+    return snapshot;
+  }
+
+  /**
+   * Catégories d'une famille [{ kind, name, file, storeTypes }], dans l'ordre `sort` (par défaut celui choisi pour
+   * l'affichage). Manuel : par position, puis par nom, sans position à la fin. Autres tris : « À compléter » à la fin.
+   */
+  function categoryList(snapshot, kind, sort = (snapshot.categoryOrder && snapshot.categoryOrder.sorts[kind]) || "manual") {
     const names = new Set(categoriesUsed(snapshot, kind).keys());
     for (const c of (snapshot.categories || new Map()).values()) {
       if (!isDeleted(c) && c.kind === kind && typeof c.name === "string" && c.name.trim()) names.add(c.name);
@@ -1021,6 +1064,13 @@
       const file = categoryFile(snapshot, kind, name);
       return { kind, name, file, storeTypes: (file && Array.isArray(file.storeTypes) && file.storeTypes) || [] };
     });
+    if (sort !== "manual") {
+      const bought = (snapshot.categoryOrder && snapshot.categoryOrder.bought[kind]) || new Map();
+      // Sans fiche : pas de date de modification, donc après les autres.
+      const weight = (e) => (sort === "modified" ? (e.file ? time(e.file.updatedAt) : 0) : sort === "used" ? bought.get(e.name) || 0 : 0);
+      const last = (e) => kind === AISLE && e.name === AISLE_TO_COMPLETE;
+      return entries.sort((a, b) => last(a) - last(b) || weight(b) - weight(a) || byName(a.name, b.name));
+    }
     const order = (e) => (e.file && typeof e.file.order === "number" ? e.file.order : null);
     return entries.sort((a, b) => {
       const oa = order(a);
@@ -1052,12 +1102,6 @@
     const { linked, others } = aisles(snapshot, storeType);
     const rank = new Map([...linked, ...others].map((n, i) => [n, i]));
     return (name) => (name && rank.has(name) ? rank.get(name) : Number.MAX_SAFE_INTEGER);
-  }
-
-  /** Type de magasin d'une liste : celui de son magasin. */
-  function listStoreType(snapshot, list) {
-    const store = list ? ref(snapshot.stores, list.storeId) : null;
-    return (store && store.type) || null;
   }
 
   async function saveCategory(folder, category) {
@@ -1119,9 +1163,9 @@
     }
   }
 
-  /** Déplace une catégorie de `delta` places. */
+  /** Déplace une catégorie de `delta` places dans l'ordre manuel. */
   async function moveCategory(folder, snapshot, kind, name, delta) {
-    const entries = categoryList(snapshot, kind);
+    const entries = categoryList(snapshot, kind, "manual");
     const i = entries.findIndex((e) => e.name === name);
     const j = i + delta;
     if (i < 0 || j < 0 || j >= entries.length) return;
@@ -1274,6 +1318,7 @@
     photo,
     deletePhoto,
     iconLabel,
+    graphemes,
     ICON_TEXT_MAX,
     sortedProducts,
     listItems,
@@ -1309,12 +1354,13 @@
     AISLE,
     cardType,
     categoriesUsed,
+    categoriesPurchased,
+    orderCategories,
     categoryFile,
     categoryList,
     categoryNames,
     aisles,
     aisleRank,
-    listStoreType,
     saveCategory,
     renameCategory,
     mergeCategory,

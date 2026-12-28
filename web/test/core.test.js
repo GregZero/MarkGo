@@ -73,13 +73,21 @@ test("samples/ correspond à expected.json", async (t) => {
     assert.deepEqual(deleted(s.stores), sorted(expected.stores.deleted));
   });
 
-  await t.test("produits", () => {
+  await t.test("produits", async () => {
     assert.deepEqual(ids(core.active(s.products)), sorted(expected.products.active));
     assert.deepEqual(deleted(s.products), sorted(expected.products.deleted));
     // Catégories (§ 4.6, 0.6.11) : rangées d'abord, puis les noms sans fichier par ordre alphabétique.
     assert.deepEqual(core.categoryNames(s, core.STORE_TYPE), expected.categories.storeType);
     assert.deepEqual(core.categoryNames(s, core.AISLE), expected.categories.aisle);
     assert.deepEqual(core.aisles(s, "Alimentation").linked, expected.categories.linkedToAlimentation);
+    // Tris (0.7.3) : l'ordre choisi vaut partout ; l'ordre manuel ne change pas.
+    const h = await core.loadHistory(folder);
+    for (const [sort, key] of [["name", "aisleByName"], ["modified", "aisleByModified"], ["used", "aisleByUsed"], ["manual", "aisle"]]) {
+      const ordered = core.orderCategories({ ...s }, h, { aisle: sort });
+      assert.deepEqual(core.categoryNames(ordered, core.AISLE), expected.categories[key], sort);
+      assert.deepEqual(core.categoryNames(ordered, core.STORE_TYPE), expected.categories.storeType);
+    }
+    for (const [kind, counts] of Object.entries(expected.categories.purchased)) assert.deepEqual(Object.fromEntries(core.categoriesPurchased(s, h, kind)), counts);
     // Photos à côté de leur objet ; le conflit Syncthing sur une photo est ignoré.
     assert.deepEqual([...s.photos].sort(), sorted(expected.photos));
   });
@@ -368,7 +376,12 @@ test("courses : cocher, décocher, scanner, refaire une liste, corbeille", async
   assert.equal(lines.length, 2);
 
   s = await core.load(folder);
+  // Couleurs et texte de l'icône repris (0.7.3) ; l'enseigne d'une liste d'avant 0.7.3 ne l'est pas, mais reste dans son fichier.
+  await core.saveList(folder, { ...s.lists.get(list.id).list, storeId: core.create({}).id, color: "#1976D2", iconText: "S" });
+  s = await core.load(folder);
+  assert.ok(s.lists.get(list.id).list.storeId);
   const again = await core.copyList(folder, s, list.id, "Samedi suivant");
+  assert.deepEqual([again.color, again.iconText, again.storeId], ["#1976D2", "S", undefined]);
   s = await core.load(folder);
   assert.deepEqual(core.listItems(s, again.id).map((i) => core.itemName(s, i)).sort(), ["Fleurs", "Lait"]);
   assert.ok(core.listItems(s, again.id).every((i) => !i.checked));

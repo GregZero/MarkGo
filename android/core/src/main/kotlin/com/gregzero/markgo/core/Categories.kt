@@ -11,6 +11,17 @@ data class CategoryEntry(val kind: String, val name: String, val stored: Stored<
     val storeTypes: List<String> get() = stored?.value?.storeTypes.orEmpty()
 }
 
+/** Ordre d'affichage des catégories (0.7.3, demande de Greg) ; [MANUAL] : les positions écrites dans les fiches. */
+enum class CategorySort { MANUAL, NAME, MODIFIED, USED }
+
+/** Tri choisi sur cet appareil pour chaque famille, et achats par nom de catégorie pour « Les plus utilisées ». */
+data class CategoryOrder(
+    val sorts: Map<String, CategorySort> = emptyMap(),
+    val purchases: Map<String, Map<String, Int>> = emptyMap(),
+) {
+    fun sort(kind: String): CategorySort = sorts[kind] ?: CategorySort.MANUAL
+}
+
 /**
  * Types de magasin et rayons (0.6.11, demande de Greg) : les objets les citent par leur nom (magasin `type`, carte
  * `type`, article `category`) ; les fiches de `categories/` donnent l'ordre et les liens rayon → types de magasin.
@@ -37,12 +48,48 @@ object Categories {
         snapshot.categories.values.filter { !it.value.isDeleted && it.value.kind == kind && it.value.name == name }
             .maxByOrNull { it.value.updatedAt }
 
-    /** Toutes les catégories d'une famille : par position, puis par nom ; celles sans position à la fin. */
-    fun list(snapshot: Snapshot, kind: String): List<CategoryEntry> {
+    /**
+     * Achats par catégorie (§ 4.6) : pour un rayon, le nombre d'articles achetés ; pour un type de magasin, le nombre
+     * de passages en caisse (dans les anciens journaux, un magasin compte une fois par jour).
+     */
+    fun purchased(snapshot: Snapshot, history: History, kind: String): Map<String, Int> {
+        if (kind == CategoryKind.AISLE) {
+            return Histories.purchases(snapshot, history).mapNotNull { snapshot.product(it.productId)?.aisle }.groupingBy { it }.eachCount()
+        }
+        val days = history.purchases.filter { it.storeId != null }.distinctBy { it.storeId to Math.floorDiv(it.at.toEpochMilli(), 86_400_000L) }.map { it.storeId }
+        return (days + snapshot.activeCheckouts().map { it.storeId })
+            .mapNotNull { snapshot.store(it)?.type?.trim()?.ifEmpty { null } }.groupingBy { it }.eachCount()
+    }
+
+    /** [snapshot] où les catégories s'affichent partout dans l'ordre choisi ([sorts], par famille). */
+    fun ordered(snapshot: Snapshot, history: History, sorts: Map<String, CategorySort>): Snapshot =
+        snapshot.copy(categoryOrder = CategoryOrder(sorts, sorts.filterValues { it == CategorySort.USED }.mapValues { (kind, _) -> purchased(snapshot, history, kind) }))
+
+    /**
+     * Toutes les catégories d'une famille, dans l'ordre [sort] (par défaut celui choisi pour l'affichage). Manuel : par
+     * position, puis par nom, celles sans position à la fin. Autres tris : « À compléter » reste à la fin.
+     */
+    fun list(snapshot: Snapshot, kind: String, sort: CategorySort = snapshot.categoryOrder.sort(kind)): List<CategoryEntry> {
         val files = snapshot.categories.values.filter { !it.value.isDeleted && it.value.kind == kind && it.value.name.isNotBlank() }
             .groupBy { it.value.name }.mapValues { (_, v) -> v.maxBy { it.value.updatedAt } }
         val names = files.keys + used(snapshot, kind).keys
-        return names.map { CategoryEntry(kind, it, files[it]) }.sortedWith { a, b ->
+        val entries = names.map { CategoryEntry(kind, it, files[it]) }
+        if (sort != CategorySort.MANUAL) {
+            val bought = snapshot.categoryOrder.purchases[kind].orEmpty()
+            return entries.sortedWith(
+                compareBy<CategoryEntry> { kind == CategoryKind.AISLE && it.name == AISLE_TO_COMPLETE }
+                    .thenByDescending {
+                        when (sort) {
+                            // Sans fiche : pas de date de modification, donc après les autres.
+                            CategorySort.MODIFIED -> it.stored?.value?.updatedAt?.toEpochMilli() ?: Long.MIN_VALUE
+                            CategorySort.USED -> (bought[it.name] ?: 0).toLong()
+                            else -> 0L
+                        }
+                    }
+                    .thenComparator { a, b -> collator.compare(a.name, b.name) },
+            )
+        }
+        return entries.sortedWith { a, b ->
             val oa = a.stored?.value?.order
             val ob = b.stored?.value?.order
             when {
@@ -59,8 +106,8 @@ object Categories {
     fun names(snapshot: Snapshot, kind: String): List<String> = list(snapshot, kind).map { it.name }
 
     /**
-     * Rayons dans l'ordre, ceux liés au type de magasin [storeType] d'abord (liste rattachée à un magasin), puis les
-     * autres. Sans type, la première liste est vide.
+     * Rayons dans l'ordre, ceux liés au type de magasin [storeType] d'abord (liste qui porte le nom d'un magasin), puis
+     * les autres. Sans type, la première liste est vide.
      */
     fun aisles(snapshot: Snapshot, storeType: String?): Pair<List<String>, List<String>> {
         val all = list(snapshot, CategoryKind.AISLE)
@@ -75,9 +122,6 @@ object Categories {
         val rank = (linked + others).withIndex().associate { (i, n) -> n to i }
         return { name -> name?.takeIf { it.isNotBlank() }?.let { rank[it] } ?: Int.MAX_VALUE }
     }
-
-    /** Type de magasin d'une liste : celui de son magasin. */
-    fun listStoreType(snapshot: Snapshot, list: ShoppingList?): String? = snapshot.store(list?.storeId)?.type
 
     // --- Modifications (Réglages › Catégories) ---
 
@@ -113,9 +157,9 @@ object Categories {
             .forEach { folder.saveCategory(it.value.copy(deletedAt = now, updatedAt = now), it.raw) }
     }
 
-    /** Déplace [name] de [delta] places ; toutes les catégories de la famille reçoivent leur position. */
+    /** Déplace [name] de [delta] places dans l'ordre manuel ; toutes les catégories de la famille reçoivent leur position. */
     fun move(folder: MarkGoFolder, snapshot: Snapshot, kind: String, name: String, delta: Int, now: Instant = Timestamps.now()) {
-        val entries = list(snapshot, kind).toMutableList()
+        val entries = list(snapshot, kind, CategorySort.MANUAL).toMutableList()
         val i = entries.indexOfFirst { it.name == name }
         val j = i + delta
         if (i < 0 || j !in entries.indices) return

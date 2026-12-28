@@ -150,10 +150,13 @@ internal fun CategoryPicker(
 /** Mises en page pour parcourir le catalogue depuis une liste (0.6.6), au choix et mémorisée sur l'appareil. */
 enum class BrowseLayout { ROWS, GRID, SECTIONS }
 
+/** Affichages de l'onglet Listes. */
+internal val LIST_LAYOUTS = listOf(BrowseLayout.ROWS, BrowseLayout.GRID)
+
 /** Bouton de la barre du haut : montre l'affichage en cours, chaque appui passe au suivant (Lignes → Grille → Groupes). */
 @Composable
-fun LayoutToggle(layout: BrowseLayout, sectionsLabel: Int = R.string.layout_sections, onChange: (BrowseLayout) -> Unit) {
-    val next = BrowseLayout.entries[(layout.ordinal + 1) % BrowseLayout.entries.size]
+fun LayoutToggle(layout: BrowseLayout, sectionsLabel: Int = R.string.layout_sections, options: List<BrowseLayout> = BrowseLayout.entries, onChange: (BrowseLayout) -> Unit) {
+    val next = options[(options.indexOf(layout) + 1) % options.size]
     val icon = when (layout) {
         BrowseLayout.ROWS -> R.drawable.ic_layout_rows
         BrowseLayout.GRID -> R.drawable.ic_layout_grid

@@ -298,7 +298,14 @@ class WriteTest {
         assertEquals(2, dir.resolve("history/$device.jsonl").readText().trim().lines().size)
 
         s = folder.load()
+        // Couleurs et texte de l'icône repris (0.7.3) ; l'enseigne d'une liste d'avant 0.7.3 reste dans son fichier.
+        dir.resolve("lists/${list.id}/_list.json").writeText("""{ "id": "${list.id}", "name": "Samedi", "storeId": "${store.id}", "createdAt": "2026-10-01T08:00:00Z", "updatedAt": "2026-10-01T08:00:00Z" }""")
+        s = folder.load()
+        folder.saveList(s.lists[list.id]!!.list.value.copy(color = "#1976D2", iconText = "S"), s.lists[list.id]!!.list.raw)
+        assertTrue(dir.resolve("lists/${list.id}/_list.json").readText().contains(store.id))
+        s = folder.load()
         val again = folder.copyList(s, list.id, "Samedi suivant", t)
+        assertEquals(listOf("#1976D2", "S"), listOf(again.color, again.iconText))
         s = folder.load()
         assertEquals(listOf("Lait", "Fleurs"), s.listItems(again.id).map { s.itemName(it) })
 

@@ -30,8 +30,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.gregzero.markgo.R
@@ -64,16 +67,15 @@ fun parseEuros(text: String): Double? = text.replace("€", "").replace(" ", "")
 
 private fun day(at: Instant) = DAY_FORMAT.format(at.atZone(ZoneId.systemDefault())).replaceFirstChar { it.uppercase() }
 
-/** Magasin proposé en caisse : celui de la liste, sinon celui du dernier passage pour cette liste. */
-fun proposedStore(snapshot: Snapshot, listId: String, listStoreId: String?): String? =
-    snapshot.store(listStoreId)?.id ?: snapshot.activeCheckouts().firstOrNull { it.listId == listId && snapshot.store(it.storeId) != null }?.storeId
+/** Magasin proposé en caisse : celui du dernier passage pour cette liste. */
+fun proposedStore(snapshot: Snapshot, listId: String): String? =
+    snapshot.activeCheckouts().firstOrNull { it.listId == listId && snapshot.store(it.storeId) != null }?.storeId
 
 /** Fenêtre « Passer en caisse » : magasin, total, articles hors liste, photo du ticket. */
 @Composable
 fun CheckoutDialog(
     snapshot: Snapshot,
     listId: String,
-    listStoreId: String?,
     /** Articles cochés, qui partiront dans l'historique. */
     taken: List<String>,
     stores: List<Store>,
@@ -82,7 +84,7 @@ fun CheckoutDialog(
     onDismiss: () -> Unit,
     onCreateStore: ((String) -> String)? = null,
     /** Saisie en cours, gardée par l'écran de la liste pendant que la carte de fidélité est affichée (0.6.21). */
-    draft: CheckoutDraft = remember { CheckoutDraft(proposedStore(snapshot, listId, listStoreId)) },
+    draft: CheckoutDraft = remember { CheckoutDraft(proposedStore(snapshot, listId)) },
     /** Afficher la carte de fidélité du magasin choisi ; on revient ensuite à cette fenêtre (0.6.21, demande de Greg). */
     onShowCard: ((com.gregzero.markgo.core.Card) -> Unit)? = null,
     onConfirm: (storeId: String?, total: Double?, otherItems: Boolean, ticket: String?) -> Unit,
@@ -116,6 +118,12 @@ fun CheckoutDialog(
                                 IconShape.Card, card.name, card.color, card.textColor, card.iconText,
                                 snapshot.photo(MarkGoFolder.CARDS, card.id, Slot.ICON), loadPhoto, height = 28.dp, bgColor = card.bgColor,
                             )
+                        }
+                    } else if (storeId == null) {
+                        // Pas encore d'enseigne : une carte grisée avec « ? » (0.7.3, demande de Greg).
+                        val hint = stringResource(R.string.checkout_card_unknown)
+                        IconButton(onClick = {}, enabled = false, modifier = Modifier.semantics { contentDescription = hint }) {
+                            Box(Modifier.alpha(0.5f)) { OutlineIcon(IconShape.Card, "?", null, height = 28.dp) }
                         }
                     }
                 }
@@ -216,7 +224,7 @@ internal fun LazyListScope.checkoutHistory(
                         snapshot.photo(MarkGoFolder.STORES, store.id, Slot.ICON), style.loadPhoto, height = h, bgColor = store.bgColor,
                     )
                 } else {
-                    OutlineIcon(IconShape.List, c.listName ?: "?", null, height = h)
+                    CheckoutListIcon(snapshot, c, h)
                 }
             },
             // En grille, la photo du ticket s'il y en a une.
@@ -241,6 +249,13 @@ internal fun LazyListScope.checkoutHistory(
     entries("checkouts", groups, style, { pluralStringResource(R.plurals.count_checkouts, it, it) }, headers = true, expandAll = q.isNotEmpty(), asides = totals)
 }
 
+/** Icône de la liste d'un passage sans enseigne ; sans ses couleurs si elle n'est plus dans le dossier. */
+@Composable
+private fun CheckoutListIcon(snapshot: Snapshot, c: Checkout, height: androidx.compose.ui.unit.Dp) {
+    val list = snapshot.lists[c.listId]?.list?.value
+    if (list != null) ListIcon(list, height) else OutlineIcon(IconShape.List, c.listName ?: "?", null, height = height)
+}
+
 /** Une ligne d'historique : date, magasin ; articles, total, ticket. */
 @Composable
 internal fun CheckoutRow(snapshot: Snapshot, c: Checkout, loadPhoto: PhotoLoader, onClick: () -> Unit) {
@@ -261,7 +276,7 @@ internal fun CheckoutRow(snapshot: Snapshot, c: Checkout, loadPhoto: PhotoLoader
                     snapshot.photo(MarkGoFolder.STORES, store.id, Slot.ICON), loadPhoto, height = 36.dp, bgColor = store.bgColor,
                 )
             } else {
-                OutlineIcon(IconShape.List, c.listName ?: "?", null, height = 36.dp)
+                CheckoutListIcon(snapshot, c, 36.dp)
             }
         },
         headlineContent = { Text(listOfNotNull(day(c.at), store?.name.takeUnless { wallet }).joinToString(" · ")) },

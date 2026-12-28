@@ -97,7 +97,43 @@
     "linkedToAlimentation": [
       "Fruits et légumes",
       "Crèmerie"
-    ]
+    ],
+    "aisleByName": [
+      "Boulangerie",
+      "Crèmerie",
+      "Entretien",
+      "Épicerie",
+      "Fruits et légumes",
+      "À compléter"
+    ],
+    "aisleByModified": [
+      "Crèmerie",
+      "Fruits et légumes",
+      "Boulangerie",
+      "Entretien",
+      "Épicerie",
+      "À compléter"
+    ],
+    "aisleByUsed": [
+      "Crèmerie",
+      "Boulangerie",
+      "Épicerie",
+      "Fruits et légumes",
+      "Entretien",
+      "À compléter"
+    ],
+    "purchased": {
+      "aisle": {
+        "Boulangerie": 4,
+        "Crèmerie": 6,
+        "Entretien": 1,
+        "Fruits et légumes": 2,
+        "Épicerie": 2
+      },
+      "storeType": {
+        "Alimentation": 6
+      }
+    }
   },
   "problems": [
     "stores/9d3c1a52-6f1e-5b7a-9c2d-4e8f0a1b2c3d.json"

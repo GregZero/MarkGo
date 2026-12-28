@@ -98,13 +98,13 @@ data class HomeActions(
     val onOpenProduct: (String) -> Unit,
     val onAddProduct: () -> Unit,
     val onOpenList: (String) -> Unit,
-    val onCreateList: (String, String?) -> Unit,
+    val onCreateList: (ListEdit) -> Unit,
     val onOpenCheckout: (String) -> Unit = {},
     /** Appui long dans un onglet (0.6.23) : ouvre directement la modification. */
     val onEditCard: (String) -> Unit = {},
     val onEditStore: (String) -> Unit = {},
     val onEditProduct: (String) -> Unit = {},
-    val onSaveList: (com.gregzero.markgo.core.Stored<ShoppingList>, String, String?) -> Unit = { _, _, _ -> },
+    val onSaveList: (com.gregzero.markgo.core.Stored<ShoppingList>, ListEdit) -> Unit = { _, _ -> },
     /** Glisser un article vers la droite (0.6.23) : ajout à la liste choisie (ou à créer), message et annulation. */
     val lastListId: String? = null,
     val onSwipe: (String, Product) -> Unit = { _, _ -> },
@@ -398,9 +398,9 @@ fun HomeScreen(
     editList?.let { id ->
         val stored = snapshot.lists[id]?.list?.takeUnless { it.value.isDeleted }
         if (stored == null) editList = null
-        else ListEditDialog(stored.value, snapshot.activeStores().sortedBy { it.name.lowercase() }, onDismiss = { editList = null }) { name, storeId ->
+        else ListEditDialog(stored.value, onDismiss = { editList = null }) {
             editList = null
-            actions.onSaveList(stored, name, storeId)
+            actions.onSaveList(stored, it)
         }
     }
     if (settingsDialog) {
@@ -456,9 +456,9 @@ fun HomeScreen(
         )
     }
     if (newList) {
-        ListEditDialog(null, snapshot.activeStores().sortedBy { it.name.lowercase() }, onDismiss = { newList = false }) { name, storeId ->
+        ListEditDialog(null, onDismiss = { newList = false }) {
             newList = false
-            actions.onCreateList(name, storeId)
+            actions.onCreateList(it)
         }
     }
 }
@@ -480,7 +480,12 @@ private fun tabCount(tab: Tab, snapshot: Snapshot): String {
 @Composable
 private fun TabLayoutToggle(tab: Tab, actions: HomeActions) {
     val screen = tab.layoutScreen
-    LayoutToggle(actions.layouts[screen] ?: BrowseLayout.ROWS, if (tab == Tab.Cards) R.string.layout_sorted else R.string.layout_sections) {
+    LayoutToggle(
+        actions.layouts[screen] ?: BrowseLayout.ROWS,
+        if (tab == Tab.Cards) R.string.layout_sorted else R.string.layout_sections,
+        // Listes : plus de groupes par enseigne (0.7.3), une liste n'en a plus.
+        options = if (tab == Tab.Lists) LIST_LAYOUTS else BrowseLayout.entries,
+    ) {
         actions.onSetLayout(screen, it)
     }
 }
@@ -731,7 +736,7 @@ private fun LazyListScope.products(
 
 /** Listes de courses en cours, puis les listes archivées (repliées). */
 private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: EntriesStyle, info: Boolean, labels: HomeLabels, onOpen: (String) -> Unit, onEdit: ((String) -> Unit)?) {
-    val active = snapshot.activeLists().filter { matches(query, it.name, snapshot.store(it.storeId)?.name) }.sortedBy { it.name.lowercase() }
+    val active = snapshot.activeLists().filter { matches(query, it.name) }.sortedBy { it.name.lowercase() }
     val archived = snapshot.archivedLists().sortedByDescending { it.updatedAt }
     if (active.isEmpty()) empty(R.string.lists_empty)
     fun entry(list: ShoppingList): Entry {
@@ -739,23 +744,15 @@ private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: Entrie
         return Entry(
             key = list.id,
             title = list.name,
-            subtitle = (listOfNotNull(labels.demo.takeIf { list.demo }) + if (info) listOfNotNull(snapshot.store(list.storeId)?.name, labels.progress(items.count { it.checked }, items.size)) else emptyList())
+            subtitle = (listOfNotNull(labels.demo.takeIf { list.demo }) + if (info) listOf(labels.progress(items.count { it.checked }, items.size)) else emptyList())
                 .joinToString(" · "),
-            icon = { h -> OutlineIcon(IconShape.List, list.name, null, height = h) },
+            icon = { h -> ListIcon(list, h) },
             progress = if (style.wallet && info) items.count { it.checked }.toFloat() / items.size.coerceAtLeast(1) else null,
             onClick = { onOpen(list.id) },
             onLongClick = onEdit?.let { { it(list.id) } },
         )
     }
-    val groups = if (style.layout == BrowseLayout.SECTIONS) {
-        // Par magasin, « Sans magasin » à la fin.
-        active.groupBy { snapshot.store(it.storeId)?.name.orEmpty() }.toList()
-            .sortedWith(compareBy<Pair<String, List<ShoppingList>>> { it.first.isEmpty() }.thenBy { it.first.lowercase() })
-            .map { (t, g) -> t.ifEmpty { labels.noStore } to g.map(::entry) }
-    } else {
-        listOf("" to active.map(::entry))
-    }
-    entries("lists", groups, style, { pluralStringResource(R.plurals.count_lists, it, it) })
+    entries("lists", listOf("" to active.map(::entry)), style, { pluralStringResource(R.plurals.count_lists, it, it) })
     if (archived.isNotEmpty()) {
         item(key = "archived") {
             var open by rememberSaveable { mutableStateOf(false) }

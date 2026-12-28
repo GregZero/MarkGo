@@ -20,7 +20,7 @@ Les UUID sont fixes (version 5) pour que les exemples restent stables ; les appl
 | Fichier temporaire à ignorer | `cards/.6884e099-….json.k3j9.tmp` |
 | Photo de produit ; conflit Syncthing sur une photo, à ignorer | `products/265d3006-….photo.jpg`, `cards/d923744d-….front.sync-conflict-…jpg` |
 | Liste active : article coché, article hors catalogue, article renommé, quantité décimale | `lists/be91b6ea-…/` |
-| Liste archivée | `lists/c885b96f-…/` |
+| Liste archivée ; couleurs et texte de l'icône ; `storeId` d'avant 0.7.3, ignoré et conservé | `lists/c885b96f-…/` |
 | Dossier de liste sans `_list.json`, à ignorer | `lists/e0929a59-…/` |
 | Catégories (§ 4.6) : type de magasin et rayons rangés, rayons reliés à « Alimentation », types et rayons sans fichier | `categories/`, `type` des magasins `0a8dd64f-…` et `1b1ddcb1-…` |
 | Produit sans rayon, lu dans « À compléter » (§ 4.6) | `products/85132fc9-…` |

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.graphemes
 import com.gregzero.markgo.core.iconLabel
 import kotlin.math.roundToInt
@@ -39,13 +40,13 @@ class Inner(val x: Float, val y: Float, val w: Float, val h: Float)
  * Icônes en contour (validées par Greg, 0.4.2), même dessin que la page web (web/js/app.js, ICON_SHAPES et ICON_INNER).
  * Coordonnées dans un repère de 80 de haut ; [width] en dépend.
  */
-enum class IconShape(val width: Float, val letterY: Float, val inner: Inner, val letterX: Float = width / 2, val letterSize: Float? = null) {
+enum class IconShape(val width: Float, val letterY: Float, val inner: Inner, val letterX: Float = width / 2, val letterSize: Float = 34f, val letterWidth: Float = inner.w) {
     /** Rectangle arrondi avec une bande en haut. */
     Card(100f, 49f, Inner(8f, 25f, 84f, 48f)),
     /** Boutique : toit trapézoïdal au-dessus d'un corps ouvert. */
     Store(100f, 51f, Inner(14f, 28f, 72f, 46f)),
     /** Page au coin corné : lettre à gauche, coches et lignes à droite (0.6.24, demande de Greg). */
-    List(100f, 42f, Inner(8f, 27f, 84f, 46f), letterX = 27f, letterSize = 38f),
+    List(100f, 42f, Inner(8f, 27f, 84f, 46f), letterX = 27f, letterSize = 38f, letterWidth = 42f),
     /** Simple rectangle arrondi, pour un article du catalogue (0.5.1) ; même largeur que les cartes depuis 0.6.13. */
     Product(100f, 40f, Inner(8f, 8f, 84f, 64f)),
 }
@@ -111,8 +112,8 @@ private fun IconShape.fills(): kotlin.collections.List<Path> = when (this) {
 }
 
 /** Taille du texte dans le repère, pour qu'il tienne dans la largeur utile (même formule que le web). */
-private fun fontSize(label: String, width: Float): Float =
-    minOf(34f, (0.9f * width / (graphemes(label).size.coerceAtLeast(1) * 0.62f)).toInt().toFloat())
+private fun fontSize(label: String, shape: IconShape): Float =
+    minOf(shape.letterSize, (0.9f * shape.letterWidth / (graphemes(label).size.coerceAtLeast(1) * 0.62f)).toInt().toFloat())
 
 /**
  * Icône d'un élément : contour de la couleur [color] ; dedans, la petite [photo] si elle existe, sinon
@@ -188,7 +189,7 @@ fun OutlineIcon(
             } else {
                 val layout = measurer.measure(
                     label,
-                    TextStyle(color = letterColor, fontFamily = font, fontWeight = FontWeight.Bold, fontSize = ((shape.letterSize ?: fontSize(label, inner.w)) * k).toSp()),
+                    TextStyle(color = letterColor, fontFamily = font, fontWeight = FontWeight.Bold, fontSize = (fontSize(label, shape) * k).toSp()),
                 )
                 drawText(
                     layout,
@@ -201,6 +202,11 @@ fun OutlineIcon(
         }
     }
 }
+
+/** Icône d'une liste, avec ses couleurs et son texte (0.7.3, demande de Greg). */
+@Composable
+fun ListIcon(list: ShoppingList, height: Dp = 40.dp) =
+    OutlineIcon(IconShape.List, list.name, list.color, list.textColor, list.iconText, height = height, bgColor = list.bgColor)
 
 /** [OutlineIcon] avec la photo d'icône [iconPhoto] chargée depuis le dossier. */
 @Composable

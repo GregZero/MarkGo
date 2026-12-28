@@ -99,11 +99,11 @@ fun StoreDetailScreen(
     val recent = snapshot.activeCheckouts().filter { it.storeId == store.id }.take(RECENT_PURCHASES)
     val cards = snapshot.activeCards().filter { it.storeId == store.id }.sortedWith(compareBy({ !it.favorite }, { it.name.lowercase() }))
     // Listes en cours qui ont des articles à acheter dont le magasin habituel est celui-ci (0.6.21, demande de Greg : une
-    // liste n'est pas rattachée à un magasin), avec leur nombre ; et celles rattachées à ce magasin.
+    // liste n'est pas rattachée à un magasin), avec leur nombre.
     val forStore = snapshot.activeLists().associateWith { l ->
         snapshot.listItems(l.id).count { !it.checked && snapshot.product(it.productId)?.storeId == store.id }
     }
-    val lists = forStore.filter { (l, n) -> n > 0 || l.storeId == store.id }.keys.sortedBy { it.name.lowercase() }
+    val lists = forStore.filterValues { it > 0 }.keys.sortedBy { it.name.lowercase() }
     val usual = snapshot.activeProducts().count { it.storeId == store.id }
     val site = webLink(store.address)
     val openAddress = {
@@ -175,7 +175,7 @@ fun StoreDetailScreen(
                     RowGroup(lists, 70.dp) { l ->
                         ListItem(
                             modifier = Modifier.clickable { onOpenList(l.id) },
-                            leadingContent = { OutlineIcon(IconShape.List, l.name, null, height = 32.dp) },
+                            leadingContent = { ListIcon(l, 32.dp) },
                             headlineContent = { Text(l.name) },
                             supportingContent = forStore[l]?.takeIf { it > 0 }?.let { n -> { Text(pluralStringResource(R.plurals.store_list_items, n, n)) } },
                         )

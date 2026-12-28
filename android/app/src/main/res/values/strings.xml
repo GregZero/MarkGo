@@ -245,6 +245,7 @@
     <string name="product_delete_text">« %1$s » ira dans la corbeille. Les listes qui le citent l\'afficheront encore par son nom tant qu\'il y est.</string>
     <string name="list_new_title">Nouvelle liste</string>
     <string name="list_name">Nom de la liste</string>
+    <string name="list_icon_text">Texte de l\'icône (vide : initiale)</string>
     <string name="list_edit">Modifier la liste</string>
     <string name="list_copy">Refaire cette liste</string>
     <string name="list_archive">Archiver</string>
@@ -333,7 +334,7 @@
     <string name="tab_info_name_only">Nom seul</string>
     <string name="tab_info_stores">Type, adresse et nombre de cartes</string>
     <string name="tab_info_products">Marque, rayon, enseigne et code-barres</string>
-    <string name="tab_info_lists">Enseigne et articles pris</string>
+    <string name="tab_info_lists">Articles pris</string>
     <string name="preview_hint">Appui long sur un choix : aperçu, sans rien changer. Relâchez pour revenir ici.</string>
     <string name="preview_release">Aperçu · relâchez pour revenir</string>
     <string name="settings_photos">Photos</string>
@@ -448,10 +449,14 @@
     <string name="never_opened">Jamais ouverte</string>
     <string name="categories_menu">Catégories…</string>
     <string name="categories_title">Catégories</string>
-    <string name="categories_hint">Les types d\'enseigne se mettent sur les enseignes (une carte sans enseigne a le sien). Chaque rayon peut être lié aux types d\'enseigne où on le trouve : une liste rattachée à une enseigne propose d\'abord ces rayons.</string>
+    <string name="categories_hint">Les types d\'enseigne se mettent sur les enseignes (une carte sans enseigne a le sien). Chaque rayon peut être lié aux types d\'enseigne où on le trouve : une liste dont le nom contient celui d\'une enseigne propose d\'abord ces rayons.</string>
     <string name="categories_store_types">Types d\'enseigne</string>
     <string name="categories_aisles">Rayons</string>
     <string name="categories_empty">Aucune pour l\'instant.</string>
+    <string name="category_sort_manual">Manuel</string>
+    <string name="category_sort_name">Alphabétique</string>
+    <string name="category_sort_modified">Date de modification</string>
+    <string name="category_sort_used">Plus utilisées</string>
     <string name="category_add">+ Ajouter</string>
     <string name="category_rename">Renommer</string>
     <string name="category_merge">Fusionner avec…</string>
@@ -511,6 +516,7 @@
     <string name="list_unpaid_ok">Remettre à acheter</string>
     <string name="checkout_title">Passer en caisse</string>
     <string name="checkout_nothing_checked">Aucun article coché : cochez ce qui est dans le panier. Vous pouvez quand même noter ce passage.</string>
+    <string name="checkout_card_unknown">Choisissez l\'enseigne pour afficher sa carte</string>
     <string name="checkout_total">Total payé</string>
     <string name="checkout_other_items">Le ticket contient aussi des articles hors liste</string>
     <string name="checkout_ticket">Photo du ticket</string>

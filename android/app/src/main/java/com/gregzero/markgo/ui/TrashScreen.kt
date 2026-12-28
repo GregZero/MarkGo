@@ -137,7 +137,7 @@ fun TrashScreen(
                     val l = stored.value
                     TrashRow(
                         i, lists.size,
-                        icon = { OutlineIcon(IconShape.List, l.name, null, height = 32.dp) },
+                        icon = { ListIcon(l, 32.dp) },
                         name = l.name,
                         date = day(l.deletedAt),
                         onRestore = { onRestoreList(stored) },

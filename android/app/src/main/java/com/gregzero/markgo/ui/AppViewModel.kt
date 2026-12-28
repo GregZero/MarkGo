@@ -13,6 +13,9 @@ import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.gregzero.markgo.core.Card
+import com.gregzero.markgo.core.Categories
+import com.gregzero.markgo.core.CategoryKind
+import com.gregzero.markgo.core.CategorySort
 import com.gregzero.markgo.core.Checkout
 import com.gregzero.markgo.core.PhotoSlot
 import com.gregzero.markgo.core.DemoData
@@ -328,6 +331,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Catégories (0.6.11) ---
 
+    /** Ordre d'affichage d'une famille de catégories sur cet appareil (0.7.3, demande de Greg). */
+    fun setCategorySort(kind: String, sort: CategorySort) {
+        prefs.edit { putString(KEY_CATEGORY_SORT + kind, sort.name) }
+        _state.update { s -> (s.folder as? FolderState.Ready)?.let { s.copy(folder = it.copy(snapshot = ordered(it.snapshot, it.history))) } ?: s }
+    }
+
+    /** [snapshot] avec les catégories dans l'ordre choisi sur cet appareil. */
+    private fun ordered(snapshot: Snapshot, history: History): Snapshot = Categories.ordered(
+        snapshot, history,
+        listOf(CategoryKind.STORE_TYPE, CategoryKind.AISLE).associateWith { kind ->
+            runCatching { CategorySort.valueOf(prefs.getString(KEY_CATEGORY_SORT + kind, null)!!) }.getOrDefault(CategorySort.MANUAL)
+        },
+    )
+
     /** Modifie les catégories (renommer, fusionner, ordonner…) avec les données relues, puis relit le dossier. */
     fun editCategories(change: (MarkGoFolder, Snapshot) -> Unit) = io {
         val f = folder!!
@@ -464,10 +481,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Crée ([original] nul) ou modifie une liste, puis l'affiche. */
     /** [open] : afficher la liste ensuite ; non après un appui long dans l'onglet Listes, où l'on reste (0.6.23). */
-    fun saveList(name: String, storeId: String?, original: Stored<ShoppingList>?, open: Boolean = true) = io {
+    fun saveList(edit: ListEdit, original: Stored<ShoppingList>?, open: Boolean = true) = io {
         val now = Timestamps.now()
-        val list = original?.value?.copy(name = name.trim(), storeId = storeId, updatedAt = now)
-            ?: ShoppingList(id = newId(), name = name.trim(), storeId = storeId, createdAt = now, updatedAt = now)
+        val list = edit.applyTo(original?.value?.copy(updatedAt = now) ?: ShoppingList(id = newId(), name = edit.name, createdAt = now, updatedAt = now))
         folder!!.saveList(list, original?.raw)
         loadNow(if (open) Screen.ListView(list.id) else null)
     }
@@ -877,7 +893,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun readLayouts(style: Style) = LayoutScreen.entries.associateWith { screen ->
         val ownCards = screen == LayoutScreen.CARDS && style != Style.CLASSIC
         val saved = prefs.getString(layoutKey(screen, style), null) ?: if (ownCards) null else prefs.getString(LayoutScreen.BROWSE.key, null)
-        runCatching { BrowseLayout.valueOf(saved!!) }.getOrDefault(if (ownCards && style == Style.WALLET) BrowseLayout.GRID else BrowseLayout.ROWS)
+        val layout = runCatching { BrowseLayout.valueOf(saved!!) }.getOrDefault(if (ownCards && style == Style.WALLET) BrowseLayout.GRID else BrowseLayout.ROWS)
+        if (screen == LayoutScreen.LISTS && layout !in LIST_LAYOUTS) BrowseLayout.ROWS else layout
     }
 
     fun setLayout(screen: LayoutScreen, layout: BrowseLayout) {
@@ -1219,7 +1236,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             FolderStatus.NotMarkGo -> FolderState.NeedsConfirmation
             is FolderStatus.Invalid -> FolderState.Invalid(status.message)
-            is FolderStatus.Ready -> FolderState.Ready(f.load(), status.readOnly, f.loadHistory())
+            is FolderStatus.Ready -> f.loadHistory().let { FolderState.Ready(ordered(f.load(), it), status.readOnly, it) }
         }
         // Une photo peut avoir changé sous le même nom (autre appareil, Syncthing).
         prunePhotoCache((next as? FolderState.Ready)?.snapshot?.photos.orEmpty())
@@ -1276,6 +1293,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_CARD_INFO = "cardInfo"
         const val KEY_CARD_COMPACT = "cardCompact"
         const val KEY_CARD_SORT = "cardSort"
+        const val KEY_CATEGORY_SORT = "categorySort."
         const val KEY_SHOPPING_LISTS = "shoppingLists"
         /** Onglets réglés par TabDisplay (les cartes ont CardDisplay). */
         val TAB_DISPLAY_SCREENS = listOf(LayoutScreen.STORES, LayoutScreen.PRODUCTS, LayoutScreen.LISTS, LayoutScreen.PURCHASES)

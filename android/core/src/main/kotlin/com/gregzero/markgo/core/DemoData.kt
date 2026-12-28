@@ -86,7 +86,7 @@ object DemoData {
             val t = list.createdAt.plusMillis(i.toLong())
             folder.saveItem(list.id, item.copy(id = newId(), createdAt = t, updatedAt = t, demo = true))
         }
-        val list = ShoppingList(id = newId(), name = "Courses de la semaine", storeId = supermarket.id, createdAt = now, updatedAt = now, demo = true)
+        val list = ShoppingList(id = newId(), name = "Courses de la semaine", color = "#2E7D32", iconText = "7j", createdAt = now, updatedAt = now, demo = true)
         folder.saveList(list)
         items(
             list,
@@ -97,7 +97,7 @@ object DemoData {
             ListItem(id = "", name = "Piles AA", quantity = 4.0, createdAt = now, updatedAt = now),
         )
         val lastWeek = now.minus(Duration.ofDays(7))
-        val old = ShoppingList(id = newId(), name = "Marché du samedi", archived = true, createdAt = lastWeek, updatedAt = lastWeek, demo = true)
+        val old = ShoppingList(id = newId(), name = "Marché du samedi", color = "#F57C00", archived = true, createdAt = lastWeek, updatedAt = lastWeek, demo = true)
         folder.saveList(old)
         items(
             old,

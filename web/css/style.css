@@ -468,6 +468,8 @@ button.color-line:hover { background: var(--bg); }
 .palette .swatches { display: grid; grid-template-columns: repeat(7, 34px); gap: 8px; margin-top: 12px; }
 .palette .swatch { width: 34px; height: 34px; }
 button.list-card { border: none; background: none; padding: 2px; line-height: 0; }
+/* « Passer en caisse » sans enseigne choisie : carte grisée avec « ? » (0.7.3). */
+button.list-card.unknown { color: var(--muted); opacity: .5; cursor: default; }
 button.fab {
   position: fixed; right: 24px; bottom: 24px; z-index: 5; width: 56px; height: 56px; padding: 0; border-radius: 16px;
   background: var(--primary); color: var(--primary-text); border-color: var(--primary);

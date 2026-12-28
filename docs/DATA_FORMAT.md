@@ -157,8 +157,13 @@ Une liste est un dossier. `_list.json` porte ses métadonnées ; chaque article 
 | Champ | Type | Obligatoire | Description |
 |---|---|---|---|
 | `name` | chaîne | oui | Nom de la liste |
-| `storeId` | UUID | non | Magasin visé |
+| `color` | chaîne | non | Couleur du contour de l'icône, `#RRGGBB` (depuis 0.7.3) |
+| `textColor` | chaîne | non | Couleur de la lettre, `#RRGGBB` ; absente : même couleur que `color` (depuis 0.7.3) |
+| `bgColor` | chaîne | non | Couleur de fond de l'icône, `#RRGGBB` ; absente : transparent (depuis 0.7.3) |
+| `iconText` | chaîne | non | Texte court affiché dans l'icône (les applications en proposent 3 caractères au plus) ; absent : première lettre du nom (depuis 0.7.3) |
 | `archived` | booléen | non | Liste terminée, masquée par défaut |
+
+**Plus de magasin** (depuis 0.7.3) : une liste peut se faire dans plusieurs magasins, il se choisit au passage en caisse (§ 4.7). Le champ `storeId` écrit par les versions précédentes n'est plus lu ; il est conservé à la réécriture, comme un champ inconnu.
 
 Un dossier de liste sans `_list.json` (par exemple pendant une synchronisation partielle) est ignoré jusqu'à l'arrivée du fichier. Supprimer une liste revient à poser `deletedAt` dans `_list.json` ; ses articles sont alors ignorés.
 
@@ -187,7 +192,7 @@ L'ordre d'affichage est celui de `createdAt`, articles cochés en dernier ; l'ap
 
 **Scanner un code-barres** en magasin cherche le produit actif dont `barcode.value` est égal au code lu, puis coche le premier article non coché de la liste qui le cite.
 
-**Refaire une liste** crée une nouvelle liste (même magasin) avec une copie décochée de chaque article actif, sous de nouveaux identifiants.
+**Refaire une liste** crée une nouvelle liste (mêmes couleurs et texte d'icône) avec une copie décochée de chaque article actif, sous de nouveaux identifiants.
 
 ### 4.6 Catégorie (`categories/<id>.json`, depuis 0.6.11)
 
@@ -198,9 +203,11 @@ Deux familles de catégories : les **types de magasin** (portés par les magasin
 | `kind` | chaîne | oui | `"storeType"` (type de magasin) ou `"aisle"` (rayon) |
 | `name` | chaîne | oui | Nom affiché, celui que citent les objets |
 | `order` | nombre | non | Position dans sa famille, croissante ; absente : après les catégories rangées, par ordre alphabétique |
-| `storeTypes` | tableau de chaînes | non | Rayons seulement : types de magasin où l'on trouve ce rayon. Une liste rattachée à un magasin de ce type propose ces rayons en premier |
+| `storeTypes` | tableau de chaînes | non | Rayons seulement : types de magasin où l'on trouve ce rayon. Une liste dont le nom contient celui d'un magasin de ce type propose ces rayons en premier |
 
 **Rayon par défaut** (depuis 0.7.2) : un produit sans `category` est lu comme rangé dans le rayon `À compléter`, et une ligne de liste sans produit y est affichée aussi. Les fichiers existants ne sont pas réécrits ; le nom est écrit à la prochaine modification du produit. Ce rayon ne peut être ni renommé, ni fusionné, ni supprimé ; sans fichier de catégorie, il s'affiche après tous les autres.
+
+**Ordre d'affichage** (depuis 0.7.3) : chaque appareil choisit, pour chaque famille, l'ordre manuel (`order`, par défaut), alphabétique, par date de modification du fichier (`updatedAt`, la plus récente d'abord, les catégories sans fichier après) ou « les plus utilisées ». Ce dernier compte les achats (§ 9) : pour un rayon, les articles achetés dont le produit est dans ce rayon ; pour un type de magasin, les passages en caisse actifs dans un magasin de ce type (dans les journaux d'avant 0.6.15, un magasin compte une fois par jour, en UTC). À égalité, ordre alphabétique ; hors de l'ordre manuel, `À compléter` reste à la fin. Ce choix n'est pas synchronisé et ne modifie pas `order`.
 
 Si deux fichiers actifs portent la même famille et le même nom (créés sur deux appareils), le plus récent (`updatedAt`) fait foi.
 
@@ -232,7 +239,7 @@ Les listes sont indépendantes des magasins (« courses du lundi », « courses 
 | Champ | Type | Obligatoire | Description |
 |---|---|---|---|
 | `at` | horodatage | oui | Moment du passage en caisse |
-| `storeId` | UUID | non | Magasin, demandé en caisse (celui de la liste est proposé) |
+| `storeId` | UUID | non | Magasin, demandé en caisse (celui du dernier passage de la même liste est proposé) |
 | `listId` | UUID | non | Liste d'origine |
 | `listName` | chaîne | non | Nom de la liste au moment du passage, gardé si elle est supprimée |
 | `total` | nombre | non | Montant payé en euros, saisi à la main |

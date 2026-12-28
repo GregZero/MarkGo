@@ -4,6 +4,20 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.7.3] - 2026-12-28
+
+Retours de Greg sur la 0.7.2 (Android et web).
+
+### Ajouté
+- Catégories : l'ordre se choisit, séparément pour les types d'enseigne et les rayons : manuel (avec les flèches, comme avant), alphabétique, par date de modification ou les plus utilisées, d'après les achats. Il vaut partout où les catégories s'affichent, listes de courses comprises, sur cet appareil ; l'ordre manuel est gardé.
+- Modifier une liste : texte de l'icône (3 caractères) et couleurs (contour, lettre, fond), comme pour une carte ou un article, sans photo. L'icône de la liste les reprend partout.
+
+### Modifié
+- Passer en caisse : tant qu'aucune enseigne n'est choisie, la carte de fidélité apparaît grisée avec un « ? ». L'enseigne proposée est celle du dernier passage de la liste.
+
+### Retiré
+- Enseigne d'une liste : elle se choisit seulement en caisse. L'onglet Listes n'a donc plus d'affichage par groupes d'enseigne. Une liste dont le nom contient celui d'une enseigne (« Courses Lidl ») garde sa carte en haut et ses rayons en premier.
+
 ## [0.7.2] - 2026-12-28
 
 Retours de Greg sur la 0.7.1 (Android et web).

@@ -55,6 +55,16 @@ class SamplesTest {
         assertEquals(names("storeType"), Categories.names(snapshot, CategoryKind.STORE_TYPE))
         assertEquals(names("aisle"), Categories.names(snapshot, CategoryKind.AISLE))
         assertEquals(names("linkedToAlimentation"), Categories.aisles(snapshot, "Alimentation").first)
+        // Tris (0.7.3) : l'ordre choisi vaut partout ; l'ordre manuel ne change pas.
+        val history = folder.loadHistory()
+        for ((sort, key) in listOf(CategorySort.NAME to "aisleByName", CategorySort.MODIFIED to "aisleByModified", CategorySort.USED to "aisleByUsed", CategorySort.MANUAL to "aisle")) {
+            val ordered = Categories.ordered(snapshot, history, mapOf(CategoryKind.AISLE to sort))
+            assertEquals(names(key), Categories.names(ordered, CategoryKind.AISLE))
+            assertEquals(names("storeType"), Categories.names(ordered, CategoryKind.STORE_TYPE))
+        }
+        for ((kind, counts) in expected["categories"]!!.jsonObject["purchased"]!!.jsonObject) {
+            assertEquals(counts.jsonObject.mapValues { it.value.jsonPrimitive.content.toInt() }, Categories.purchased(snapshot, history, kind))
+        }
     }
 
     @Test

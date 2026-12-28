@@ -426,7 +426,7 @@
       }
       return l;
     }
-    const weekly = await list({ name: "Courses de la semaine", storeId: supermarket.id }, nowMs, [
+    const weekly = await list({ name: "Courses de la semaine", color: "#2E7D32", iconText: "7j" }, nowMs, [
       { productId: milk.id, quantity: 2 },
       { productId: apples.id, quantity: 1.5, unit: "kg" },
       { productId: pasta.id, checked: true, checkedAt: iso(nowMs) },
@@ -434,7 +434,7 @@
       { name: "Piles AA", quantity: 4 },
     ]);
     const lastWeek = nowMs - 7 * DAY;
-    await list({ name: "Marché du samedi", archived: true }, lastWeek, [
+    await list({ name: "Marché du samedi", archived: true, color: "#F57C00" }, lastWeek, [
       { productId: apples.id, quantity: 2, unit: "kg", checked: true, checkedAt: iso(lastWeek) },
       { productId: bread.id, checked: true, checkedAt: iso(lastWeek) },
     ]);
