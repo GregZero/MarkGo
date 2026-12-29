@@ -67,7 +67,8 @@ object Categories {
 
     /**
      * Toutes les catégories d'une famille, dans l'ordre [sort] (par défaut celui choisi pour l'affichage). Manuel : par
-     * position, puis par nom, celles sans position à la fin. Autres tris : « À compléter » reste à la fin.
+     * position, puis par nom, celles sans position à la fin. Alphabétique : sans tenir compte des accents, « À compléter » avec les A (0.7.4, demande
+     * de Greg). Autres tris : « À compléter » reste à la fin.
      */
     fun list(snapshot: Snapshot, kind: String, sort: CategorySort = snapshot.categoryOrder.sort(kind)): List<CategoryEntry> {
         val files = snapshot.categories.values.filter { !it.value.isDeleted && it.value.kind == kind && it.value.name.isNotBlank() }
@@ -77,7 +78,7 @@ object Categories {
         if (sort != CategorySort.MANUAL) {
             val bought = snapshot.categoryOrder.purchases[kind].orEmpty()
             return entries.sortedWith(
-                compareBy<CategoryEntry> { kind == CategoryKind.AISLE && it.name == AISLE_TO_COMPLETE }
+                compareBy<CategoryEntry> { sort != CategorySort.NAME && kind == CategoryKind.AISLE && it.name == AISLE_TO_COMPLETE }
                     .thenByDescending {
                         when (sort) {
                             // Sans fiche : pas de date de modification, donc après les autres.

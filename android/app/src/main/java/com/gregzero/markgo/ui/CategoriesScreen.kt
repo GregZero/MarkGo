@@ -2,10 +2,8 @@ package com.gregzero.markgo.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -183,13 +181,14 @@ private fun LazyListScope.section(
     val sortable = entries.size > 1
     item(key = "h:$kind") { GroupHeader(stringResource(title), attached = !sortable) }
     if (sortable) item(key = "s:$kind") {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // Liste de choix plutôt que des boutons (0.7.4, demande de Greg).
+        Row(
+            Modifier.fillMaxWidth().padding(start = edge, end = edge, top = 4.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            CategorySort.entries.forEach { s ->
-                FilterChip(selected = sort == s, onClick = { onSort(kind, s) }, label = { Text(stringResource(s.label)) })
-            }
+            Text(stringResource(R.string.category_sort_by), style = MaterialTheme.typography.bodyMedium)
+            Dropdown(null, sort, CategorySort.entries.map { it to stringResource(it.label) }, { onSort(kind, it) }, Modifier.weight(1f), compact = true)
         }
     }
     if (entries.isEmpty()) item(key = "e:$kind") {

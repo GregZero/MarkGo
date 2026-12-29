@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.7.3";
+  const VERSION = "0.7.4";
 
   const core = window.MarkGoCore;
   const tools = window.MarkGoTools;
@@ -4003,14 +4003,22 @@
           const top = dialog.scrollTop;
           again();
           dialog.scrollTop = top;
+          // La fenêtre est redessinée : la liste garde le focus, pour changer encore au clavier.
+          dialog.querySelector(`select[data-kind="${kind}"]`).focus({ preventScroll: true });
         };
         return [
           el("h3", {}, title),
           entries.length > 1 &&
+            // Liste de choix plutôt que des boutons (0.7.4, demande de Greg).
             el(
-              "div",
-              { class: "chips", role: "group", "aria-label": `Ordre : ${title}` },
-              Object.entries(CATEGORY_SORTS).map(([k, label]) => el("button", { type: "button", class: "chip" + (k === sort ? " selected" : ""), "aria-pressed": String(k === sort), onclick: () => pick(k) }, label)),
+              "label",
+              { class: "sort-by" },
+              el("span", {}, "Trier par"),
+              el(
+                "select",
+                { class: "filter", "aria-label": `Trier par : ${title}`, "data-kind": kind, onchange: (e) => pick(e.target.value) },
+                Object.entries(CATEGORY_SORTS).map(([k, label]) => el("option", { value: k, selected: k === sort }, label)),
+              ),
             ),
           !entries.length && el("p", { class: "empty" }, "Aucune pour l'instant."),
           el(

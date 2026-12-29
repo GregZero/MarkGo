@@ -1053,7 +1053,8 @@
 
   /**
    * Catégories d'une famille [{ kind, name, file, storeTypes }], dans l'ordre `sort` (par défaut celui choisi pour
-   * l'affichage). Manuel : par position, puis par nom, sans position à la fin. Autres tris : « À compléter » à la fin.
+   * l'affichage). Manuel : par position, puis par nom, sans position à la fin. Alphabétique : sans tenir compte des accents,
+   * « À compléter » avec les A (0.7.4, demande de Greg). Autres tris : « À compléter » à la fin.
    */
   function categoryList(snapshot, kind, sort = (snapshot.categoryOrder && snapshot.categoryOrder.sorts[kind]) || "manual") {
     const names = new Set(categoriesUsed(snapshot, kind).keys());
@@ -1068,7 +1069,7 @@
       const bought = (snapshot.categoryOrder && snapshot.categoryOrder.bought[kind]) || new Map();
       // Sans fiche : pas de date de modification, donc après les autres.
       const weight = (e) => (sort === "modified" ? (e.file ? time(e.file.updatedAt) : 0) : sort === "used" ? bought.get(e.name) || 0 : 0);
-      const last = (e) => kind === AISLE && e.name === AISLE_TO_COMPLETE;
+      const last = (e) => sort !== "name" && kind === AISLE && e.name === AISLE_TO_COMPLETE;
       return entries.sort((a, b) => last(a) - last(b) || weight(b) - weight(a) || byName(a.name, b.name));
     }
     const order = (e) => (e.file && typeof e.file.order === "number" ? e.file.order : null);

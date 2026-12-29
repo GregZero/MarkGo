@@ -4,6 +4,14 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.7.4] - 2026-12-29
+
+Retours de Greg sur la 0.7.3 (Android et web).
+
+### Modifié
+- Catégories : l'ordre se choisit dans une liste « Trier par », à la place des boutons.
+- Catégories, ordre alphabétique : « À compléter » est classé avec les A, donc en début de liste, au lieu de rester à la fin. Dans les ordres par date de modification et d'après les achats, il reste à la fin.
+
 ## [0.7.3] - 2026-12-28
 
 Retours de Greg sur la 0.7.2 (Android et web).
