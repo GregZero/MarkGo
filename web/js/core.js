@@ -34,7 +34,9 @@
     }
     let version;
     try {
-      version = JSON.parse(text).schemaVersion;
+      const meta = JSON.parse(text);
+      if (meta.kind === "share") return { kind: "share", name: meta.name || "Partage" }; // un partage n'est pas un dossier personnel (§ 13.2)
+      version = meta.schemaVersion;
     } catch (e) {
       return { kind: "invalid", message: "markgo.json illisible : " + e.message };
     }
@@ -180,7 +182,9 @@
       if (result === null) ignoredListFolders.push(entry.name);
       else if (result) lists.set(entry.name, result);
     }
-    return { cards, stores, products, categories, checkouts, lists, ignoredListFolders, photos, conflicts, problems };
+    // Partages (§ 13, 0.8.0) : personnes, partages ouverts et copies de conflit qui s'y trouvent.
+    if (folder.conflicts) conflicts.push(...(await folder.conflicts()));
+    return { cards, stores, products, categories, checkouts, lists, ignoredListFolders, photos, conflicts, problems, sharing: folder.sharing || null };
 
     async function loadList(entry) {
       const dir = `lists/${entry.name}`;
@@ -203,7 +207,8 @@
     }
   }
 
-  const active = (map) => [...map.values()].filter((o) => !isDeleted(o));
+  /** Objets non supprimés ; sans les articles et enseignes qui n'existent que dans un partage (`foreign`, § 13.4). */
+  const active = (map) => [...map.values()].filter((o) => !isDeleted(o) && !o.foreign);
 
   function activeLists(snapshot) {
     return [...snapshot.lists.values()].map((l) => l.list).filter((l) => !isDeleted(l) && !l.archived);
@@ -241,10 +246,13 @@
 
   /**
    * Article déjà payé (§ 4.5, 0.6.16) : coché et passé en caisse (`checkoutId`). Si le passage a été supprimé (ou
-   * n'est pas encore synchronisé), l'article revient dans le panier.
+   * n'est pas encore synchronisé), l'article revient dans le panier. Acheté par quelqu'un d'autre (`boughtBy`, § 13.6) :
+   * payé aussi, son passage en caisse restant dans son dossier.
    */
   function isPaid(snapshot, item) {
     if (!item.checked || !item.checkoutId) return false;
+    const me = snapshot.sharing && snapshot.sharing.me;
+    if (item.boughtBy && !(me && me.id === item.boughtBy)) return true;
     const c = snapshot.checkouts && snapshot.checkouts.get(item.checkoutId);
     return !!c && !c.deletedAt;
   }
@@ -475,10 +483,56 @@
     const source = snapshot.lists.get(listId).list;
     const list = await saveList(folder, create({ name, color: source.color, textColor: source.textColor, bgColor: source.bgColor, iconText: source.iconText }));
     for (const item of listItems(snapshot, listId)) {
-      const { id, createdAt, updatedAt, checked, checkedAt, checkoutId, demo, ...fields } = item;
+      const { id, createdAt, updatedAt, checked, checkedAt, checkoutId, demo, addedBy, checkedBy, boughtBy, boughtAt, updatedBy, publishedAt, ...fields } = item;
       await save(folder, `lists/${list.id}`, create(fields));
     }
     return list;
+  }
+
+  // --- Partages (§ 13, 0.8.0) ---
+
+  /** Droit de modifier une carte ou une liste : `false` si elle est reçue en lecture seule. */
+  const canEdit = (obj) => !obj.from || obj.from.right === "edit";
+
+  /** Personne { id, name, color }, d'après les membres des partages ; « ? » si elle est inconnue. */
+  function person(snapshot, id) {
+    const p = snapshot.sharing && snapshot.sharing.people[id];
+    return { id, name: (p && p.name) || "?", color: (p && p.color) || null };
+  }
+
+  /** Personnes avec qui je partage `obj` : les autres membres de ses partages, sans doublon, par nom. */
+  function sharedWith(snapshot, obj) {
+    if (!snapshot.sharing || !Array.isArray(obj.shares)) return [];
+    const { me, shares } = snapshot.sharing;
+    const ids = new Set();
+    for (const s of shares) if (obj.shares.some((x) => x.id === s.id)) s.members.forEach((id) => !(me && me.id === id) && ids.add(id));
+    return [...ids].map((id) => person(snapshot, id)).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  }
+
+  /**
+   * « Garder une copie chez moi » (§ 13.7) : carte ou liste reçue recopiée dans mon dossier sous un nouvel id, avec ses
+   * photos, son enseigne et ses articles. Renvoie la copie.
+   */
+  async function keepCopy(folder, snapshot, dir, id) {
+    const adopt = async (kind, ref) => {
+      const obj = ref && snapshot[kind].get(ref);
+      if (!obj || !obj.foreign) return;
+      const { foreign, ...own } = obj;
+      await folder.writeText(`${kind}/${ref}.json`, encode(own));
+      obj.foreign = false;
+    };
+    if (dir === "lists") {
+      for (const item of listItems(snapshot, id)) await adopt("products", item.productId);
+      return copyList(folder, snapshot, id, snapshot.lists.get(id).list.name);
+    }
+    const { from, favorite, sharedBy, right, publishedAt, updatedBy, ...fields } = snapshot.cards.get(id);
+    await adopt("stores", fields.storeId);
+    const card = await save(folder, "cards", { ...fields, ...create({}) });
+    for (const slot of ["front", "back", "icon"]) {
+      const bytes = photo(snapshot, "cards", id, slot) && (await folder.readBytes(photoPath("cards", id, slot)));
+      if (bytes) await savePhoto(folder, photoPath("cards", card.id, slot), bytes);
+    }
+    return card;
   }
 
   // --- Écriture (DATA_FORMAT.md § 3, § 5, § 7) ---
@@ -1376,6 +1430,10 @@
     filledColors,
     contrastRatio,
     photoColors,
+    canEdit,
+    person,
+    sharedWith,
+    keepCopy,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

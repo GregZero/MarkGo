@@ -4,9 +4,9 @@ name: Web
 on:
   push:
     branches: [main]
-    paths: ["web/**", "samples/**", "VERSION", ".github/workflows/web.yml"]
+    paths: ["web/**", "samples/**", "samples-share/**", "VERSION", ".github/workflows/web.yml"]
   pull_request:
-    paths: ["web/**", "samples/**", "VERSION", ".github/workflows/web.yml"]
+    paths: ["web/**", "samples/**", "samples-share/**", "VERSION", ".github/workflows/web.yml"]
   workflow_dispatch:
 
 jobs:
