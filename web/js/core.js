@@ -288,6 +288,7 @@
   function purchases(snapshot, history) {
     const out = [...history.purchases];
     for (const c of activeCheckouts(snapshot)) {
+      if (c.from) continue; // ticket reçu d'un partage : pas un de mes achats (§ 13.8)
       (c.items || []).forEach((item, i) =>
         out.push({ id: `${c.id}:${i}`, at: c.at, productId: item.productId, name: item.name, quantity: item.quantity, storeId: c.storeId, listId: c.listId, checkoutId: c.id, demo: c.demo }),
       );
@@ -491,8 +492,11 @@
 
   // --- Partages (§ 13, 0.8.0) ---
 
-  /** Droit de modifier une carte ou une liste : `false` si elle est reçue en lecture seule. */
-  const canEdit = (obj) => !obj.from || obj.from.right === "edit";
+  /** Droit de modifier : pas une fiche reçue en lecture seule, ni un ticket soldé (§ 13.8). */
+  const canEdit = (obj) => !obj.settledAt && (!obj.from || obj.from.right === "edit");
+
+  /** Marque un ticket soldé, ou le rouvre (§ 13.8) ; réservé à la personne qui a payé. */
+  const settle = (folder, checkout, on) => save(folder, "checkouts", { ...checkout, settledAt: on ? now() : null });
 
   /** Personne { id, name, color }, d'après les membres des partages ; « ? » si elle est inconnue. */
   function person(snapshot, id) {
@@ -510,7 +514,7 @@
   }
 
   /**
-   * « Garder une copie chez moi » (§ 13.7) : carte ou liste reçue recopiée dans mon dossier sous un nouvel id, avec ses
+   * « Garder une copie chez moi » (§ 13.7) : carte, enseigne ou liste reçue recopiée dans mon dossier sous un nouvel id, avec ses
    * photos, son enseigne et ses articles. Renvoie la copie.
    */
   async function keepCopy(folder, snapshot, dir, id) {
@@ -525,14 +529,14 @@
       for (const item of listItems(snapshot, id)) await adopt("products", item.productId);
       return copyList(folder, snapshot, id, snapshot.lists.get(id).list.name);
     }
-    const { from, favorite, sharedBy, right, publishedAt, updatedBy, ...fields } = snapshot.cards.get(id);
+    const { from, favorite, sharedBy, right, publishedAt, updatedBy, ...fields } = snapshot[dir].get(id);
     await adopt("stores", fields.storeId);
-    const card = await save(folder, "cards", { ...fields, ...create({}) });
+    const copy = await save(folder, dir, { ...fields, ...create({}) });
     for (const slot of ["front", "back", "icon"]) {
-      const bytes = photo(snapshot, "cards", id, slot) && (await folder.readBytes(photoPath("cards", id, slot)));
-      if (bytes) await savePhoto(folder, photoPath("cards", card.id, slot), bytes);
+      const bytes = photo(snapshot, dir, id, slot) && (await folder.readBytes(photoPath(dir, id, slot)));
+      if (bytes) await savePhoto(folder, photoPath(dir, copy.id, slot), bytes);
     }
-    return card;
+    return copy;
   }
 
   // --- Écriture (DATA_FORMAT.md § 3, § 5, § 7) ---
@@ -1090,7 +1094,7 @@
       days.add(key);
       addStore(p.storeId);
     }
-    for (const c of activeCheckouts(snapshot)) addStore(c.storeId);
+    for (const c of activeCheckouts(snapshot)) if (!c.from) addStore(c.storeId);
     return out;
   }
 
@@ -1166,7 +1170,7 @@
   /** Remplace le nom `oldName` par `newName` (null : retire) dans tous les objets qui le citent. */
   async function replaceCategory(folder, snapshot, kind, oldName, newName) {
     if (kind === STORE_TYPE) {
-      for (const s of active(snapshot.stores)) if (s.type === oldName) await save(folder, "stores", { ...s, type: newName });
+      for (const s of active(snapshot.stores)) if (s.type === oldName && !s.from) await save(folder, "stores", { ...s, type: newName });
       for (const c of active(snapshot.cards)) if (c.type === oldName) await save(folder, "cards", { ...c, type: newName });
       for (const c of active(snapshot.categories || new Map())) {
         if (c.kind !== AISLE || !Array.isArray(c.storeTypes) || !c.storeTypes.includes(oldName)) continue;
@@ -1431,6 +1435,7 @@
     contrastRatio,
     photoColors,
     canEdit,
+    settle,
     person,
     sharedWith,
     keepCopy,

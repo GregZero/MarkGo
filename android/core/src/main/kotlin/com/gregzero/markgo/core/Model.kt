@@ -16,7 +16,7 @@ interface Entity {
     /** Objet de démonstration (DATA_FORMAT.md § 3.1). */
     val demo: Boolean
     val isDeleted: Boolean get() = deletedAt != null
-    /** Origine d'une carte ou d'une liste reçue d'un partage, nulle si elle est à moi (§ 13). */
+    /** Origine d'une fiche reçue d'un partage, nulle si elle est à moi (§ 13). */
     val from: Origin? get() = null
     /** Article ou enseigne qui n'existe que dans un partage (§ 13.4). */
     val foreign: Boolean get() = false
@@ -24,7 +24,7 @@ interface Entity {
     val canEdit: Boolean get() = from.let { it == null || it.right == ShareRight.EDIT }
 }
 
-/** Partage d'une carte ou d'une liste : `id` du partage et droit donné aux autres, [READ] ou [EDIT] (§ 13.3). */
+/** Partage d'une fiche : `id` du partage et droit donné aux autres, [READ] ou [EDIT] (§ 13.3). */
 @Serializable
 data class ShareRight(val id: String, val right: String) {
     companion object {
@@ -109,6 +109,9 @@ data class Store(
     val notes: String? = null,
     /** Type de magasin (Alimentation, Bricolage…), nom d'une catégorie `storeType` (depuis 0.6.11). */
     val type: String? = null,
+    /** Partages où la fiche est déposée, et origine d'une fiche reçue (depuis 0.8.1, § 13). */
+    val shares: List<ShareRight>? = null,
+    override val from: Origin? = null,
     /** N'existe que dans un partage : montré par une carte ou une liste, absent des onglets (§ 13.4) ; jamais écrit. */
     override val foreign: Boolean = false,
     override val createdAt: Instant,
@@ -232,11 +235,20 @@ data class Checkout(
     val otherItems: Boolean = false,
     val items: List<CheckoutItem> = emptyList(),
     val notes: String? = null,
+    /** Comptes réglés (depuis 0.8.1, § 13.8) : le ticket n'est plus modifiable, sauf à être rouvert par la personne qui a payé. */
+    val settledAt: Instant? = null,
+    /** Partages où la fiche est déposée, et origine d'une fiche reçue (depuis 0.8.1, § 13). */
+    val shares: List<ShareRight>? = null,
+    override val from: Origin? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
     override val demo: Boolean = false,
-) : Entity
+) : Entity {
+    val isSettled: Boolean get() = settledAt != null
+    /** Un ticket soldé se rouvre avant d'être modifié. */
+    override val canEdit: Boolean get() = !isSettled && super.canEdit
+}
 
 /** Familles de catégories (DATA_FORMAT.md § 4.6). */
 object CategoryKind {

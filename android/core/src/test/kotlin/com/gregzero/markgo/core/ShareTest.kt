@@ -70,7 +70,14 @@ class ShareTest {
         assertEquals(setOf("Lait", "Pain"), s.activeProducts().map { it.name }.toSet())
         assertEquals(listOf("Pain"), s.listItems(u(210)).map(s::itemName))
         assertEquals(1, s.lists.getValue(u(210)).items.size)
-        assertEquals(5 to 3, s.sharing.shares.single().let { it.sent to it.received })
+        assertEquals(8 to 5, s.sharing.shares.single().let { it.sent to it.received })
+        // Enseignes et tickets (0.8.1).
+        assertTrue(s.activeStores().any { it.id == u(53) && it.from?.by == u(2) && it.address == "Place Verte" })
+        assertEquals(20.0, s.checkout(u(73))?.total)
+        assertFalse(s.checkout(u(73))!!.canEdit)
+        assertEquals(34.75, s.checkout(u(71))?.total)
+        assertEquals(12.5, s.checkout(u(72))?.total)
+        assertTrue(Histories.purchases(s, o.folder.loadHistory()).none { it.checkoutId == u(73) })
     }
 
     @Test
@@ -130,12 +137,54 @@ class ShareTest {
     }
 
     @Test
+    fun `ticket partage, solde puis rouvert`() {
+        val (greg, lea, maison) = List(3) { MemoryStore() }
+        val id = SharedFolderStore.createShare(maison, "Maison")
+        for ((mine, name) in listOf(greg to "Greg", lea to "Léa")) {
+            MarkGoFolder(mine).initialize()
+            SharedFolderStore(mine).run { sync(); saveProfile(name, null); join(id, "Maison") }
+        }
+        var g = open(greg, maison)
+        val t0 = Timestamps.now().minusSeconds(100)
+        val shares = listOf(ShareRight(id, "edit"))
+        val store = Store(newId(), "Éclair", address = "1 rue du Port", shares = shares, createdAt = t0, updatedAt = t0)
+        g.folder.saveStore(store)
+        val c = Checkout(newId(), t0, storeId = store.id, total = 10.0, shares = shares, createdAt = t0, updatedAt = t0)
+        g.folder.saveCheckout(c)
+        open(greg, maison)
+        var l = open(lea, maison)
+        assertEquals("1 rue du Port", l.snapshot.store(store.id)?.address)
+        val got = l.snapshot.checkouts.getValue(c.id)
+        assertThrows<ShareReadOnlyException> { l.folder.settle(got, true) }
+        l.folder.saveCheckout(got.value.copy(total = 11.0, updatedAt = t0.plusSeconds(10)), got.raw)
+        g = open(greg, maison)
+        val mine = g.snapshot.checkouts.getValue(c.id)
+        assertEquals(11.0, mine.value.total)
+        g.folder.settle(mine, true, t0.plusSeconds(20))
+        open(greg, maison)
+        assertThrows<SettledException> { l.folder.saveCheckout(got.value.copy(total = 5.0), got.raw) }
+        l = open(lea, maison)
+        assertTrue(l.snapshot.checkout(c.id)!!.let { it.isSettled && !it.canEdit })
+        l.store.saveReceived(store.id, "hidden", true)
+        assertTrue(open(lea, maison).snapshot.store(store.id)!!.foreign)
+        g = open(greg, maison)
+        g.folder.settle(g.snapshot.checkouts.getValue(c.id), false, t0.plusSeconds(30))
+        open(greg, maison)
+        assertTrue(open(lea, maison).snapshot.checkout(c.id)!!.canEdit)
+        val s = g.snapshot.stores.getValue(store.id)
+        g.folder.saveStore(s.value.copy(shares = null, updatedAt = t0.plusSeconds(40)), s.raw)
+        open(greg, maison)
+        assertFalse("rue du Port" in maison.text().getValue("stores/${store.id}.json"))
+        assertTrue("Éclair" in maison.text().getValue("stores/${store.id}.json"))
+    }
+
+    @Test
     fun `changer un partage de dossier garde ce qui est partage`() {
         val (greg, old, new) = List(3) { MemoryStore() }
         MarkGoFolder(greg).initialize()
         val id = SharedFolderStore.createShare(old, "Maison")
         SharedFolderStore(greg).run { saveProfile("Greg", null); join(id, "Maison") }
-        val card = Card.create("Piscine").copy(shares = listOf(ShareRight(id, "read")))
+        val card = Card.create("Piscine", Timestamps.now().minusSeconds(10)).copy(shares = listOf(ShareRight(id, "read")))
         MarkGoFolder(greg).saveCard(card)
         val g = open(greg, old)
         assertEquals(1, g.snapshot.sharing.shares.single().sent)

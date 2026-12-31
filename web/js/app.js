@@ -1159,7 +1159,7 @@
           e.sub && el("div", { class: "sub" }, e.sub),
           e.progress != null && progressBar(e.progress),
         ),
-        avatars(e.obj),
+        avatars(e.who || e.obj),
         e.aside && el("span", { class: "aside" }, e.aside),
         // L'étoile tout à droite, après les pastilles des partages (0.8.1, demande de Greg).
         e.star && el("span", { class: "star", title: "Favori" }, "★"),
@@ -1171,7 +1171,7 @@
       if (scope === "cards" && isWallet() && !isPrecision()) return withGestures(plasticCard(e), e);
       const im = el("div", { class: "im" + (e.wide ? " wide" : "") }, icon(e.kind, e.obj, 56));
       if (e.photo) photoUrl(e.photo).then((url) => url && im.replaceChildren(el("img", { src: url, alt: "" })));
-      const who = avatars(e.obj);
+      const who = avatars(e.who || e.obj);
       const node = el(
         "button",
         { type: "button", class: "browse-tile", onclick: e.onclick },
@@ -2015,7 +2015,7 @@
         photo: core.photo(snapshot, "stores", s.id, "icon"),
         // Un appui ouvre d'abord la fiche ; la modification passe par le crayon (0.6.11).
         onclick: () => openStore(s.id),
-        onhold: readOnly ? null : () => editStore(s),
+        onhold: readOnly ? null : () => (core.canEdit(s) ? editStore(s) : openStore(s.id)),
       });
     }
     const order = core.categoryNames(snapshot, core.STORE_TYPE);
@@ -2032,7 +2032,7 @@
     const typeField = categoryPicker(draft.type, core.STORE_TYPE);
     let confirmDelete = false;
     const deleteBtn =
-      !isNew &&
+      !isNew && !store.from &&
       el("button", { type: "button", class: "danger" }, "Supprimer");
     if (deleteBtn) {
       deleteBtn.addEventListener("click", async () => {
@@ -2052,6 +2052,7 @@
       input("Adresse", "address", draft.address),
       ...iconColors("store", draft, form, () => draft.photos.icon),
       textarea("Notes (horaires, rayons…)", "notes", draft.notes),
+      shareField(draft, "store"),
       el(
         "div",
         { class: "dialog-actions" },
@@ -2067,7 +2068,7 @@
       $("edit-dialog").close();
       let savedId = null;
       await write(async () => {
-        const fields = { name: value("name"), type: typeField.read(f), address: value("address"), color: draft.color || null, textColor: draft.textColor || null, bgColor: draft.bgColor || null, iconText: value("iconText"), notes: value("notes") };
+        const fields = { name: value("name"), type: typeField.read(f), address: value("address"), color: draft.color || null, textColor: draft.textColor || null, bgColor: draft.bgColor || null, iconText: value("iconText"), notes: value("notes"), shares: draft.shares || null };
         const saved = await core.save(folder, "stores", isNew ? core.create(fields) : { ...store, ...fields });
         await applyPhotos("stores", saved.id, draft.photos);
         savedId = saved.id;
@@ -2083,8 +2084,8 @@
   // --- Fiches d'affichage d'un magasin et d'un article (0.6.11) ---
 
   /** Ligne cliquable d'une fiche (carte, liste…). */
-  function linkRow(kind, obj, title, sub, onclick, aside = null) {
-    return el("button", { type: "button", class: "row tile", onclick }, icon(kind, obj, 32), el("div", { class: "info" }, el("div", { class: "name" }, title), sub && el("div", { class: "sub" }, sub)), aside && el("span", { class: "aside" }, aside));
+  function linkRow(kind, obj, title, sub, onclick, aside = null, who = null) {
+    return el("button", { type: "button", class: "row tile", onclick }, icon(kind, obj, 32), el("div", { class: "info" }, el("div", { class: "name" }, title), sub && el("div", { class: "sub" }, sub)), who, aside && el("span", { class: "aside" }, aside));
   }
 
   function showTab(name) {
@@ -2122,12 +2123,15 @@
       el(
         "div",
         { class: "editor" },
-        detailBand(icon("store", store, 40), store.name, !readOnly && editButton(() => (close(), editStore(store, () => openStore(id))))),
+        detailBand(icon("store", store, 40), store.name, !core.canEdit(store) ? lockMark() : !readOnly && editButton(() => (close(), editStore(store, () => openStore(id))))),
+        sharedBy(store),
         !isWallet() && store.type && el("div", { class: "sub" }, store.type),
         fields(
           isWallet() && field("Type", store.type),
           address && field("Adresse", el("a", { href: address, target: "_blank", rel: "noopener" }, store.address)),
           field("Notes", store.notes),
+          field("Partage", store.from ? shareNames(store) : null),
+          field("Partagée avec", shareState(store)),
         ),
         products > 0 && el("p", { class: "hint" }, plural(products, "article habituel", "articles habituels")),
         cards.length > 0 && [el("h3", {}, "Cartes"), isWallet() && !isPrecision()
@@ -2138,6 +2142,7 @@
           el("div", { class: "rows" }, lists.map((l) => linkRow("list", l, l.name, forStore.get(l) ? plural(forStore.get(l), "article à acheter ici", "articles à acheter ici") : listSubtitle(l), () => (close(), openList(l.id))))),
         ],
         recent.length > 0 && [el("h3", {}, "Derniers achats"), el("div", { class: "rows" }, recent.map((c) => checkoutRow(c, () => openCheckout(c.id))))],
+        receivedActions("stores", store, close),
         floatingBack(),
       ),
     );
@@ -3080,7 +3085,8 @@
       // Acheté par quelqu'un d'autre (0.8.0) : son passage en caisse reste dans son dossier.
       if (!c || !isMe(item.boughtBy)) {
         const at = new Date(item.boughtAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
-        return el("span", { class: "paid-link who" }, `Acheté le ${at} par ${core.person(snapshot, item.boughtBy).name}`);
+        const text = `Acheté le ${at} par ${core.person(snapshot, item.boughtBy).name}`;
+        return c && !core.isDeleted(c) ? el("button", { type: "button", class: "paid-link who", onclick: () => openCheckout(c.id) }, `${text} ›`) : el("span", { class: "paid-link who" }, text);
       }
       const st = core.ref(snapshot.stores, c.storeId);
       const day = new Date(c.at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
@@ -3373,21 +3379,22 @@
 
   /** « 12 articles + · ticket · Courses de la semaine » : le contenu d'un passage, sans le montant. */
   function checkoutDetails(c) {
-    return [plural((c.items || []).length, "article", "articles") + (c.otherItems ? " +" : ""), core.photo(snapshot, "checkouts", c.id, "ticket") && "ticket", c.listName].filter(Boolean).join(" · ");
+    return [c.settledAt && "soldé", plural((c.items || []).length, "article", "articles") + (c.otherItems ? " +" : ""), core.photo(snapshot, "checkouts", c.id, "ticket") && "ticket", c.listName].filter(Boolean).join(" · ");
   }
 
   /** Une ligne d'historique : date, magasin ; articles, total, ticket. */
   function checkoutRow(c, onclick) {
     const store = core.ref(snapshot.stores, c.storeId);
     // Portefeuille : la date en titre (l'enseigne est celle de la fiche), le montant à droite.
-    if (isWallet()) return linkRow(store ? "store" : "list", store || checkoutList(c), checkoutDay(c), checkoutDetails(c), onclick, c.total != null && euros(c.total));
+    if (isWallet()) return linkRow(store ? "store" : "list", store || checkoutList(c), checkoutDay(c), checkoutDetails(c), onclick, c.total != null && euros(c.total), avatars(c));
     const sub = [
+      c.settledAt && "soldé",
       plural((c.items || []).length, "article", "articles") + (c.otherItems ? " +" : ""),
       c.total != null && euros(c.total),
       core.photo(snapshot, "checkouts", c.id, "ticket") && "ticket",
       c.listName,
     ].filter(Boolean).join(" · ");
-    return linkRow(store ? "store" : "list", store || checkoutList(c), [checkoutDay(c), store && store.name].filter(Boolean).join(" · "), sub, onclick);
+    return linkRow(store ? "store" : "list", store || checkoutList(c), [checkoutDay(c), store && store.name].filter(Boolean).join(" · "), sub, onclick, null, avatars(c));
   }
 
   /**
@@ -3415,6 +3422,7 @@
       const base = {
         kind: store ? "store" : "list",
         obj: store || { name: c.listName || "?" },
+        who: c,
         // En grille, la photo du ticket s'il y en a une.
         photo: ticket || (store && core.photo(snapshot, "stores", store.id, "icon")),
         onclick: () => openCheckout(c.id),
@@ -3432,7 +3440,7 @@
       return {
         ...base,
         title: byStore ? checkoutDay(c) : [checkoutDay(c), store && store.name].filter(Boolean).join(" · "),
-        sub: [plural((c.items || []).length, "article", "articles") + (c.otherItems ? " +" : ""), c.total != null && euros(c.total), ticket && "ticket", c.listName].filter(Boolean).join(" · "),
+        sub: [c.settledAt && "soldé", plural((c.items || []).length, "article", "articles") + (c.otherItems ? " +" : ""), c.total != null && euros(c.total), ticket && "ticket", c.listName].filter(Boolean).join(" · "),
       };
     };
     const groups = new Map();
@@ -3446,13 +3454,58 @@
     if (byStore) keys = keys.sort((a, b) => (a === "") - (b === "") || a.localeCompare(b, "fr"));
     const titled = keys.map((k) => {
       const group = groups.get(k);
-      const sum = group.reduce((t, c) => t + (c.total || 0), 0);
+      const sum = group.reduce((t, c) => t + (c.from ? 0 : c.total || 0), 0); // seulement ce que j'ai payé
       const name = k ? k.charAt(0).toUpperCase() + k.slice(1) : "Sans enseigne";
       return [name, group.map(entry), sum > 0 ? euros(sum) : null];
     });
     const list = el("div");
     box.append(list);
     renderEntries(list, "purchases", titled, { headers: true, expandAll: !!q, unit: ["passage", "passages"] });
+  }
+
+  /** Un ticket que l'on ne peut pas modifier (0.8.1) : soldé, ou reçu en lecture seule. */
+  function showCheckout(c) {
+    const store = core.ref(snapshot.stores, c.storeId);
+    const ticket = core.photo(snapshot, "checkouts", c.id, "ticket");
+    const items = c.items || [];
+    const close = () => $("edit-dialog").close();
+    fill(
+      $("edit-dialog"),
+      el(
+        "div",
+        { class: "editor" },
+        detailBand(icon("store", store || { name: "?" }, 40), checkoutDay(c), lockMark(c.settledAt ? "Soldé" : "Lecture seule")),
+        sharedBy(c),
+        c.settledAt &&
+          el(
+            "div",
+            { class: "settled" },
+            svgIcon("lock", 20),
+            el("div", { class: "info" }, el("strong", {}, "Soldé"), el("div", { class: "sub" }, `Le ${new Date(c.settledAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}${c.from ? "" : ", plus modifiable"}`)),
+            !c.from && !readOnly && el("button", { type: "button", onclick: async () => (close(), (await write(() => core.settle(folder, c, false))) && openCheckout(c.id)) }, "Rouvrir"),
+          ),
+        fields(
+          field("Total payé", c.total != null && el("strong", {}, euros(c.total))),
+          field("Enseigne", store && store.name),
+          field("Liste", c.listName),
+          field("Articles hors liste", c.otherItems && "Oui"),
+          field("Notes", c.notes),
+          field("Partage", c.from ? shareNames(c) : null),
+          field("Partagé avec", shareState(c)),
+        ),
+        ticket && el("div", { class: "ticket-photo" }, bigPhoto(ticket, "Photo du ticket")),
+        items.length > 0 && [
+          el("h3", { class: "group" }, plural(items.length, "article", "articles")),
+          el("ul", { class: "items" }, items.map((i) => {
+            const detail = [i.unit, i.notes].filter(Boolean).join(" · ");
+            return el("li", {}, el("span", { class: "label" }, (core.ref(snapshot.products, i.productId) || {}).name || i.name || "?"), detail && el("span", { class: "qty" }, detail), el("span", { class: "amount" }, String(i.quantity == null ? 1 : i.quantity).replace(".", ",")));
+          })),
+        ],
+        receivedActions("checkouts", c, close),
+        floatingBack(),
+      ),
+    );
+    if (!$("edit-dialog").open) $("edit-dialog").showModal();
   }
 
   /**
@@ -3462,7 +3515,8 @@
   function openCheckout(id, draft) {
     const c = snapshot.checkouts.get(id);
     if (!c || core.isDeleted(c)) return;
-    const state = draft || { storeId: c.storeId || "", total: c.total != null ? String(c.total.toFixed(2)).replace(".", ",") : "", otherItems: !!c.otherItems, notes: c.notes || "", items: (c.items || []).map((i) => ({ ...i })), photos: { ticket: core.photo(snapshot, "checkouts", id, "ticket") } };
+    if (readOnly || !core.canEdit(c)) return showCheckout(c);
+    const state = draft || { shares: c.shares, from: c.from, storeId: c.storeId || "", total: c.total != null ? String(c.total.toFixed(2)).replace(".", ",") : "", otherItems: !!c.otherItems, notes: c.notes || "", items: (c.items || []).map((i) => ({ ...i })), photos: { ticket: core.photo(snapshot, "checkouts", id, "ticket") } };
     const name = (i) => ((core.ref(snapshot.products, i.productId) || {}).name || i.name || "?");
     const form = el("form", { method: "dialog", class: "editor" });
     const sync = () => {
@@ -3486,15 +3540,13 @@
         {},
         el("span", { class: "label" }, name(i)),
         [i.unit, i.notes].filter(Boolean).length > 0 && el("span", { class: "qty" }, [i.unit, i.notes].filter(Boolean).join(" · ")),
-        readOnly
-          ? el("span", { class: "qty" }, String(q).replace(".", ","))
-          : el(
-              "div",
-              { class: "stepper" },
-              el("button", { type: "button", "aria-label": "Moins", onclick: () => setQty(index, q - 1) }, "−"),
-              el("span", {}, String(q).replace(".", ",")),
-              el("button", { type: "button", "aria-label": "Plus", onclick: () => setQty(index, q + 1) }, "+"),
-            ),
+        el(
+          "div",
+          { class: "stepper" },
+          el("button", { type: "button", "aria-label": "Moins", onclick: () => setQty(index, q - 1) }, "−"),
+          el("span", {}, String(q).replace(".", ",")),
+          el("button", { type: "button", "aria-label": "Plus", onclick: () => setQty(index, q + 1) }, "+"),
+        ),
       );
     });
     const free = el("input", { placeholder: "Autre article", "aria-label": "Autre article" });
@@ -3527,6 +3579,7 @@
     };
     const parts = [
       detailBand(bandIcon(), checkoutDay(c)),
+      sharedBy(c),
       c.listName && el("p", { class: "hint" }, `Liste : ${c.listName}`),
       storeField(state.storeId, state.newStore),
       // Total du ticket en couleur d'accent (0.6.21, demande de Greg).
@@ -3536,17 +3589,17 @@
       photoSlot("Photo du ticket", state.photos.ticket, (k) => (state.photos.ticket = k), 0, true, null, { ticket: true }),
       el("h3", { class: "group" }, plural(state.items.length, "article", "articles")),
       el("ul", { class: "items" }, lines),
-      !readOnly && [
-        tonalButton("+ Ajouter des articles du catalogue", browse),
-        el("div", { class: "inline-add" }, free, el("button", { type: "button", onclick: addFree }, "+ Ajouter")),
+      tonalButton("+ Ajouter des articles du catalogue", browse),
+      el("div", { class: "inline-add" }, free, el("button", { type: "button", onclick: addFree }, "+ Ajouter")),
+      shareField(state, "checkout"),
+      // Comptes réglés (0.8.1, demande de Greg) : enregistre, puis verrouille.
+      !c.from && [
+        el("button", { type: "button", class: "wide", onclick: () => ((state.settle = true), form.requestSubmit()) }, svgIcon("lock", 18), " Soldé"),
+        el("p", { class: "hint" }, "Comptes réglés : le ticket n'est plus modifiable, sauf si vous le rouvrez."),
+        el("div", { class: "dialog-actions" }, deleteButton(() => write(() => core.remove(folder, "checkouts", c)))),
       ],
-      !readOnly &&
-        el(
-          "div",
-          { class: "dialog-actions" },
-          deleteButton(() => write(() => core.remove(folder, "checkouts", c))),
-        ),
-      readOnly ? floatingBack() : floatingBar(),
+      receivedActions("checkouts", c, () => $("edit-dialog").close()),
+      floatingBar(),
     ];
     form.append(...parts.flat(Infinity).filter((x) => x != null && x !== false));
     // Icône du magasin choisi.
@@ -3555,20 +3608,22 @@
     paintStore();
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      if (readOnly) return;
       sync();
       $("edit-dialog").close();
       write(async () => {
         const storeId = await storeFromForm(state.storeId, state.newStore);
         // « Autre article » tapé à la main : relié au catalogue, créé au besoin dans le rayon « À compléter » (0.6.16).
-        const items = await core.linkFreeItems(folder, snapshot, state.items.map((i) => core.clean(i)));
-        await core.save(folder, "checkouts", { ...c, storeId, total: parseEuros(state.total), otherItems: state.otherItems, notes: state.notes.trim() || null, items });
+        // Pas pour un ticket reçu : ce n'est pas mon achat.
+        const typed = state.items.map((i) => core.clean(i));
+        const items = c.from ? typed : await core.linkFreeItems(folder, snapshot, typed);
+        await core.save(folder, "checkouts", { ...c, storeId, total: parseEuros(state.total), otherItems: state.otherItems, notes: state.notes.trim() || null, items, shares: state.shares || null, ...(state.settle ? { settledAt: core.now() } : {}) });
         await applyPhotos("checkouts", id, state.photos);
+        if (state.settle) toast("Ticket soldé. Pour le modifier, ouvrez-le et touchez « Rouvrir ».");
       });
     });
     $("edit-dialog").replaceChildren(form);
     // Les valeurs d'ouverture restent celles du passage, même après un nouvel affichage (articles ajoutés…).
-    state.initialSign = guardEditor(form, () => JSON.stringify([state.items, state.photos, state.newStore || ""]), state.initialSign);
+    state.initialSign = guardEditor(form, () => JSON.stringify([state.items, state.photos, state.newStore || "", state.shares || null]), state.initialSign);
     if (!$("edit-dialog").open) $("edit-dialog").showModal();
   }
 
@@ -4022,7 +4077,7 @@
     return el("span", { class: "avs", title: by ? `Vient de ${people[0].name}` : `Partagé avec ${people.map((p) => p.name).join(", ")}` }, (rest ? people.slice(0, 1) : people).map((p) => avatar(p, !!by)), rest);
   }
 
-  const lockMark = () => el("span", { class: "lock-mark", role: "img", "aria-label": "Lecture seule", title: "Lecture seule" }, svgIcon("lock", 24));
+  const lockMark = (label = "Lecture seule") => el("span", { class: "lock-mark", role: "img", "aria-label": label, title: label }, svgIcon("lock", 24));
 
   const joinNames = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} et ${names[names.length - 1]}` : names[0]);
   /** Noms des partages d'une fiche, « Maison, Courses avec Nadia ». */
@@ -4031,13 +4086,13 @@
     return openedShares().filter((s) => ids.includes(s.id)).map((s) => s.name).join(", ") || null;
   }
 
-  /** « Partagée avec Léa et Tom », « Partagée par Léa, lecture seule » ; null sans partage. */
   /** Ma fiche partagée : « Maison (lecture seule), Famille (modification) ». */
   function shareState(obj) {
     if (obj.from) return null;
     const names = openedShares().flatMap((s) => (obj.shares || []).filter((x) => x.id === s.id).map((x) => `${s.name} (${RIGHTS[x.right].toLowerCase()})`));
     return names.join(", ") || null;
   }
+  /** « Partagée avec Léa et Tom », « Partagée par Léa, lecture seule » ; null sans partage. */
   function shareLine(obj) {
     if (obj.from) return `Partagée par ${core.person(snapshot, obj.from.by).name}${core.canEdit(obj) ? "" : ", lecture seule"}`;
     const names = core.sharedWith(snapshot, obj).map((p) => p.name);
@@ -4049,7 +4104,7 @@
   function sharedBy(obj) {
     if (!obj.from) return null;
     const p = core.person(snapshot, obj.from.by);
-    return el("div", { class: "shared-by" }, avatar(p, true, true), el("div", {}, el("strong", {}, `Partagée par ${p.name}`), el("div", { class: "sub" }, `${RIGHTS[obj.from.right]}, à jour ${core.ago(Date.parse(obj.updatedAt))}`)));
+    return el("div", { class: "shared-by" }, avatar(p, true, true), el("div", {}, el("strong", {}, `${obj.at ? "Partagé" : "Partagée"} par ${p.name}`), el("div", { class: "sub" }, `${RIGHTS[obj.from.right]}, à jour ${core.ago(Date.parse(obj.updatedAt))}`)));
   }
 
   /** Personne qui a ajouté un article à la liste, si ce n'est ni moi ni celui qui la partage. */
@@ -4069,19 +4124,26 @@
   }
   async function hideReceived(dir, obj) {
     const set = (hidden) => write(() => folder.saveReceived(obj.id, { hidden }));
-    if (await set(true)) toast(`« ${obj.name} » masquée. Elle reste dans ⋮ → Partage et dossiers.`, false, { label: "Annuler", run: () => set(false) });
+    if (await set(true)) toast(`${dir === "checkouts" ? "Ticket masqué. Il" : `« ${obj.name} » masquée. Elle`} reste dans ⋮ → Partage et dossiers.`, false, { label: "Annuler", run: () => set(false) });
   }
   function receivedActions(dir, obj, close) {
     if (!obj.from || readOnly) return null;
     return el(
       "div",
       { class: "received-actions" },
-      el("button", { type: "button", onclick: () => (close(), keepReceived(dir, obj)) }, "Garder une copie chez moi"),
-      el("button", { type: "button", onclick: () => (close(), hideReceived(dir, obj)) }, dir === "cards" ? "Masquer cette carte" : "Masquer cette liste"),
+      dir !== "checkouts" && el("button", { type: "button", onclick: () => (close(), keepReceived(dir, obj)) }, "Garder une copie chez moi"),
+      el("button", { type: "button", onclick: () => (close(), hideReceived(dir, obj)) }, { cards: "Masquer cette carte", stores: "Masquer cette enseigne", checkouts: "Masquer ce ticket" }[dir]),
     );
   }
 
-  /** « Partager avec », dans la modification d'une carte ou d'une liste : un droit par partage, posé dans `draft.shares`. */
+  /** Ce que permet chaque droit, sous « Partager avec » ; `none` : fiche pas encore partagée. */
+  const SHARE_HINTS = {
+    card: { read: "Lecture seule : les autres peuvent la présenter en caisse, vous seul pouvez la modifier.", edit: "Modification : les autres peuvent aussi la modifier." },
+    list: { read: "Lecture seule : les autres voient la liste, vous seul pouvez la modifier et cocher.", edit: "Modification : les autres peuvent ajouter, cocher et acheter des articles." },
+    store: { read: "Lecture seule : les autres voient l'enseigne, vous seul pouvez la modifier.", edit: "Modification : les autres peuvent aussi la modifier." },
+    checkout: { read: "Lecture seule : les autres voient le montant, les articles et la photo du ticket.", edit: "Modification : les autres peuvent aussi le modifier, tant qu'il n'est pas soldé.", none: "Personne d'autre ne voit ce ticket ni son montant.", add: "Ajoutez un dossier partagé pour le montrer à d'autres personnes." },
+  };
+  /** « Partager avec », dans la modification d'une fiche : un droit par partage, posé dans `draft.shares`. */
   function shareField(draft, kind) {
     if (draft.from || readOnly) return null;
     const box = el("div", { class: "share-field" });
@@ -4107,13 +4169,12 @@
         );
       };
       const right = (draft.shares || []).some((x) => x.right === "edit") ? "edit" : (draft.shares || []).length ? "read" : null;
-      const read = kind === "card" ? "Lecture seule : les autres peuvent la présenter en caisse, vous seul pouvez la modifier." : "Lecture seule : les autres voient la liste, vous seul pouvez la modifier et cocher.";
-      const edit = kind === "card" ? "Modification : les autres peuvent aussi la modifier." : "Modification : les autres peuvent ajouter, cocher et acheter des articles.";
+      const hints = { none: "Personne d'autre ne la voit.", add: "Ajoutez un dossier partagé pour la montrer à d'autres personnes.", ...SHARE_HINTS[kind] };
       fill(
         box,
         el("h3", {}, "Partager avec"),
         rows.length > 0 && el("div", { class: "rows" }, rows.map(row)),
-        el("p", { class: "hint" }, right === "edit" ? edit : right === "read" ? read : rows.length ? "Personne d'autre ne la voit." : "Ajoutez un dossier partagé pour la montrer à d'autres personnes."),
+        el("p", { class: "hint" }, hints[right || (rows.length ? "none" : "add")]),
         !rows.length && el("button", { type: "button", class: "wide", onclick: async () => (await chooseShare()) && paint() }, svgIcon("plus", 18), " Ajouter un dossier partagé"),
       );
     };
@@ -4194,7 +4255,6 @@
     return !!fields && !!fields.name && write(() => share.saveProfile(folder, fields));
   }
 
-  /** Crée un partage dans un dossier vide, ou en rejoint un déjà synchronisé. Renvoie true s'il est ouvert. */
   /**
    * Ajoute un dossier partagé (§ 13.2) : vide, il est préparé ; déjà préparé, il est rejoint. Avec `target` ({ id, name, key? }),
    * change le dossier de ce partage : ce que j'y partage suit dans le nouveau.
@@ -4325,8 +4385,8 @@
               el(
                 "div",
                 { class: "row tile" },
-                icon(h.dir === "cards" ? "card" : "list", { name: h.name }, 32),
-                el("div", { class: "info" }, el("div", { class: "name" }, h.name), el("div", { class: "sub" }, `de ${core.person(snapshot, h.by).name}`)),
+                icon({ cards: "card", stores: "store" }[h.dir] || "list", { name: h.name || "?" }, 32),
+                el("div", { class: "info" }, el("div", { class: "name" }, h.dir === "checkouts" ? `Ticket du ${checkoutDay(h).toLowerCase()}` : h.name), el("div", { class: "sub" }, `de ${core.person(snapshot, h.by).name}`)),
                 el("button", { type: "button", onclick: again(() => write(() => folder.saveReceived(h.id, { hidden: false }))) }, "Afficher"),
               ),
             ),
@@ -4851,7 +4911,7 @@
       for (const path of [...snapshot.photos].sort()) {
         // Photo d'une fiche reçue (0.8.0) : à celui qui la partage de la réduire.
         const owner = path.split("/")[1].slice(0, 36);
-        if (["cards", "stores", "products"].some((dir) => ((o) => o && (o.from || o.foreign))(snapshot[dir].get(owner)))) continue;
+        if (["cards", "stores", "checkouts", "products"].some((dir) => ((o) => o && (o.from || o.foreign))(snapshot[dir].get(owner)))) continue;
         const blob = await folder.readBlob(path);
         if (!blob) continue;
         const bytes = await preparePhoto(blob, sideFor(path));

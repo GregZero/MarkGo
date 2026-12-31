@@ -11,7 +11,7 @@ import java.time.Instant
 object DemoData {
 
     /** [deviceId] : journal où écrire les achats de démonstration (aucun s'il est nul). */
-    /** [shareId] : partage de démonstration où déposer deux cartes et la liste de la semaine (0.8.0). Renvoie l'id de cette liste. */
+    /** [shareId] : partage de démonstration où déposer deux cartes, une enseigne, un ticket et la liste de la semaine. Renvoie l'id de cette liste. */
     fun add(folder: MarkGoFolder, deviceId: String? = null, now: Instant = Timestamps.now(), shareId: String? = null): String {
         fun shares(right: String) = shareId?.let { listOf(ShareRight(it, right)) }
         // Types de magasin et rayons (0.6.11) : ordre du parcours en magasin, rayons liés aux types où on les trouve.
@@ -25,13 +25,13 @@ object DemoData {
         category(CategoryKind.AISLE, "Épicerie", 3, "Alimentation")
         category(CategoryKind.AISLE, "Bricolage", 4, "Bricolage")
 
-        fun store(name: String, color: String?, address: String? = null, type: String? = null) =
-            Store(id = newId(), name = name, address = address, color = color, type = type, createdAt = now, updatedAt = now, demo = true)
+        fun store(name: String, color: String?, address: String? = null, type: String? = null, shares: List<ShareRight>? = null) =
+            Store(id = newId(), name = name, address = address, color = color, type = type, shares = shares, createdAt = now, updatedAt = now, demo = true)
                 .also { folder.saveStore(it) }
 
         val supermarket = store("Supermarché du Centre", "#D32F2F", "12 rue de la Gare", "Alimentation")
         val diy = store("Brico Plus", "#9E9E9E", type = "Bricolage") // gris (0.6.10)
-        val bakery = store("Boulangerie Martin", "#F57C00", type = "Boulangerie")
+        val bakery = store("Boulangerie Martin", "#F57C00", type = "Boulangerie", shares = shares(ShareRight.READ))
 
         fun card(name: String, build: Card.() -> Card) =
             Card(id = newId(), name = name, createdAt = now, updatedAt = now, demo = true).build().also { folder.saveCard(it) }
@@ -108,13 +108,13 @@ object DemoData {
         )
 
         // Passages en caisse (0.6.15) : historique des courses faites, « Derniers achats » et suggestions « À racheter ».
-        fun checkout(daysAgo: Long, store: Store, total: Double?, vararg bought: Pair<Product, Double?>, list: ShoppingList? = null, otherItems: Boolean = false): Checkout {
+        fun checkout(daysAgo: Long, store: Store, total: Double?, vararg bought: Pair<Product, Double?>, list: ShoppingList? = null, otherItems: Boolean = false, more: Checkout.() -> Checkout = { this }): Checkout {
             val at = now.minus(Duration.ofDays(daysAgo)).minus(Duration.ofHours(daysAgo % 5))
             return Checkout(
                 id = newId(), at = at, storeId = store.id, listId = list?.id, listName = list?.name, total = total, otherItems = otherItems,
                 items = bought.map { (p, q) -> CheckoutItem(productId = p.id, name = p.name, quantity = q, unit = p.defaultUnit) },
                 createdAt = at, updatedAt = at, demo = true,
-            ).also { folder.saveCheckout(it) }
+            ).more().also { folder.saveCheckout(it) }
         }
         checkout(60, supermarket, 18.40, coffee to null)
         checkout(30, supermarket, 21.10, coffee to null, otherItems = true)
@@ -122,7 +122,10 @@ object DemoData {
         checkout(21, supermarket, 4.75, milk to 2.0, list = list)
         checkout(14, supermarket, 12.30, milk to 2.0, pasta to null, list = list)
         checkout(9, bakery, 2.10, bread to null)
-        val withTicket = checkout(7, supermarket, 34.75, milk to 2.0, apples to 2.0, list = list, otherItems = true)
+        // Partagé et soldé (0.8.1).
+        val withTicket = checkout(7, supermarket, 34.75, milk to 2.0, apples to 2.0, list = list, otherItems = true) {
+            copy(shares = shares(ShareRight.READ), settledAt = now.minus(Duration.ofDays(6)).takeIf { shareId != null })
+        }
         folder.savePhoto(photoPath(MarkGoFolder.CHECKOUTS, withTicket.id, PhotoSlot.TICKET), java.util.Base64.getDecoder().decode(TICKET_JPEG))
         checkout(6, bakery, 2.10, bread to null)
         checkout(3, bakery, null, bread to null)
@@ -147,8 +150,8 @@ object DemoData {
     const val SHARE_NAME = "Maison (démo)"
 
     /**
-     * Partage de démonstration (0.8.0), identique à celui de la page web : Léa et Tom, une carte et une liste qu'ils
-     * partagent, un article ajouté par Léa à ma liste [weeklyId]. [store] : dossier du partage, déjà créé.
+     * Partage de démonstration (0.8.0), identique à celui de la page web : Léa et Tom, une carte, une liste,
+     * une enseigne et un ticket qu'ils partagent, un article ajouté par Léa à ma liste [weeklyId]. [store] : dossier du partage, déjà créé.
      */
     fun fillShare(store: FolderStore, weeklyId: String, now: Instant = Timestamps.now()) {
         fun at(minutesAgo: Long) = Timestamps.format(now.minus(Duration.ofMinutes(minutesAgo)))
@@ -183,6 +186,9 @@ object DemoData {
         )
         val chocolate = published("products", 200, "name" to "Chocolat pâtissier", "category" to "Épicerie")
         val lemonade = published("products", 200, "name" to "Limonade", "brand" to "Bulle", "category" to "Boissons")
+        val market = published(
+            "stores", 2000, "name" to "Marché couvert", "address" to "Place Verte", "color" to "#6D4C41", "type" to "Alimentation", "right" to ShareRight.READ,
+        )
         val list = published("lists", 90, "name" to "Anniversaire de Tom", "color" to "#C2185B", "iconText" to "Fête", "right" to ShareRight.EDIT)
         fun item(listId: String, minutesAgo: Long, by: String, vararg fields: Pair<String, Any?>) {
             val id = newId()
@@ -191,19 +197,24 @@ object DemoData {
         item(list, 89, lea, "productId" to chocolate, "quantity" to 2)
         item(list, 88, lea, "productId" to lemonade, "quantity" to 3, "checked" to true, "checkedBy" to tom, "checkedAt" to at(40))
         item(list, 87, tom, "name" to "Bougies")
-        item(list, 86, lea, "name" to "Ballons", "checked" to true, "checkedBy" to lea, "checkedAt" to at(30), "checkoutId" to newId(), "boughtBy" to lea, "boughtAt" to at(30))
+        // Ticket partagé par Léa (0.8.1).
+        val bought = Codec.json.parseToJsonElement("""[{"name":"Ballons"},{"name":"Nappe en papier","quantity":2}]""")
+        val paid = published(
+            "checkouts", 30, "at" to at(30), "storeId" to market, "listId" to list, "listName" to "Anniversaire de Tom", "total" to 15.8, "items" to bought, "right" to ShareRight.EDIT,
+        )
+        item(list, 86, lea, "name" to "Ballons", "checked" to true, "checkedBy" to lea, "checkedAt" to at(30), "checkoutId" to paid, "boughtBy" to lea, "boughtAt" to at(30))
         item(weeklyId, 0, lea, "name" to "Tomates grappe", "quantity" to 6)
     }
 
     /** Supprime (logiquement) tous les objets de démonstration encore actifs, et annule leurs achats. */
     fun remove(folder: MarkGoFolder, snapshot: Snapshot, deviceId: String? = null, now: Instant = Timestamps.now()) {
         snapshot.cards.values.filter { it.value.from == null && it.value.demo && !it.value.isDeleted }.forEach { folder.deleteCard(it, now) }
-        snapshot.stores.values.filter { !it.value.foreign && it.value.demo && !it.value.isDeleted }.forEach { folder.deleteStore(it, now) }
+        snapshot.stores.values.filter { it.value.from == null && !it.value.foreign && it.value.demo && !it.value.isDeleted }.forEach { folder.deleteStore(it, now) }
         snapshot.products.values.filter { !it.value.foreign && it.value.demo && !it.value.isDeleted }.forEach { folder.deleteProduct(it, now) }
         snapshot.lists.values.map { it.list }.filter { it.value.from == null && it.value.demo && !it.value.isDeleted }.forEach { folder.deleteList(it, now) }
         snapshot.categories.values.filter { it.value.demo && !it.value.isDeleted }
             .forEach { folder.saveCategory(it.value.copy(deletedAt = now, updatedAt = now), it.raw) }
-        snapshot.checkouts.values.filter { it.value.demo && !it.value.isDeleted }
+        snapshot.checkouts.values.filter { it.value.from == null && it.value.demo && !it.value.isDeleted }
             .forEach { folder.saveCheckout(it.value.copy(deletedAt = now, updatedAt = now), it.raw) }
         snapshot.conflicts.filter { it.device == DEMO_DEVICE }.forEach { folder.deleteConflictCopy(it) }
         if (deviceId != null) {
@@ -214,11 +225,11 @@ object DemoData {
     }
 
     fun hasActive(snapshot: Snapshot): Boolean =
-        snapshot.activeCards().any { it.demo && it.from == null } || snapshot.activeStores().any { it.demo } ||
+        snapshot.activeCards().any { it.demo && it.from == null } || snapshot.activeStores().any { it.demo && it.from == null } ||
             snapshot.activeProducts().any { it.demo } || snapshot.lists.values.any { it.list.value.demo && it.list.value.from == null && !it.list.value.isDeleted } ||
             snapshot.conflicts.any { it.device == DEMO_DEVICE } ||
             snapshot.categories.values.any { it.value.demo && !it.value.isDeleted } ||
-            snapshot.checkouts.values.any { it.value.demo && !it.value.isDeleted }
+            snapshot.checkouts.values.any { it.value.from == null && it.value.demo && !it.value.isDeleted }
 
     /** Appareil Syncthing fictif des copies de conflit de démonstration. */
     const val DEMO_DEVICE = "DEMO000"

@@ -94,6 +94,8 @@ fun StoreDetailScreen(
     onOpenCard: (String) -> Unit,
     onOpenList: (String) -> Unit,
     onOpenCheckout: (String) -> Unit = {},
+    onKeepCopy: () -> Unit = {},
+    onHide: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val recent = snapshot.activeCheckouts().filter { it.storeId == store.id }.take(RECENT_PURCHASES)
@@ -122,7 +124,8 @@ fun StoreDetailScreen(
                     )
                 },
                 actions = {
-                    if (!readOnly) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
+                    if (!store.canEdit) LockMark()
+                    else if (!readOnly) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
                 },
             )
         },
@@ -133,6 +136,9 @@ fun StoreDetailScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = edge, top = edge, end = edge, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(edge),
         ) {
+            SharedByHeader(store.from, store.updatedAt)
+            val fromShare = store.from?.let { shareNames(null, it) }
+            val shareState = shareState(store.shares)
             // Adresse : un appui l'ouvre dans l'application de cartes, ou dans le navigateur si c'est un site web.
             if (wallet) {
                 FieldsPanel(
@@ -140,12 +146,16 @@ fun StoreDetailScreen(
                         infoField(R.string.store_type, store.type),
                         infoField(R.string.store_address, store.address, openAddress),
                         infoField(R.string.store_notes, store.notes),
+                        infoField(R.string.share_field_from, fromShare),
+                        infoField(R.string.share_field_with, shareState),
                     ),
                 )
             } else {
                 store.type?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 InfoField(stringResource(R.string.store_address), store.address, openAddress)
                 InfoField(stringResource(R.string.store_notes), store.notes)
+                InfoField(stringResource(R.string.share_field_from), fromShare)
+                InfoField(stringResource(R.string.share_field_with), shareState)
             }
             if (usual > 0) Text(pluralStringResource(R.plurals.store_products, usual, usual), style = MaterialTheme.typography.bodyMedium, color = if (wallet) MaterialTheme.colorScheme.onSurfaceVariant else androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.padding(horizontal = if (wallet) 4.dp else 0.dp))
             if (cards.isNotEmpty()) {
@@ -189,6 +199,7 @@ fun StoreDetailScreen(
                     RowGroup(recent, 72.dp, divider = {}) { c -> CheckoutRow(snapshot, c, loadPhoto) { onOpenCheckout(c.id) } }
                 }
             }
+            if (store.from != null && !readOnly) ReceivedActions(R.string.share_hide_store, onHide, onKeepCopy)
         }
     }
 }

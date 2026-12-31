@@ -55,7 +55,7 @@ object Categories {
             return Histories.purchases(snapshot, history).mapNotNull { snapshot.product(it.productId)?.aisle }.groupingBy { it }.eachCount()
         }
         val days = history.purchases.filter { it.storeId != null }.distinctBy { it.storeId to Math.floorDiv(it.at.toEpochMilli(), 86_400_000L) }.map { it.storeId }
-        return (days + snapshot.activeCheckouts().map { it.storeId })
+        return (days + snapshot.activeCheckouts().filter { it.from == null }.map { it.storeId })
             .mapNotNull { snapshot.store(it)?.type?.trim()?.ifEmpty { null } }.groupingBy { it }.eachCount()
     }
 
@@ -195,12 +195,15 @@ object Categories {
         }
     }
 
+    /** Ni supprimé, ni venu d'un partage : le type d'une fiche reçue reste celui choisi par la personne qui la partage. */
+    private val Entity.isMine get() = !isDeleted && from == null && !foreign
+
     /** Remplace le nom [old] par [new] (null : retire) dans tous les objets qui le citent. */
     private fun replaceReferences(folder: MarkGoFolder, snapshot: Snapshot, kind: String, old: String, new: String?, now: Instant) {
         if (kind == CategoryKind.STORE_TYPE) {
-            snapshot.stores.values.filter { !it.value.isDeleted && it.value.type == old }
+            snapshot.stores.values.filter { it.value.isMine && it.value.type == old }
                 .forEach { folder.saveStore(it.value.copy(type = new, updatedAt = now), it.raw) }
-            snapshot.cards.values.filter { !it.value.isDeleted && it.value.type == old }
+            snapshot.cards.values.filter { it.value.isMine && it.value.type == old }
                 .forEach { folder.saveCard(it.value.copy(type = new, updatedAt = now), it.raw) }
             // Les rayons liés à ce type suivent.
             snapshot.categories.values.filter { !it.value.isDeleted && it.value.kind == CategoryKind.AISLE && old in it.value.storeTypes.orEmpty() }
@@ -209,7 +212,7 @@ object Categories {
                     folder.saveCategory(s.value.copy(storeTypes = links.takeIf { it.isNotEmpty() }, updatedAt = now), s.raw)
                 }
         } else {
-            snapshot.products.values.filter { !it.value.isDeleted && it.value.aisle == old }
+            snapshot.products.values.filter { it.value.isMine && it.value.aisle == old }
                 .forEach { folder.saveProduct(it.value.copy(category = new, updatedAt = now), it.raw) }
         }
     }

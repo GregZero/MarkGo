@@ -128,10 +128,7 @@ fun CardDetailScreen(
                 }
             }
             if (card.from != null && !readOnly) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onKeepCopy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.share_keep)) }
-                    OutlinedButton(onClick = onHide, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.share_hide_card)) }
-                }
+                ReceivedActions(R.string.share_hide_card, onHide, onKeepCopy)
             }
         }
     }

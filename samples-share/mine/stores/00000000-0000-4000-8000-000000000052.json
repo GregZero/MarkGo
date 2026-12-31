@@ -1,0 +1,14 @@
+{
+  "id": "00000000-0000-4000-8000-000000000052",
+  "name": "Boulangerie du Port",
+  "address": "3 quai Nord",
+  "notes": "Fermée le lundi",
+  "shares": [
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "right": "read"
+    }
+  ],
+  "createdAt": "2026-12-01T08:00:00.000Z",
+  "updatedAt": "2026-12-05T08:00:00.000Z"
+}

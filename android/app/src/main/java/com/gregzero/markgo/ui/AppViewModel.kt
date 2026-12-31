@@ -752,12 +752,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Modification d'un passage en caisse, depuis l'historique ; [ticket] : chemin actuel, clé provisoire ou null. */
-    fun saveCheckout(checkout: Checkout, original: Stored<Checkout>, ticket: String?) {
+    /** [settle] : comptes réglés, le ticket est verrouillé une fois enregistré (0.8.1). */
+    fun saveCheckout(checkout: Checkout, original: Stored<Checkout>, ticket: String?, settle: Boolean = false) {
         val now = Timestamps.now()
         val snapshot = (_state.value.folder as? FolderState.Ready)?.snapshot ?: return
         // « Autre article » tapé à la main : relié au catalogue, créé au besoin dans le rayon « À compléter » (0.6.16).
-        val (items, created) = com.gregzero.markgo.core.linkFreeItems(snapshot, checkout.items, now)
-        val saved = checkout.copy(items = items, updatedAt = now)
+        // Pas pour un ticket reçu : ce n'est pas mon achat.
+        val (items, created) = if (checkout.from != null) checkout.items to emptyList() else com.gregzero.markgo.core.linkFreeItems(snapshot, checkout.items, now)
+        val saved = checkout.copy(items = items, updatedAt = now, settledAt = if (settle) now else checkout.settledAt)
         val ops = photoOps(MarkGoFolder.CHECKOUTS, checkout.id, mapOf(PhotoSlot.TICKET to ticket))
         optimistic(checkoutExit(), { s ->
             s.copy(
@@ -769,7 +771,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             created.forEach { folder!!.saveProduct(it) }
             folder!!.saveCheckout(saved, original.raw)
             ops.write()
+            if (settle) toast(getApplication<Application>().getString(R.string.checkout_settled_done))
         }
+    }
+
+    /** Rouvre un ticket soldé : il redevient modifiable. */
+    fun reopenCheckout(stored: Stored<Checkout>) = io {
+        folder!!.settle(stored, on = false)
+        loadNow()
     }
 
     /** Supprime un passage en caisse (`deletedAt`) : ses achats ne comptent plus. */
@@ -952,7 +961,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Photo d'une fiche reçue (0.8.0) : à celui qui la partage de la réduire.
         fun received(path: String): Boolean {
             val id = path.substringAfter('/').take(36)
-            return snapshot.cards[id]?.value?.from != null || snapshot.stores[id]?.value?.foreign == true || snapshot.products[id]?.value?.foreign == true
+            return snapshot.cards[id]?.value?.from != null || snapshot.stores[id]?.value?.let { it.foreign || it.from != null } == true || snapshot.products[id]?.value?.foreign == true
         }
         for (path in snapshot.photos.filter { !it.endsWith(".${PhotoSlot.TICKET}.jpg") && !received(it) }.sorted()) {
             val bytes = f.readPhoto(path) ?: continue
@@ -1374,18 +1383,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadNow()
     }
 
-    /** Masque ou réaffiche une carte ou une liste reçue, pour moi seul. */
+    /** Masque ou réaffiche une fiche reçue, pour moi seul. */
     fun setHidden(id: String, hidden: Boolean, screen: Screen? = null) = io {
         shared!!.saveReceived(id, "hidden", hidden)
         loadNow(screen)
-        if (hidden) toast(getApplication<Application>().getString(R.string.share_hidden_done))
+        if (hidden) toast(getApplication<Application>().getString(if (screen == Screen.Home(Tab.Purchases)) R.string.share_hidden_ticket else R.string.share_hidden_done))
     }
 
-    /** « Garder une copie chez moi » : carte ou liste reçue ([dir]) copiée dans mon dossier, puis affichée. */
+    /** « Garder une copie chez moi » : carte, enseigne ou liste reçue ([dir]) copiée dans mon dossier, puis affichée. */
     fun keepCopy(dir: String, id: String) = io {
         val f = folder!!
         val copy = f.keepCopy(f.load(), dir, id)
-        loadNow(if (dir == MarkGoFolder.LISTS) Screen.ListView(copy) else Screen.CardDetail(copy))
+        loadNow(
+            when (dir) {
+                MarkGoFolder.LISTS -> Screen.ListView(copy)
+                MarkGoFolder.STORES -> Screen.StoreDetail(copy)
+                else -> Screen.CardDetail(copy)
+            },
+        )
         toast(getApplication<Application>().getString(R.string.share_kept))
     }
 

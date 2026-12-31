@@ -135,6 +135,7 @@ Objet `account` :
 | `iconText` | chaîne | non | Texte court affiché dans l'icône (6 caractères visibles au plus, un emoji compte pour un) ; absent : première lettre du nom, en majuscule (depuis 0.4.3) |
 | `notes` | chaîne | non | Notes libres (horaires, rayons…) |
 | `type` | chaîne | non | Type de magasin (§ 4.6), par son nom (ex. « Alimentation ») (depuis 0.6.11) |
+| `shares` | tableau | non | Partages de l'enseigne (§ 13.3) (depuis 0.8.1) |
 
 ### 4.3 Produit (`products/<id>.json`)
 
@@ -249,6 +250,8 @@ Les listes sont indépendantes des magasins (« courses du lundi », « courses 
 | `otherItems` | booléen | non | Le ticket contient aussi des articles hors liste |
 | `items` | tableau | non | Articles achetés, chacun `{ productId?, name?, quantity?, unit?, notes? }`, mêmes sens qu'au § 4.5 ; `name` est rempli au passage pour rester lisible si le produit disparaît |
 | `notes` | chaîne | non | Remarque libre |
+| `shares` | tableau | non | Partages du ticket (§ 13.3) (depuis 0.8.1) |
+| `settledAt` | horodatage | non | Ticket soldé : comptes réglés, plus modifiable (§ 13.8) (depuis 0.8.1) |
 
 Photo du ticket : `checkouts/<id>.ticket.jpg` (§ 7), en niveaux de gris, côté long 800 px, qualité réduite jusqu'à environ 30 Ko.
 
@@ -428,7 +431,7 @@ Dans les deux cas : une photo (`<dossier>/<id>.<emplacement>.jpg`) est écrite s
 
 ## 13. Partages (depuis 0.8.0)
 
-Chacun garde son dossier MarkGo **privé**. Un **partage** est un autre dossier, synchronisé avec d'autres personnes par le moyen de leur choix, où l'application dépose une **copie** des cartes et des listes partagées. L'application présente le dossier personnel et les partages ouverts comme un seul ; aucun fichier du dossier personnel n'est lu par les autres.
+Chacun garde son dossier MarkGo **privé**. Un **partage** est un autre dossier, synchronisé avec d'autres personnes par le moyen de leur choix, où l'application dépose une **copie** des cartes, listes, enseignes et tickets partagés (enseignes et tickets depuis 0.8.1). L'application présente le dossier personnel et les partages ouverts comme un seul ; aucun fichier du dossier personnel n'est lu par les autres.
 
 Tous ceux qui ont accès au dossier d'un partage voient tout ce qu'il contient. Le droit « lecture seule » est respecté par MarkGo, mais ne protège pas contre une modification des fichiers à la main ; une copie modifiée sans droit est réécrite par la personne qui partage.
 
@@ -453,8 +456,9 @@ S'y ajoutent `createdAt`, `updatedAt` et `demo` (§ 3.1). L'emplacement du dossi
 ├── members/<personId>.json        # une personne : id, name, color?, leftAt? si elle a quitté le partage
 ├── cards/<id>.json                # copie d'une carte, et ses photos
 ├── lists/<listId>/…               # copie d'une liste et de ses articles
+├── checkouts/<id>.json            # copie d'un ticket d'achat, et sa photo (§ 13.8)
 ├── products/<id>.json             # articles du catalogue cités par ces listes (§ 13.4)
-└── stores/<id>.json               # enseignes citées par ces cartes
+└── stores/<id>.json               # enseignes partagées, ou citées par ces cartes et tickets
 ```
 
 - Le dossier choisi **vide** devient un partage (nouvel `id`, `name` repris du nom du dossier, modifiable ensuite) ; s'il contient déjà un `markgo.json` de partage, il est rejoint ; tout autre dossier est refusé. Quand il est choisi pour un partage de `me.json` pas encore ouvert sur cet appareil, un dossier vide reprend l'`id` de ce partage.
@@ -463,7 +467,7 @@ S'y ajoutent `createdAt`, `updatedAt` et `demo` (§ 3.1). L'emplacement du dossi
 
 ### 13.3 Copies
 
-Dans le dossier personnel, une carte ou une `_list.json` partagée porte `shares`, une liste de `{ "id": <partage>, "right": "read" | "edit" }`. Sa copie dans le partage a le même `id` et tous ses champs (y compris inconnus) sauf `shares` et `favorite`, plus :
+Dans le dossier personnel, une carte, une enseigne, un ticket ou une `_list.json` partagés portent `shares`, une liste de `{ "id": <partage>, "right": "read" | "edit" }`. Sa copie dans le partage a le même `id` et tous ses champs (y compris inconnus) sauf `shares` et `favorite`, plus :
 
 | Champ | Type | Description |
 |---|---|---|
@@ -488,10 +492,12 @@ Les conflits Syncthing d'un partage (§ 6.3) sont signalés avec ceux du dossier
 
 ### 13.4 Articles et enseignes cités
 
-Un article cité par une liste partagée, ou l'enseigne d'une carte partagée, est déposé dans le partage avec `sharedBy`, `publishedAt`, ses photos et ces seuls champs :
+Un article cité par une liste partagée, ou l'enseigne d'une carte ou d'un ticket partagés, est déposé dans le partage avec `sharedBy`, `publishedAt`, ses photos et ces seuls champs :
 
 - article : `id`, `name`, `brand`, `barcode`, `category`, `defaultUnit`, `color`, `textColor`, `bgColor`, `createdAt`, `updatedAt`, `demo` ;
 - enseigne : `id`, `name`, `color`, `textColor`, `bgColor`, `iconText`, `type`, `createdAt`, `updatedAt`, `demo`.
+
+Une enseigne **partagée** elle-même est au contraire copiée en entier (adresse et notes comprises), avec `right` : c'est ce champ qui la distingue d'une enseigne seulement citée, et elle apparaît alors dans l'onglet Enseignes des autres.
 
 Seule la personne qui l'a déposé le met à jour. Chez les autres, il sert à afficher la liste ou la carte sans entrer dans leurs onglets Articles et Enseignes, jusqu'à ce qu'ils l'enregistrent : il est alors copié dans leur dossier avec le même `id`.
 
@@ -512,8 +518,18 @@ Dans une liste partagée, un article porte des identifiants de personnes :
 | `boughtBy`, `boughtAt` | L'a payé, et quand ; écrits et retirés avec `checkoutId` |
 | `updatedBy` | Dernière modification (aussi sur `_list.json` et sur une carte partagée) |
 
-Le passage en caisse (`checkouts/`) reste dans le dossier de celui qui paie : les autres voient les articles achetés, par qui et quand, **jamais le montant ni le ticket**. Un article avec `boughtBy` est donc payé même si son `checkoutId` est introuvable. Quand le passage en caisse est mis à la corbeille, celui qui a payé libère ses articles pour tous.
+Le passage en caisse (`checkouts/`) reste dans le dossier de celui qui paie : les autres voient les articles achetés, par qui et quand, **mais ni le montant ni le ticket**, sauf s'il partage ce ticket (§ 13.8). Un article avec `boughtBy` est donc payé même si son `checkoutId` est introuvable. Quand le passage en caisse est mis à la corbeille, celui qui a payé libère ses articles pour tous.
 
 ### 13.7 Préférences sur une fiche reçue (`received/<id>.json`, dossier personnel)
 
-`{ id, favorite?, hidden?, createdAt, updatedAt }` : favorite ou masquée pour moi seul, sans effet chez les autres. « Garder une copie chez moi » crée une nouvelle carte ou liste, avec un autre `id`, sans lien avec l'original.
+`{ id, favorite?, hidden?, createdAt, updatedAt }` : favorite ou masquée pour moi seul, sans effet chez les autres. « Garder une copie chez moi » crée une nouvelle carte, enseigne ou liste, avec un autre `id`, sans lien avec l'original.
+
+### 13.8 Tickets d'achat (depuis 0.8.1)
+
+Un passage en caisse est **privé** tant que la personne qui a payé ne le partage pas (`shares`), même quand la liste d'où il vient est partagée. Une fois partagé, sa copie contient tout : montant, enseigne, articles, notes et photo. Chez les autres, il apparaît dans l'onglet Achats mais n'est pas un de leurs achats : il ne compte ni dans leurs totaux, ni dans leurs suggestions (§ 9).
+
+`settledAt` marque un ticket **soldé** (comptes réglés). Le ticket, partagé ou non, n'est alors plus modifiable par personne :
+
+- seule la personne qui a payé pose `settledAt`, et le retire pour rouvrir le ticket ;
+- la copie d'un ticket soldé porte `right: "read"`, quel que soit le droit donné dans `shares` ; ce droit revient à la réouverture ;
+- une modification arrivée d'une autre personne après le solde est écrasée par l'original (§ 13.3), et un `settledAt` posé par quelqu'un d'autre est ignoré.

@@ -208,7 +208,7 @@ fun CardEditScreen(
                 )
             }
 
-            if (card?.from == null) ShareField(shares, isCard = true) { shares = it }
+            if (card?.from == null) ShareField(shares, ShareKind.CARD) { shares = it }
 
             Row(verticalAlignment = Alignment.Top) {
                 OutlinedTextField(

@@ -2,8 +2,8 @@
  * MarkGo — partages (docs/DATA_FORMAT.md § 13, depuis 0.8.0). Même logique que SharedFolder.kt côté Android.
  *
  * mount(personal, shares) présente le dossier personnel et les partages ouverts sur cet appareil comme un seul dossier :
- * ce que les autres partagent apparaît dans cards/ et lists/ avec un champ `from`, jamais écrit sur le disque. sync() recopie
- * mes cartes et listes partagées vers les partages et rapporte dans mon dossier les changements des autres.
+ * ce que les autres partagent apparaît dans cards/, lists/, stores/ et checkouts/ avec un champ `from`, jamais écrit sur le disque. sync() recopie
+ * mes fiches partagées vers les partages et rapporte dans mon dossier les changements des autres.
  */
 (function (root) {
   "use strict";
@@ -11,11 +11,15 @@
   const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
   const JSON_NAME_RE = new RegExp(`^(${UUID})\\.json$`);
   const PHOTO_NAME_RE = new RegExp(`^(${UUID})\\.([a-z]+)\\.jpg$`);
-  const PATH_RE = new RegExp(`^(cards|stores|products|lists)/(${UUID})(?:\\.|/|$)`);
-  const RECORD_RE = new RegExp(`^(?:cards/(${UUID})|lists/(${UUID})/(_list|${UUID}))\\.json$`);
+  const PATH_RE = new RegExp(`^(cards|stores|products|lists|checkouts)/(${UUID})(?:\\.|/|$)`);
+  const RECORD_RE = new RegExp(`^(?:(?:cards|stores|checkouts)/(${UUID})|lists/(${UUID})/(_list|${UUID}))\\.json$`);
   const CONFLICT_RE = /\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+/;
+  /** Dossiers dont chaque fiche se partage : un fichier par fiche, ou un dossier par liste. */
+  const SHARED_DIRS = ["cards", "stores", "checkouts", "lists"];
   const SCHEMA_VERSION = 2;
   const READ_ONLY = "Partagé en lecture seule : seule la personne qui partage peut le modifier.";
+
+  const SETTLED = "Ce ticket est soldé : seule la personne qui a payé peut le rouvrir.";
 
   /** Champs propres à la copie déposée dans un partage, et champs qui restent dans le dossier personnel (§ 13.3). */
   const COPY_FIELDS = ["sharedBy", "right", "publishedAt", "from", "foreign"];
@@ -113,7 +117,7 @@
   function mount(personalFolder, mounted) {
     const own = memo(personalFolder);
     let shares = mounted.map(({ key, folder, id, name }) => ({ key, id, name: name || folder.name, folder: memo(folder), members: new Map(), sent: 0, received: 0, error: null }));
-    /** id d'une carte ou d'une liste reçue → { dir, share, right, by, state }. */
+    /** id d'une fiche reçue → { dir, share, right, by, state }. */
     let received = new Map();
     /** « products/<id> » d'un article ou d'une enseigne qui n'existe que dans un partage → partage. */
     let foreign = new Map();
@@ -172,11 +176,13 @@
      * `extra(target)` : champs ajoutés à la copie. Renvoie la fiche personnelle à jour.
      */
     async function syncRecord(path, mine, targets, extra, { dir = null, id = null, name = null } = {}) {
+      // Un ticket soldé n'est plus modifiable par les autres, quel que soit leur droit (§ 13.8).
+      const canEdit = (t) => t.right === "edit" && !(mine && mine.settledAt);
       const copies = await Promise.all(targets.map((t) => t.share.folder.json(path)));
       let best = null;
       targets.forEach((t, i) => {
         const c = copies[i];
-        if (!c || t.right !== "edit" || !isForeign(c) || (mine ? time(c.updatedAt) <= time(mine.updatedAt) : c.deletedAt)) return;
+        if (!c || !canEdit(t) || !isForeign(c) || (mine ? time(c.updatedAt) <= time(mine.updatedAt) : c.deletedAt)) return;
         if (!best || time(c.updatedAt) > time(best.copy.updatedAt)) best = { copy: c, share: t.share };
       });
       if (best) {
@@ -190,7 +196,8 @@
         if (dir) await copyPhotos(best.share.folder, own, dir, id);
       }
       for (let i = 0; i < targets.length; i++) {
-        const { share, right } = targets[i];
+        const { share } = targets[i];
+        const right = canEdit(targets[i]) ? "edit" : "read";
         const c = copies[i];
         if (share.readOnly) continue;
         if (!mine) {
@@ -219,17 +226,20 @@
 
     const targetsOf = (obj) => (obj.deletedAt || !Array.isArray(obj.shares) ? [] : obj.shares.map((s) => ({ share: shares.find((x) => !x.error && x.id === s.id), right: s.right })).filter((t) => t.share));
 
-    async function syncCards(byShare, linked) {
-      const mine = await readAll(own, "cards");
+    /** Cartes, enseignes ou tickets d'achat : une fiche par fichier, avec ses photos. */
+    async function syncDir(dir, byShare, linked) {
+      const mine = await readAll(own, dir);
       for (const [id, card] of mine) {
-        const path = `cards/${id}.json`;
+        const path = `${dir}/${id}.json`;
         const targets = targetsOf(card);
         for (const share of byShare.keys()) {
-          const copy = byShare.get(share).cards.get(id);
-          if (copy && !copy.deletedAt && copy.sharedBy === me.id && !share.readOnly && !targets.some((t) => t.share === share) && time(card.updatedAt) > time(copy.publishedAt)) await withdraw(share, path, copy, card, "cards", id);
+          const copy = byShare.get(share)[dir].get(id);
+          // Enseigne seulement citée par une carte ou un ticket (§ 13.4) : pas un partage arrêté.
+          if (dir === "stores" && copy && !copy.right) continue;
+          if (copy && !copy.deletedAt && copy.sharedBy === me.id && !share.readOnly && !targets.some((t) => t.share === share) && time(card.updatedAt) > time(copy.publishedAt)) await withdraw(share, path, copy, card, dir, id);
         }
         if (!targets.length) continue;
-        const current = await syncRecord(path, card, targets, (t) => ({ sharedBy: me.id, right: t.right }), { dir: "cards", id });
+        const current = await syncRecord(path, card, targets, (t) => ({ sharedBy: me.id, right: t.right }), { dir, id });
         for (const t of targets) {
           t.share.sent++;
           if (current.storeId) linked(t.share, "stores", current.storeId);
@@ -291,7 +301,7 @@
       if (share.readOnly) return;
       const path = `${dir}/${id}.json`;
       const obj = await own.json(path);
-      if (!obj || obj.deletedAt) return;
+      if (!obj || obj.deletedAt || targetsOf(obj).some((t) => t.share === share)) return; // déjà partagée en entier
       const copy = await share.folder.json(path);
       if (copy && !copy.deletedAt && (copy.sharedBy !== me.id || time(obj.updatedAt) <= time(copy.publishedAt))) {
         if (copy.sharedBy === me.id && Date.now() - time(obj.updatedAt) < PHOTO_DELAY) await copyPhotos(own, share.folder, dir, id);
@@ -318,8 +328,8 @@
         await share.folder.writeText(`members/${me.id}.json`, encode(written));
         share.members.set(me.id, written);
       }
-      const [cards, lists] = await Promise.all([readAll(share.folder, "cards"), readLists(share.folder)]);
-      return { cards, lists };
+      const all = await Promise.all(SHARED_DIRS.map((dir) => (dir === "lists" ? readLists(share.folder) : readAll(share.folder, dir))));
+      return Object.fromEntries(SHARED_DIRS.map((dir, i) => [dir, all[i]]));
     }
 
     async function doSync() {
@@ -339,25 +349,26 @@
         const wanted = new Map();
         const linked = (share, dir, id) => wanted.set(`${share.key} ${dir}/${id}`, [share, dir, id]);
         const voided = new Map([...(await readAll(own, "checkouts"))].filter(([, c]) => c.deletedAt).map(([id, c]) => [id, c.deletedAt]));
-        const myCards = await syncCards(byShare, linked);
-        const myLists = await syncLists(byShare, linked, voided);
+        const mine = {};
+        for (const dir of SHARED_DIRS) mine[dir] = dir === "lists" ? await syncLists(byShare, linked, voided) : await syncDir(dir, byShare, linked);
         // Ce que les autres partagent : une fiche partagée deux fois est prise là où j'ai le plus de droits.
         for (const [share, content] of byShare) {
-          for (const dir of ["cards", "lists"]) {
+          for (const dir of SHARED_DIRS) {
             for (const [id, copy] of content[dir]) {
-              if (copy.deletedAt || !copy.sharedBy || copy.sharedBy === me.id || (dir === "cards" ? myCards : myLists).has(id)) continue;
-              const right = copy.right === "edit" && !share.readOnly ? "edit" : "read";
+              if (copy.deletedAt || !copy.sharedBy || copy.sharedBy === me.id || mine[dir].has(id)) continue;
+              if (dir === "stores" && !copy.right) continue; // seulement citée (§ 13.4)
+              const right = copy.right === "edit" && !share.readOnly && !copy.settledAt ? "edit" : "read";
               const old = nextReceived.get(id);
               if (old && (old.right === "edit" || right === "read")) continue;
-              nextReceived.set(id, { dir, share, right, by: copy.sharedBy, name: copy.name, state: (await own.json(`received/${id}.json`)) || {} });
+              nextReceived.set(id, { dir, share, right, by: copy.sharedBy, name: copy.name, at: copy.at, state: (await own.json(`received/${id}.json`)) || {} });
             }
           }
         }
         for (const [id, r] of nextReceived) {
           r.share.received++;
           if (r.right !== "edit") continue;
-          if (r.dir === "cards") {
-            const card = await r.share.folder.json(`cards/${id}.json`);
+          if (r.dir !== "lists") {
+            const card = await r.share.folder.json(`${r.dir}/${id}.json`);
             if (card.storeId) linked(r.share, "stores", card.storeId);
             continue;
           }
@@ -371,7 +382,7 @@
         for (const dir of ["products", "stores"]) {
           const mine = new Set(await ids(own, dir));
           for (const share of byShare.keys()) {
-            for (const [id, obj] of await readAll(share.folder, dir)) if (!mine.has(id) && !obj.deletedAt && !nextForeign.has(`${dir}/${id}`)) nextForeign.set(`${dir}/${id}`, share);
+            for (const [id, obj] of await readAll(share.folder, dir)) if (!mine.has(id) && !obj.deletedAt && !(dir === "stores" && visible(nextReceived.get(id))) && !nextForeign.has(`${dir}/${id}`)) nextForeign.set(`${dir}/${id}`, share);
           }
         }
       }
@@ -384,7 +395,8 @@
     function shareOf(path) {
       const m = PATH_RE.exec(path);
       if (!m) return null;
-      if (m[1] === "cards" || m[1] === "lists") return received.has(m[2]) ? received.get(m[2]) : null;
+      // Une enseigne masquée reste citée par ses cartes et ses tickets.
+      if (SHARED_DIRS.includes(m[1]) && received.has(m[2]) && !(m[1] === "stores" && !visible(received.get(m[2])))) return received.get(m[2]);
       return foreign.has(`${m[1]}/${m[2]}`) ? { share: foreign.get(`${m[1]}/${m[2]}`), right: "read", linked: true } : null;
     }
     const source = (path) => {
@@ -394,7 +406,7 @@
 
     async function list(dir) {
       const m = PATH_RE.exec(dir);
-      if (m && received.has(m[2])) {
+      if (m && m[1] === "lists" && received.has(m[2])) {
         // Articles supprimés d'une liste reçue et copies de conflit : pas dans ma corbeille ni parmi mes fiches.
         const { share } = received.get(m[2]);
         const entries = (await share.folder.list(dir)).filter((e) => !CONFLICT_RE.test(e.name));
@@ -402,13 +414,13 @@
         return entries.filter((e, i) => keep[i]);
       }
       const entries = await own.list(dir);
-      if (!shares.length || !["cards", "lists", "products", "stores"].includes(dir)) return entries;
+      if (!shares.length || ![...SHARED_DIRS, "products"].includes(dir)) return entries;
       const added = [];
       for (const share of shares) {
         if (share.error) continue;
         for (const e of await share.folder.list(dir)) {
           const id = e.name.slice(0, 36);
-          const from = dir === "cards" || dir === "lists" ? visible(received.get(id)) && received.get(id).share : foreign.get(`${dir}/${id}`);
+          const from = SHARED_DIRS.includes(dir) && visible(received.get(id)) ? received.get(id).share : foreign.get(`${dir}/${id}`);
           if (from === share && !CONFLICT_RE.test(e.name)) added.push(e);
         }
       }
@@ -423,10 +435,10 @@
       if (!obj) return text;
       if (r.linked) return encode({ ...obj, foreign: true });
       if (r.dir === "cards") return encode({ ...without(obj, ["favorite"]), ...(r.state.favorite ? { favorite: true } : {}), from: { share: r.share.id, by: r.by, right: r.right } });
-      return path.endsWith("/_list.json") ? encode({ ...obj, from: { share: r.share.id, by: r.by, right: r.right } }) : text;
+      return r.dir !== "lists" || path.endsWith("/_list.json") ? encode({ ...obj, from: { share: r.share.id, by: r.by, right: r.right } }) : text;
     }
 
-    /** Note ce que je préfère pour une carte ou une liste reçue (favori, masquée), dans mon dossier (§ 13.7). */
+    /** Note ce que je préfère pour une fiche reçue (favori, masquée), dans mon dossier (§ 13.7). */
     async function saveReceived(id, fields) {
       const path = `received/${id}.json`;
       const t = now();
@@ -487,7 +499,8 @@
         };
         if (same(content(obj), content(prev))) return;
       }
-      if (r.right !== "edit") throw new Error(READ_ONLY);
+      if (prev && prev.settledAt) throw new Error(SETTLED);
+      if (r.right !== "edit" || obj.settledAt) throw new Error(READ_ONLY);
       await r.share.folder.writeText(path, encode(stamp(obj, prev, isItem)));
     }
 
@@ -532,7 +545,7 @@
             key: s.key, id: s.id || null, name: s.name, color: s.color || null, readOnly: !!s.readOnly, error: s.error, left: !!s.left, sent: s.sent, received: s.received,
             members: [...s.members.values()].filter((m) => !m.leftAt).map((m) => m.id),
           })),
-          hidden: [...received].filter(([, r]) => r.state.hidden).map(([id, r]) => ({ id, dir: r.dir, name: r.name, by: r.by })),
+          hidden: [...received].filter(([, r]) => r.state.hidden).map(([id, r]) => ({ id, dir: r.dir, name: r.name, at: r.at, by: r.by })),
         };
       },
       /** Dossier d'un partage ouvert, par clé d'appareil ou par id. */
@@ -542,7 +555,7 @@
         const out = [];
         for (const s of shares) {
           if (s.error) continue;
-          const dirs = ["cards", ...(await listIds(s.folder)).map((id) => `lists/${id}`)];
+          const dirs = [...SHARED_DIRS.filter((d) => d !== "lists"), ...(await listIds(s.folder)).map((id) => `lists/${id}`)];
           for (const dir of dirs) {
             for (const e of await s.folder.list(dir)) {
               if (!CONFLICT_RE.test(e.name) || !e.name.endsWith(".json")) continue;
@@ -561,7 +574,7 @@
 
   /**
    * Quitte un partage (§ 13.5) : mes copies y disparaissent et je n'en suis plus membre. Avec `to` ({ id, name }), change ce
-   * partage de dossier : mes cartes et mes listes gardent leur droit, dans le nouveau. Marche aussi si l'ancien est inaccessible.
+   * partage de dossier : mes fiches gardent leur droit, dans le nouveau. Marche aussi si l'ancien est inaccessible.
    */
   async function leaveShare(folder, shareId, to = null) {
     const personal = folder.personal;
@@ -575,7 +588,7 @@
       if (to && !left.some((s) => s.id === to.id)) left.push({ ...old, id: to.id });
       await personal.writeText(path, encode({ ...without(obj, ["shares"]), ...(left.length ? { shares: left } : {}), updatedAt: now() }));
     };
-    for (const e of await personal.list("cards")) if (JSON_NAME_RE.test(e.name)) await drop(`cards/${e.name}`);
+    for (const dir of ["cards", "stores", "checkouts"]) for (const e of await personal.list(dir)) if (JSON_NAME_RE.test(e.name)) await drop(`${dir}/${e.name}`);
     for (const e of await personal.list("lists")) if (e.isDirectory) await drop(`lists/${e.name}/_list.json`);
     await folder.sync();
     if (info && !info.error && !info.readOnly) {

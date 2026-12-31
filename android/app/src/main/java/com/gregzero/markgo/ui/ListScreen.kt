@@ -404,12 +404,12 @@ fun ListScreen(
                 }
                 itemsIndexed(shownPaid, key = { _, it -> it.id }) { i, item ->
                     val c = snapshot.checkout(item.checkoutId)
-                    // Acheté par quelqu'un d'autre (0.8.0) : son passage en caisse reste dans son dossier.
+                    // Acheté par quelqu'un d'autre (0.8.0) : son ticket ne s'ouvre que si cette personne le partage (0.8.1).
                     val buyer = item.boughtBy?.takeUnless { it == snapshot.sharing.me?.id }
                     val link = if (buyer != null) {
                         val day = item.boughtAt?.let { BOUGHT_FORMAT.format(it.atZone(java.time.ZoneId.systemDefault())) }
                         val who = snapshot.person(buyer).name
-                        (if (day != null) stringResource(R.string.list_bought_on_by, day, who) else stringResource(R.string.list_bought_by, who)) to null
+                        (if (day != null) stringResource(R.string.list_bought_on_by, day, who) else stringResource(R.string.list_bought_by, who)) to c?.let { cc -> { actions.onOpenCheckout(cc.id) } }
                     } else c?.let { cc ->
                         val text = listOfNotNull(stringResource(R.string.list_paid_on, PAID_FORMAT.format(cc.at.atZone(java.time.ZoneId.systemDefault()))), snapshot.store(cc.storeId)?.name).joinToString(" · ")
                         text to { actions.onOpenCheckout(cc.id) }
@@ -922,7 +922,7 @@ fun ListEditDialog(list: ShoppingList?, onDismiss: () -> Unit, onSave: (ListEdit
                     textColor = it.textColor
                     bgColor = it.bgColor
                 }
-                if (list?.from == null) ShareField(shares, isCard = false) { shares = it }
+                if (list?.from == null) ShareField(shares, ShareKind.LIST) { shares = it }
             }
         },
         confirmButton = {

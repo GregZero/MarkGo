@@ -137,7 +137,8 @@ object Histories {
      * actifs (§ 4.7), triés par date.
      */
     fun purchases(snapshot: Snapshot, history: History): List<Purchase> {
-        val fromCheckouts = snapshot.checkouts.values.active().flatMap { c ->
+        // Les tickets reçus d'un partage ne sont pas mes achats (§ 13.8).
+        val fromCheckouts = snapshot.checkouts.values.active().filter { it.from == null }.flatMap { c ->
             c.items.mapIndexed { i, item ->
                 Purchase("${c.id}:$i", c.at, item.productId, item.name, item.quantity, c.storeId, c.listId, null, c.demo, c.id)
             }

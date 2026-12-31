@@ -222,8 +222,8 @@ internal fun Avatars(badge: ShareBadge, modifier: Modifier = Modifier, ring: Col
 
 /** Cadenas de la barre du haut d'une fiche reçue en lecture seule. */
 @Composable
-internal fun LockMark() {
-    Icon(painterResource(R.drawable.ic_lock), stringResource(R.string.share_right_read), Modifier.padding(horizontal = 12.dp).size(22.dp))
+internal fun LockMark(label: Int = R.string.share_right_read) {
+    Icon(painterResource(R.drawable.ic_lock), stringResource(label), Modifier.padding(horizontal = 12.dp).size(22.dp))
 }
 
 // --- Fiches ---
@@ -265,7 +265,7 @@ internal fun shareLine(shares: List<ShareRight>?, from: Origin?): String? {
 
 /** Haut d'une fiche reçue : qui la partage, le droit et la date. */
 @Composable
-internal fun SharedByHeader(from: Origin?, updatedAt: Instant?) {
+internal fun SharedByHeader(from: Origin?, updatedAt: Instant?, line: Int = R.string.share_line_by) {
     val snapshot = LocalSharing.current.snapshot
     if (from == null || snapshot == null) return
     val person = snapshot.person(from.by)
@@ -273,9 +273,18 @@ internal fun SharedByHeader(from: Origin?, updatedAt: Instant?) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Avatar(person, full = true, size = 38.dp, ring = null)
         Column {
-            Text(stringResource(R.string.share_line_by, person.name), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(line, person.name), style = MaterialTheme.typography.titleSmall)
             Hint(updatedAt?.let { stringResource(R.string.share_state, right, Display.ago(it)) } ?: right)
         }
+    }
+}
+
+/** Bas d'une fiche reçue : en garder une copie, la masquer. */
+@Composable
+internal fun ReceivedActions(hide: Int, onHide: () -> Unit, onKeepCopy: (() -> Unit)? = null) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (onKeepCopy != null) OutlinedButton(onClick = onKeepCopy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.share_keep)) }
+        OutlinedButton(onClick = onHide, modifier = Modifier.fillMaxWidth()) { Text(stringResource(hide)) }
     }
 }
 
@@ -293,9 +302,17 @@ internal fun itemAuthor(snapshot: Snapshot, owner: String?, item: com.gregzero.m
 
 internal val SharesSaver = listSaver<List<ShareRight>, String>(save = { l -> l.flatMap { listOf(it.id, it.right) } }, restore = { l -> l.chunked(2).map { ShareRight(it[0], it[1]) } })
 
+/** Sous « Partager avec » : ce que permet chaque droit, puis sans partage, et sans dossier partagé. */
+internal enum class ShareKind(val read: Int, val edit: Int, val none: Int = R.string.share_hint_none, val noShare: Int = R.string.share_hint_no_share) {
+    CARD(R.string.share_hint_card_read, R.string.share_hint_card_edit),
+    LIST(R.string.share_hint_list_read, R.string.share_hint_list_edit),
+    STORE(R.string.share_hint_store_read, R.string.share_hint_card_edit),
+    TICKET(R.string.share_hint_ticket_read, R.string.share_hint_ticket_edit, R.string.share_hint_ticket_none, R.string.share_hint_ticket_no_share),
+}
+
 /** « Partager avec » : un droit par partage ouvert. Un partage fermé sur cet appareil garde le sien. */
 @Composable
-internal fun ShareField(shares: List<ShareRight>, isCard: Boolean, onChange: (List<ShareRight>) -> Unit) {
+internal fun ShareField(shares: List<ShareRight>, kind: ShareKind, onChange: (List<ShareRight>) -> Unit) {
     val scope = LocalSharing.current
     val snapshot = scope.snapshot ?: return
     if (scope.readOnly) return
@@ -324,10 +341,10 @@ internal fun ShareField(shares: List<ShareRight>, isCard: Boolean, onChange: (Li
         Hint(
             stringResource(
                 when {
-                    shares.any { it.right == ShareRight.EDIT } -> if (isCard) R.string.share_hint_card_edit else R.string.share_hint_list_edit
-                    shares.isNotEmpty() -> if (isCard) R.string.share_hint_card_read else R.string.share_hint_list_read
-                    rows.isNotEmpty() -> R.string.share_hint_none
-                    else -> R.string.share_hint_no_share
+                    shares.any { it.right == ShareRight.EDIT } -> kind.edit
+                    shares.isNotEmpty() -> kind.read
+                    rows.isNotEmpty() -> kind.none
+                    else -> kind.noShare
                 },
             ),
         )
@@ -413,9 +430,14 @@ internal fun SharesScreen(
             if (sharing.hidden.isNotEmpty()) {
                 GroupHeader(stringResource(R.string.shares_hidden, sharing.hidden.size), start = 0.dp, first = false)
                 RowGroup(sharing.hidden, inset = 66.dp) { h ->
+                    val shape = when (h.dir) {
+                        MarkGoFolder.CARDS -> IconShape.Card
+                        MarkGoFolder.STORES -> IconShape.Store
+                        else -> IconShape.List
+                    }
                     Place(
-                        h.name, listOf(stringResource(R.string.share_from, snapshot.person(h.by).name)),
-                        icon = { OutlineIcon(if (h.dir == MarkGoFolder.CARDS) IconShape.Card else IconShape.List, iconLabel(h.name, null), null, height = 32.dp) },
+                        h.at?.let { stringResource(R.string.share_ticket_of, ticketDay(Instant.parse(it)).lowercase()) } ?: h.name, listOf(stringResource(R.string.share_from, snapshot.person(h.by).name)),
+                        icon = { OutlineIcon(shape, iconLabel(h.name, null), null, height = 32.dp) },
                         trailing = if (readOnly) null else ({ TextButton(onClick = { onShow(h.id) }) { Text(stringResource(R.string.shares_show)) } }),
                     )
                 }

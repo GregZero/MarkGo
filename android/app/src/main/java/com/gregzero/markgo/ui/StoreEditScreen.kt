@@ -54,6 +54,7 @@ fun StoreEditScreen(
     var iconText by rememberSaveable { mutableStateOf(store?.iconText ?: "") }
     var type by rememberSaveable { mutableStateOf(store?.type ?: "") }
     var iconPhoto by rememberSaveable { mutableStateOf(photos[PhotoSlot.ICON]) }
+    var shares by rememberSaveable(stateSaver = SharesSaver) { mutableStateOf(store?.shares.orEmpty()) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
@@ -74,6 +75,7 @@ fun StoreEditScreen(
                 bgColor = bgColor,
                 iconText = iconText.trim().ifEmpty { null },
                 type = type.trim().ifEmpty { null },
+                shares = shares.ifEmpty { null },
             ),
             original,
             mapOf(PhotoSlot.ICON to iconPhoto),
@@ -81,8 +83,8 @@ fun StoreEditScreen(
     }
 
     // Valeurs à l'ouverture, pour avertir en quittant sans enregistrer (0.6.16).
-    val initialFields = remember { listOf<Any?>(name, address, notes, color, textColor, bgColor, iconText, type, iconPhoto) }
-    val dirty = listOf<Any?>(name, address, notes, color, textColor, bgColor, iconText, type, iconPhoto) != initialFields
+    val initialFields = remember { listOf<Any?>(name, address, notes, color, textColor, bgColor, iconText, type, iconPhoto, shares) }
+    val dirty = listOf<Any?>(name, address, notes, color, textColor, bgColor, iconText, type, iconPhoto, shares) != initialFields
     val back = leaveGuard(dirty, ::save, onBack)
 
     Scaffold(
@@ -94,7 +96,7 @@ fun StoreEditScreen(
                     EntityIcon(IconShape.Store, name.ifBlank { "?" }, color, textColor, iconText, iconPhoto, loadPhoto, height = 40.dp, bgColor = bgColor)
                 },
                 actions = {
-                    if (original != null) {
+                    if (original != null && store?.from == null) {
                         IconButton(onClick = { confirmDelete = true }) {
                             IconRes(R.drawable.ic_delete, stringResource(R.string.action_delete))
                         }
@@ -144,6 +146,7 @@ fun StoreEditScreen(
                 minLines = 3,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (store?.from == null) ShareField(shares, ShareKind.STORE) { shares = it }
         }
     }
 

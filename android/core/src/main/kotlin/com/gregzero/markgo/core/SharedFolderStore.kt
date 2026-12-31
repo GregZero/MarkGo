@@ -24,13 +24,13 @@ data class ShareInfo(
     /** Partage que mon dossier ne connaît pas ou plus, quitté depuis un autre appareil : à rejoindre ou à oublier ici. */
     val left: Boolean = false,
     val members: List<String> = emptyList(),
-    /** Cartes et listes que j'y partage, et que j'en reçois. */
+    /** Fiches que j'y partage, et que j'en reçois. */
     val sent: Int = 0,
     val received: Int = 0,
 )
 
-/** Carte ou liste reçue que j'ai masquée (§ 13.7). */
-data class HiddenItem(val id: String, val dir: String, val name: String, val by: String)
+/** Fiche reçue que j'ai masquée (§ 13.7) ; [at] : date d'un ticket, qui n'a pas de nom. */
+data class HiddenItem(val id: String, val dir: String, val name: String, val by: String, val at: String? = null)
 
 /** État des partages, pour l'affichage. */
 data class Sharing(
@@ -52,6 +52,9 @@ sealed interface ShareStatus {
     data class Ready(val id: String, val name: String, val color: String?, val readOnly: Boolean) : ShareStatus
 }
 
+/** Ticket soldé par la personne qui a payé (§ 13.8). */
+class SettledException : Exception("Ce ticket est soldé : seule la personne qui a payé peut le rouvrir.")
+
 class ShareReadOnlyException : Exception("Partagé en lecture seule : seule la personne qui partage peut le modifier.")
 
 internal fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
@@ -60,8 +63,8 @@ internal fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitiv
  * Partages (docs/DATA_FORMAT.md § 13, depuis 0.8.0). Même logique que `web/js/share.js`, vérifiée sur `samples-share/`.
  *
  * Présente le dossier [personal] et les partages ouverts ([mounted] : clé → dossier) comme un seul [FolderStore] : ce que les
- * autres partagent apparaît dans `cards/` et `lists/` avec un champ `from`, jamais écrit. [sync], à appeler avant chaque
- * lecture, recopie mes cartes et listes partagées vers les partages et rapporte chez moi les changements des autres.
+ * autres partagent apparaît dans `cards/`, `lists/`, `stores/` et `checkouts/` avec un champ `from`, jamais écrit. [sync], à appeler avant chaque
+ * lecture, recopie mes fiches partagées vers les partages et rapporte chez moi les changements des autres.
  */
 class SharedFolderStore(
     val personal: FolderStore,
@@ -81,7 +84,7 @@ class SharedFolderStore(
         var received = 0
     }
 
-    private class Received(val dir: String, val share: Share, val right: String, val by: String, val name: String, var state: JsonObject) {
+    private class Received(val dir: String, val share: Share, val right: String, val by: String, val name: String, val at: String?, var state: JsonObject) {
         val hidden get() = state.flag("hidden")
         val canEdit get() = right == ShareRight.EDIT
     }
@@ -90,13 +93,12 @@ class SharedFolderStore(
         val canEdit get() = right == ShareRight.EDIT
     }
 
-    private class Content(val cards: Map<String, JsonObject>, val lists: Map<String, JsonObject>)
 
     private val shares = mounted.map { (key, store) -> Share(key, store, known[key]?.second ?: "Partage").apply { id = known[key]?.first } }
     private var me: JsonObject? = null
     private val myId: String? get() = me?.text("id")
 
-    /** Cartes et listes reçues, par id. */
+    /** Fiches reçues, par id. */
     private var received: Map<String, Received> = emptyMap()
 
     /** `products/<id>` ou `stores/<id>` qui n'existe que dans un partage. */
@@ -162,10 +164,12 @@ class SharedFolderStore(
         dir: String? = null, id: String? = null, name: ((JsonObject, Share) -> String?)? = null,
     ): JsonObject? {
         var current = mine
+        // Un ticket soldé n'est plus modifiable par les autres, quel que soit leur droit (§ 13.8).
+        fun canEdit(t: Target) = t.canEdit && mine?.has("settledAt") != true
         val copies = targets.map { it.share.store.json(path) }
         val best = targets.zip(copies)
             .mapNotNull { (t, c) -> c?.let { t to it } }
-            .filter { (t, c) -> t.canEdit && isForeign(c) && if (mine != null) time(c, "updatedAt") > time(mine, "updatedAt") else !c.has("deletedAt") }
+            .filter { (t, c) -> canEdit(t) && isForeign(c) && if (mine != null) time(c, "updatedAt") > time(mine, "updatedAt") else !c.has("deletedAt") }
             .maxByOrNull { (_, c) -> time(c, "updatedAt") }
         if (best != null) {
             val (target, copy) = best
@@ -180,11 +184,11 @@ class SharedFolderStore(
             if (t.share.readOnly) continue
             if (current == null) {
                 // Fiche ajoutée par quelqu'un dans une liste en lecture seule : retirée.
-                if (c != null && !t.canEdit && !c.has("publishedAt")) store.delete(path)
+                if (c != null && !canEdit(t) && !c.has("publishedAt")) store.delete(path)
                 continue
             }
             val altered = c != null && isForeign(c)
-            if (c == null || time(current, "updatedAt") > time(c, "updatedAt") || (altered && !t.canEdit)) {
+            if (c == null || time(current, "updatedAt") > time(c, "updatedAt") || (altered && !canEdit(t))) {
                 store.write(path, toCopy(current, extra(t)))
                 if (dir != null) copyPhotos(personal, store, dir, id!!)
             } else if (dir != null && c.text("updatedAt") == current.text("updatedAt") && isRecent(current)) {
@@ -218,14 +222,20 @@ class SharedFolderStore(
 
     private fun origin(t: Target) = mapOf("sharedBy" to myId!!, "right" to t.right)
 
-    private fun syncCards(content: Map<Share, Content>, linked: (Share, String, String) -> Unit): Set<String> {
-        val mine = personal.readAll(CARDS)
+    /** Cartes, enseignes ou tickets d'achat : une fiche par fichier, avec ses photos. */
+    private fun syncDir(dir: String, content: Map<Share, Map<String, Map<String, JsonObject>>>, linked: (Share, String, String) -> Unit): Set<String> {
+        val mine = personal.readAll(dir)
         for ((id, card) in mine) {
-            val path = "$CARDS/$id.json"
+            val path = "$dir/$id.json"
             val targets = targetsOf(card)
-            for ((share, c) in content) if (isStopped(share, c.cards[id], card, targets)) withdraw(share, path, c.cards.getValue(id), card, CARDS, id)
+            for ((share, c) in content) {
+                val copy = c.getValue(dir)[id]
+                // Enseigne seulement citée par une carte ou un ticket (§ 13.4) : pas un partage arrêté.
+                if (dir == STORES && copy?.has("right") != true) continue
+                if (isStopped(share, copy, card, targets)) withdraw(share, path, copy!!, card, dir, id)
+            }
             if (targets.isEmpty()) continue
-            val current = syncRecord(path, card, targets, ::origin, CARDS, id)
+            val current = syncRecord(path, card, targets, ::origin, dir, id)
             for (t in targets) {
                 t.share.sent++
                 current?.text("storeId")?.let { linked(t.share, STORES, it) }
@@ -256,13 +266,13 @@ class SharedFolderStore(
         }
     }
 
-    private fun syncLists(content: Map<Share, Content>, linked: (Share, String, String) -> Unit, voided: Map<String, JsonElement>): Set<String> {
+    private fun syncLists(content: Map<Share, Map<String, Map<String, JsonObject>>>, linked: (Share, String, String) -> Unit, voided: Map<String, JsonElement>): Set<String> {
         val mine = personal.readLists()
         for ((id, list) in mine) {
             val path = "$LISTS/$id/$META"
             val targets = targetsOf(list)
             for ((share, c) in content) {
-                val copy = c.lists[id]
+                val copy = c.getValue(LISTS)[id]
                 if (!isStopped(share, copy, list, targets)) continue
                 if (copy!!.text("right") == ShareRight.EDIT) syncItems(id, listOf(Target(share, ShareRight.EDIT)), linked, voided)
                 withdraw(share, path, copy, list, null, id)
@@ -282,6 +292,7 @@ class SharedFolderStore(
         if (share.readOnly) return
         val path = "$dir/$id.json"
         val obj = personal.json(path)?.takeUnless { it.has("deletedAt") } ?: return
+        if (targetsOf(obj).any { it.share === share }) return // déjà partagée en entier
         val copy = share.store.json(path)
         if (copy != null && !copy.has("deletedAt") && (copy.text("sharedBy") != myId || time(obj, "updatedAt") <= time(copy, "publishedAt"))) {
             if (copy.text("sharedBy") == myId && isRecent(obj)) copyPhotos(personal, share.store, dir, id)
@@ -293,7 +304,7 @@ class SharedFolderStore(
         copyPhotos(personal, share.store, dir, id)
     }
 
-    private fun openShare(share: Share, me: JsonObject): Content {
+    private fun openShare(share: Share, me: JsonObject): Map<String, Map<String, JsonObject>> {
         share.sent = 0
         share.received = 0
         share.members = emptyMap()
@@ -316,7 +327,7 @@ class SharedFolderStore(
             share.store.write("$MEMBERS/$myId.json", JsonObject(written))
             share.members = members + (myId!! to JsonObject(written))
         }
-        return Content(share.store.readAll(CARDS), share.store.readLists())
+        return SHARED_DIRS.associateWith { if (it == LISTS) share.store.readLists() else share.store.readAll(it) }
     }
 
     /** Rapproche mon dossier et les partages. À appeler avant [MarkGoFolder.load]. */
@@ -326,7 +337,7 @@ class SharedFolderStore(
         val nextForeign = LinkedHashMap<String, Share>()
         val profile = me
         if (profile != null && shares.isNotEmpty()) {
-            val content = LinkedHashMap<Share, Content>()
+            val content = LinkedHashMap<Share, Map<String, Map<String, JsonObject>>>()
             for (share in shares) {
                 share.error = null
                 try {
@@ -340,22 +351,22 @@ class SharedFolderStore(
             val wanted = LinkedHashSet<Triple<Share, String, String>>()
             val linked = { share: Share, dir: String, id: String -> wanted += Triple(share, dir, id) }
             val voided = personal.readAll(CHECKOUTS).filterValues { it.has("deletedAt") }.mapValues { it.value.getValue("deletedAt") }
-            val myCards = syncCards(content, linked)
-            val myLists = syncLists(content, linked, voided)
+            val mine = SHARED_DIRS.associateWith { if (it == LISTS) syncLists(content, linked, voided) else syncDir(it, content, linked) }
             // Ce que les autres partagent : une fiche partagée deux fois est prise là où j'ai le plus de droits.
-            for ((share, c) in content) for ((dir, copies) in listOf(CARDS to c.cards, LISTS to c.lists)) for ((id, copy) in copies) {
+            for ((share, c) in content) for ((dir, copies) in c) for ((id, copy) in copies) {
                 val by = copy.text("sharedBy")
-                if (copy.has("deletedAt") || by == null || by == myId || id in (if (dir == CARDS) myCards else myLists)) continue
-                val right = if (copy.text("right") == ShareRight.EDIT && !share.readOnly) ShareRight.EDIT else ShareRight.READ
+                if (copy.has("deletedAt") || by == null || by == myId || id in mine.getValue(dir)) continue
+                if (dir == STORES && !copy.has("right")) continue // seulement citée (§ 13.4)
+                val right = if (copy.text("right") == ShareRight.EDIT && !share.readOnly && !copy.has("settledAt")) ShareRight.EDIT else ShareRight.READ
                 val old = nextReceived[id]
                 if (old != null && (old.canEdit || right == ShareRight.READ)) continue
-                nextReceived[id] = Received(dir, share, right, by, copy.text("name").orEmpty(), personal.json("$RECEIVED/$id.json") ?: JsonObject(emptyMap()))
+                nextReceived[id] = Received(dir, share, right, by, copy.text("name").orEmpty(), copy.text("at"), personal.json("$RECEIVED/$id.json") ?: JsonObject(emptyMap()))
             }
             for ((id, r) in nextReceived) {
                 r.share.received++
                 if (!r.canEdit) continue
-                if (r.dir == CARDS) {
-                    r.share.store.json("$CARDS/$id.json")?.text("storeId")?.let { linked(r.share, STORES, it) }
+                if (r.dir != LISTS) {
+                    r.share.store.json("${r.dir}/$id.json")?.text("storeId")?.let { linked(r.share, STORES, it) }
                     continue
                 }
                 for (item in r.share.store.ids("$LISTS/$id")) {
@@ -366,9 +377,10 @@ class SharedFolderStore(
             }
             wanted.forEach { (share, dir, id) -> publishLinked(share, dir, id) }
             for (dir in listOf(PRODUCTS, STORES)) {
-                val mine = personal.ids(dir).toSet()
+                val own = personal.ids(dir).toSet()
                 for (share in content.keys) for ((id, obj) in share.store.readAll(dir)) {
-                    if (id !in mine && !obj.has("deletedAt")) nextForeign.putIfAbsent("$dir/$id", share)
+                    val shown = dir == STORES && nextReceived[id]?.hidden == false
+                    if (id !in own && !obj.has("deletedAt") && !shown) nextForeign.putIfAbsent("$dir/$id", share)
                 }
             }
         }
@@ -379,7 +391,10 @@ class SharedFolderStore(
     // --- FolderStore : dossier personnel et partages réunis ---
 
     private fun receivedAt(path: String): Received? =
-        if (path.startsWith("$CARDS/") || path.startsWith("$LISTS/")) PATH_RE.find(path)?.let { received[it.groupValues[2]] } else null
+        PATH_RE.find(path)?.takeIf { it.groupValues[1] in SHARED_DIRS }?.let { m ->
+            // Une enseigne masquée reste citée par ses cartes et ses tickets.
+            received[m.groupValues[2]]?.takeUnless { m.groupValues[1] == STORES && it.hidden }
+        }
 
     private fun linkedAt(path: String): Share? =
         if (path.startsWith("$PRODUCTS/") || path.startsWith("$STORES/")) PATH_RE.find(path)?.let { foreign["${it.groupValues[1]}/${it.groupValues[2]}"] } else null
@@ -388,7 +403,7 @@ class SharedFolderStore(
     fun storeOf(path: String): FolderStore = (receivedAt(path)?.share ?: linkedAt(path))?.store ?: personal
 
     override fun list(dir: String): List<FolderEntry> {
-        receivedAt(dir)?.let { r ->
+        receivedAt(dir)?.takeIf { it.dir == LISTS }?.let { r ->
             // Articles supprimés d'une liste reçue et copies de conflit : pas dans ma corbeille ni parmi mes fiches.
             return r.share.store.list(dir).filter { e ->
                 !CONFLICT_RE.containsMatchIn(e.name) && !(JSON_NAME_RE.matches(e.name) && r.share.store.json("$dir/${e.name}")?.has("deletedAt") == true)
@@ -399,7 +414,7 @@ class SharedFolderStore(
         return entries + shares.filter { it.error == null }.flatMap { share ->
             share.store.list(dir).filter { e ->
                 val id = e.name.take(36)
-                val from = if (dir == CARDS || dir == LISTS) received[id]?.takeUnless { it.hidden }?.share else foreign["$dir/$id"]
+                val from = (if (dir in SHARED_DIRS) received[id]?.takeUnless { it.hidden }?.share else null) ?: foreign["$dir/$id"]
                 from === share && !CONFLICT_RE.containsMatchIn(e.name)
             }
         }
@@ -422,7 +437,7 @@ class SharedFolderStore(
         return encode(JsonObject(added)).toByteArray(Charsets.UTF_8).also { enriched[path] = Triple(bytes, state, it) }
     }
 
-    /** Note ce que je préfère pour une carte ou une liste reçue (favori, masquée), dans mon dossier (§ 13.7). */
+    /** Note ce que je préfère pour une fiche reçue (favori, masquée), dans mon dossier (§ 13.7). */
     fun saveReceived(id: String, field: String, value: Boolean) {
         val path = "$RECEIVED/$id.json"
         val t = JsonPrimitive(Timestamps.format(Timestamps.now()))
@@ -480,7 +495,8 @@ class SharedFolderStore(
             // Seul le favori a changé : la carte partagée reste telle quelle.
             if (prev != null && obj - "updatedAt" == prev - setOf("updatedAt", "favorite")) return
         }
-        if (!r.canEdit) throw ShareReadOnlyException()
+        if (prev?.has("settledAt") == true) throw SettledException()
+        if (!r.canEdit || obj.has("settledAt")) throw ShareReadOnlyException()
         r.share.store.write(path, stamp(obj, prev, isItem))
     }
 
@@ -498,7 +514,7 @@ class SharedFolderStore(
 
     /** Copies de conflit Syncthing dans les partages (§ 6.3). */
     fun conflicts(): List<SyncConflict> = shares.filter { it.error == null }.flatMap { share ->
-        (listOf(CARDS) + share.store.listIds().map { "$LISTS/$it" }).flatMap { dir ->
+        (SHARED_DIRS - LISTS + share.store.listIds().map { "$LISTS/$it" }).flatMap { dir ->
             share.store.list(dir).map { it.name }.filter { CONFLICT_RE.containsMatchIn(it) && it.endsWith(".json") }.map { name ->
                 val original = "$dir/${name.replace(CONFLICT_RE, "")}"
                 val a = share.store.json(original)
@@ -525,7 +541,7 @@ class SharedFolderStore(
             shares = shares.map { s ->
                 ShareInfo(s.key, s.id, s.name, s.color, s.readOnly, s.error, s.left, s.members.filterValues { !it.has("leftAt") }.keys.toList(), s.sent, s.received)
             },
-            hidden = received.filterValues { it.hidden }.map { (id, r) -> HiddenItem(id, r.dir, r.name, r.by) },
+            hidden = received.filterValues { it.hidden }.map { (id, r) -> HiddenItem(id, r.dir, r.name, r.by, r.at) },
         )
     }
 
@@ -574,7 +590,7 @@ class SharedFolderStore(
             out["updatedAt"] = JsonPrimitive(Timestamps.format(Timestamps.now()))
             personal.write(path, JsonObject(out))
         }
-        personal.ids(CARDS).forEach { drop("$CARDS/$it.json") }
+        for (dir in SHARED_DIRS - LISTS) personal.ids(dir).forEach { drop("$dir/$it.json") }
         personal.listIds().forEach { drop("$LISTS/$it/$META") }
         sync()
         shares.firstOrNull { it.id == shareId && it.error == null && !it.readOnly }?.let { share ->
@@ -600,7 +616,10 @@ class SharedFolderStore(
         private const val LISTS = MarkGoFolder.LISTS
         private const val CHECKOUTS = MarkGoFolder.CHECKOUTS
         private const val META = MarkGoFolder.LIST_META
-        private val MERGED = setOf(CARDS, LISTS, PRODUCTS, STORES)
+
+        /** Dossiers dont chaque fiche se partage : un fichier par fiche, ou un dossier par liste. */
+        private val SHARED_DIRS = listOf(CARDS, STORES, CHECKOUTS, LISTS)
+        private val MERGED = SHARED_DIRS + PRODUCTS
 
         /** Champs propres à la copie déposée dans un partage, et champs qui restent dans le dossier personnel (§ 13.3). */
         private val COPY_FIELDS = setOf("sharedBy", "right", "publishedAt", "from", "foreign")
@@ -619,8 +638,8 @@ class SharedFolderStore(
         private val UUID_RE = Regex(UUID)
         private val JSON_NAME_RE = Regex("""($UUID)\.json""")
         private val PHOTO_NAME_RE = Regex("""($UUID)\.([a-z]+)\.jpg""")
-        private val PATH_RE = Regex("""^(cards|stores|products|lists)/($UUID)(?=\.|/|$)""")
-        private val RECORD_RE = Regex("""(?:cards/($UUID)|lists/($UUID)/(_list|$UUID))\.json""")
+        private val PATH_RE = Regex("""^(cards|stores|products|lists|checkouts)/($UUID)(?=\.|/|$)""")
+        private val RECORD_RE = Regex("""(?:(?:cards|stores|checkouts)/($UUID)|lists/($UUID)/(_list|$UUID))\.json""")
         private val CONFLICT_RE = Regex("""\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+""")
 
         private fun parse(bytes: ByteArray): JsonObject? = runCatching { Codec.parseObject(bytes.toString(Charsets.UTF_8)) }.getOrNull()

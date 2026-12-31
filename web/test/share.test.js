@@ -96,8 +96,16 @@ test("samples-share : ce que voit Greg", async () => {
   assert.deepEqual(core.listItems(snapshot, u(210)).map((i) => core.itemName(snapshot, i)), ["Pain"]);
   assert.equal(snapshot.lists.get(u(210)).items.size, 1, "article supprimé d'une liste reçue : pas dans ma corbeille");
   const [s] = folder.sharing.shares;
-  assert.equal(s.sent, 5);
-  assert.equal(s.received, 3);
+  assert.equal(s.sent, 8);
+  assert.equal(s.received, 5);
+  // Enseignes et tickets (0.8.1).
+  assert.ok(core.active(snapshot.stores).some((x) => x.id === u(53) && x.from.by === LEA && x.address === "Place Verte"));
+  const ticket = snapshot.checkouts.get(u(73));
+  assert.equal(ticket.total, 20);
+  assert.equal(core.canEdit(ticket), false, "ticket soldé par Léa");
+  assert.equal(snapshot.checkouts.get(u(71)).total, 34.75, "ticket soldé : changement de Léa refusé");
+  assert.equal(snapshot.checkouts.get(u(72)).total, 12.5, "changement de Léa rapporté");
+  assert.ok(!core.purchases(snapshot, { purchases: [] }).some((p) => p.checkoutId === u(73)), "pas un de mes achats");
 });
 
 /** Deux personnes, un partage : Greg partage une liste, Léa la remplit et la paie. */
@@ -162,6 +170,48 @@ test("liste en lecture seule : aucune écriture possible, favori d'une carte gar
   L = await open(lea, maison);
   assert.equal(L.snapshot.cards.get(card.id).favorite, true);
   assert.deepEqual(maison.text(), before);
+});
+
+test("ticket partagé, soldé puis rouvert par celui qui a payé ; enseigne partagée", async () => {
+  const { greg, lea, maison, meta } = await twoPeople("edit");
+  let G = await open(greg, maison);
+  const shares = [{ id: meta.id, right: "edit" }];
+  const store = await core.save(G.folder, "stores", core.create({ name: "Éclair", address: "1 rue du Port", shares }));
+  let c = await core.save(G.folder, "checkouts", core.create({ at: new Date().toISOString(), storeId: store.id, total: 10, items: [] , shares }));
+  await core.savePhoto(G.folder, core.photoPath("checkouts", c.id, "ticket"), new Uint8Array([1, 2]));
+  await open(greg, maison);
+  let L = await open(lea, maison);
+  assert.equal(L.snapshot.stores.get(store.id).address, "1 rue du Port");
+  assert.deepEqual([...(await L.folder.readBytes(core.photoPath("checkouts", c.id, "ticket")))], [1, 2]);
+  await assert.rejects(core.settle(L.folder, L.snapshot.checkouts.get(c.id), true), /lecture seule/, "seul celui qui a payé peut solder");
+  await tick();
+  await core.save(L.folder, "checkouts", { ...L.snapshot.checkouts.get(c.id), total: 11 });
+  G = await open(greg, maison);
+  c = G.snapshot.checkouts.get(c.id);
+  assert.equal(c.total, 11);
+  await tick();
+  c = await core.settle(G.folder, c, true);
+  assert.equal(core.canEdit(c), false);
+  // Léa n'a pas encore relu : son enregistrement est refusé une fois le ticket soldé déposé.
+  await open(greg, maison);
+  await assert.rejects(core.save(L.folder, "checkouts", { ...L.snapshot.checkouts.get(c.id), total: 5 }), /soldé/);
+  L = await open(lea, maison);
+  assert.ok(L.snapshot.checkouts.get(c.id).settledAt && !core.canEdit(L.snapshot.checkouts.get(c.id)));
+  await L.folder.saveReceived(store.id, { hidden: true });
+  L = await open(lea, maison);
+  assert.equal(L.snapshot.stores.get(store.id).foreign, true, "enseigne masquée : encore nommée sur le ticket");
+  await tick();
+  await core.settle(G.folder, c, false);
+  await open(greg, maison);
+  L = await open(lea, maison);
+  assert.ok(core.canEdit(L.snapshot.checkouts.get(c.id)));
+  // Fin du partage de l'enseigne : elle reste citée par le ticket, sans son adresse.
+  G = await open(greg, maison);
+  await tick();
+  await core.save(G.folder, "stores", { ...G.snapshot.stores.get(store.id), shares: null });
+  await open(greg, maison);
+  assert.equal(maison.json(`stores/${store.id}.json`).address, undefined);
+  assert.equal(maison.json(`stores/${store.id}.json`).name, "Éclair");
 });
 
 test("garder une copie, masquer, quitter", async () => {

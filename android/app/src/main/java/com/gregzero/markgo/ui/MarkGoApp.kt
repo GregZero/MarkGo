@@ -208,6 +208,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onOpenCard = vm::openCard,
                     onOpenList = { vm.navigate(Screen.ListView(it)) },
                     onOpenCheckout = { vm.navigate(Screen.Checkout(it)) },
+                    onKeepCopy = { vm.keepCopy(MarkGoFolder.STORES, screen.id) },
+                    onHide = { vm.setHidden(screen.id, true, Screen.Home(Tab.Stores)) },
                 )
             }
         }
@@ -237,11 +239,20 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             val stored = snapshot.checkouts[screen.id]?.takeUnless { it.value.isDeleted }
             if (stored == null) {
                 LaunchedEffect(screen.id) { vm.navigate(Screen.Home(Tab.Lists)) }
+            } else if (folder.readOnly || !stored.value.canEdit) {
+                LockedCheckoutScreen(
+                    c = stored.value,
+                    snapshot = snapshot,
+                    readOnly = folder.readOnly,
+                    loadPhoto = vm::loadPhoto,
+                    onBack = { vm.back() },
+                    onReopen = { vm.reopenCheckout(stored) },
+                    onHide = { vm.setHidden(screen.id, true, Screen.Home(Tab.Purchases)) },
+                )
             } else {
                 CheckoutScreen(
                     original = stored,
                     snapshot = snapshot,
-                    readOnly = folder.readOnly,
                     stores = snapshot.activeStores().sortedWith(com.gregzero.markgo.core.FrenchOrder.by { it.name }),
                     loadPhoto = vm::loadPhoto,
                     onAddTicket = vm::addTicketPhoto,
@@ -251,6 +262,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onSave = { c, ticket -> vm.saveCheckout(c, stored, ticket) },
                     onDelete = { vm.deleteCheckout(stored) },
                     onCreateStore = vm::createStore,
+                    onSettle = { c, ticket -> vm.saveCheckout(c, stored, ticket, settle = true) },
+                    onHide = { vm.setHidden(screen.id, true, Screen.Home(Tab.Purchases)) },
                 )
             }
         }

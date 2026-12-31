@@ -1,5 +1,6 @@
 package com.gregzero.markgo.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +58,7 @@ import java.util.Locale
 
 // Date et heure du passage (heure ajoutée en 0.6.17, demande de Greg).
 private val DAY_FORMAT = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH'h'mm", Locale.FRANCE)
+private val SETTLED_FORMAT = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.FRANCE)
 private val MONTH_FORMAT = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRANCE)
 
 /** Montant en euros : « 34,75 € ». */
@@ -64,6 +66,8 @@ fun euros(value: Double): String = String.format(Locale.FRANCE, "%.2f €", valu
 
 /** Montant saisi (« 34,75 », « 34.75 € »), null si vide ou invalide. */
 fun parseEuros(text: String): Double? = text.replace("€", "").replace(" ", "").replace(',', '.').trim().toDoubleOrNull()?.takeIf { it >= 0 }
+
+internal fun ticketDay(at: Instant) = day(at)
 
 private fun day(at: Instant) = DAY_FORMAT.format(at.atZone(ZoneId.systemDefault())).replaceFirstChar { it.uppercase() }
 
@@ -183,6 +187,7 @@ internal fun LazyListScope.checkoutHistory(
     style: EntriesStyle,
     itemsLabel: (Int) -> String,
     ticketLabel: String,
+    settledLabel: String,
     noStore: String,
     onOpen: (String) -> Unit,
 ) {
@@ -211,6 +216,7 @@ internal fun LazyListScope.checkoutHistory(
             // Portefeuille (0.7.0) : l'enseigne d'abord, la date dessous, le montant à droite.
             title = if (byStore) day(c.at) else if (style.wallet) store?.name ?: c.listName ?: noStore else listOfNotNull(day(c.at), store?.name).joinToString(" · "),
             subtitle = listOfNotNull(
+                settledLabel.takeIf { c.isSettled },
                 itemsLabel(c.items.size) + if (c.otherItems) " +" else "",
                 c.total?.let(::euros).takeUnless { style.wallet },
                 ticketLabel.takeIf { ticket != null },
@@ -229,12 +235,14 @@ internal fun LazyListScope.checkoutHistory(
             },
             // En grille, la photo du ticket s'il y en a une.
             photo = ticket ?: store?.let { snapshot.photo(MarkGoFolder.STORES, it.id, Slot.ICON) },
+            badge = snapshot.badge(c.shares, c.from),
             onClick = { onOpen(c.id) },
         )
     }
     val totals = mutableMapOf<String, String>()
     fun title(name: String, group: List<Checkout>): String {
-        val sum = group.mapNotNull { it.total }.sum()
+        // Seulement ce que j'ai payé, pas les tickets reçus (0.8.1).
+        val sum = group.filter { it.from == null }.mapNotNull { it.total }.sum()
         if (sum > 0) totals[name] = euros(sum)
         return name
     }
@@ -260,8 +268,10 @@ private fun CheckoutListIcon(snapshot: Snapshot, c: Checkout, height: androidx.c
 @Composable
 internal fun CheckoutRow(snapshot: Snapshot, c: Checkout, loadPhoto: PhotoLoader, onClick: () -> Unit) {
     val store = snapshot.store(c.storeId)
+    val badge = badge(c.shares, c.from)
     val hasTicket = snapshot.photo(MarkGoFolder.CHECKOUTS, c.id, Slot.TICKET) != null
     val detail = listOfNotNull(
+        stringResource(R.string.checkout_settled_short).takeIf { c.isSettled },
         pluralStringResource(R.plurals.checkout_items, c.items.size, c.items.size) + if (c.otherItems) " +" else "",
         c.total?.let(::euros).takeUnless { wallet },
         stringResource(R.string.checkout_ticket_short).takeIf { hasTicket },
@@ -281,7 +291,12 @@ internal fun CheckoutRow(snapshot: Snapshot, c: Checkout, loadPhoto: PhotoLoader
         },
         headlineContent = { Text(listOfNotNull(day(c.at), store?.name.takeUnless { wallet }).joinToString(" · ")) },
         supportingContent = { Text(detail) },
-        trailingContent = if (wallet) c.total?.let { { Aside(euros(it)) } } else null,
+        trailingContent = if (badge != null || (wallet && c.total != null)) ({
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                badge?.let { Avatars(it, ring = MaterialTheme.colorScheme.surface) }
+                if (wallet) c.total?.let { Aside(euros(it)) }
+            }
+        }) else null,
     )
     if (!wallet) HorizontalDivider(Modifier.padding(start = 72.dp))
 }
@@ -294,7 +309,6 @@ internal fun CheckoutRow(snapshot: Snapshot, c: Checkout, loadPhoto: PhotoLoader
 fun CheckoutScreen(
     original: Stored<Checkout>,
     snapshot: Snapshot,
-    readOnly: Boolean,
     stores: List<Store>,
     loadPhoto: PhotoLoader,
     onAddTicket: PhotoInput,
@@ -304,6 +318,8 @@ fun CheckoutScreen(
     onSave: (Checkout, String?) -> Unit,
     onDelete: () -> Unit,
     onCreateStore: ((String) -> String)? = null,
+    onSettle: (Checkout, String?) -> Unit = { _, _ -> },
+    onHide: () -> Unit = {},
 ) {
     val c = original.value
     var storeId by rememberSaveable { mutableStateOf(c.storeId) }
@@ -312,6 +328,7 @@ fun CheckoutScreen(
     var notes by rememberSaveable { mutableStateOf(c.notes ?: "") }
     var ticket by rememberSaveable { mutableStateOf(snapshot.photo(MarkGoFolder.CHECKOUTS, c.id, Slot.TICKET)) }
     var items by remember { mutableStateOf(c.items) }
+    var shares by rememberSaveable(stateSaver = SharesSaver) { mutableStateOf(c.shares.orEmpty()) }
     var browsing by rememberSaveable { mutableStateOf(false) }
     var newItem by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
@@ -322,14 +339,12 @@ fun CheckoutScreen(
         else items.mapIndexed { i, it -> if (i == index) it.copy(quantity = q.takeIf { v -> v != 1.0 || it.quantity != null }) else it }
     }
     fun name(item: CheckoutItem) = snapshot.product(item.productId)?.name ?: item.name ?: "?"
-    fun save() = onSave(
-        c.copy(storeId = storeId, total = parseEuros(total), otherItems = otherItems, notes = notes.clean(), items = items),
-        ticket,
-    )
+    fun edited() = c.copy(storeId = storeId, total = parseEuros(total), otherItems = otherItems, notes = notes.clean(), items = items, shares = shares.ifEmpty { null })
+    fun save() = onSave(edited(), ticket)
 
     // Valeurs à l'ouverture, pour avertir en quittant sans enregistrer (0.6.16).
-    val initialFields = remember { listOf<Any?>(storeId, total, otherItems, notes, ticket, items) }
-    val dirty = !readOnly && listOf<Any?>(storeId, total, otherItems, notes, ticket, items) != initialFields
+    val initialFields = remember { listOf<Any?>(storeId, total, otherItems, notes, ticket, items, shares) }
+    val dirty = listOf<Any?>(storeId, total, otherItems, notes, ticket, items, shares) != initialFields
     val back = leaveGuard(dirty, { save() }, onBack)
 
     Scaffold(
@@ -344,7 +359,7 @@ fun CheckoutScreen(
                     )
                 },
                 actions = {
-                    if (!readOnly) {
+                    if (c.from == null) {
                         Box {
                             IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.list_options)) }
                             FramedMenu(expanded = menu, onDismiss = { menu = false }) {
@@ -356,40 +371,38 @@ fun CheckoutScreen(
             )
         },
         floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
-        floatingActionButton = { DetailButtons(back, alert = dirty, onSave = { save() }.takeUnless { readOnly }) },
+        floatingActionButton = { DetailButtons(back, alert = dirty, onSave = { save() }) },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(start = edge, top = edge, end = edge, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            SharedByHeader(c.from, c.updatedAt, R.string.share_ticket_by)
             c.listName?.let { InfoField(stringResource(R.string.checkout_list), it) }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StorePicker(stores, storeId, snapshot.store(storeId)?.name, { if (!readOnly) storeId = it }, onCreateStore.takeUnless { readOnly })
+                    StorePicker(stores, storeId, snapshot.store(storeId)?.name, { storeId = it }, onCreateStore)
                     OutlinedTextField(
                         value = total,
                         onValueChange = { total = it },
                         label = { Text(stringResource(R.string.checkout_total)) },
                         suffix = { Text("€") },
                         singleLine = true,
-                        readOnly = readOnly,
                         // Total du ticket en couleur d'accent (0.6.21, demande de Greg).
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold).numbers(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                PhotoSlot(stringResource(R.string.checkout_ticket), ticket, loadPhoto, onAddTicket, Modifier.width(110.dp), aspect = 0.6f, whole = true) {
-                    if (!readOnly) ticket = it
-                }
+                PhotoSlot(stringResource(R.string.checkout_ticket), ticket, loadPhoto, onAddTicket, Modifier.width(110.dp), aspect = 0.6f, whole = true) { ticket = it }
             }
-            Row(Modifier.fillMaxWidth().clickable(enabled = !readOnly) { otherItems = !otherItems }, verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = otherItems, onCheckedChange = { otherItems = it }, enabled = !readOnly)
+            Row(Modifier.fillMaxWidth().clickable { otherItems = !otherItems }, verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = otherItems, onCheckedChange = { otherItems = it })
                 Text(stringResource(R.string.checkout_other_items), style = MaterialTheme.typography.bodyMedium)
             }
             OutlinedTextField(
-                value = notes, onValueChange = { notes = it }, label = { Text(stringResource(R.string.store_notes)) },
-                readOnly = readOnly, modifier = Modifier.fillMaxWidth(),
+                value = notes, onValueChange = { notes = it }, label = { Text(stringResource(R.string.card_notes)) },
+                modifier = Modifier.fillMaxWidth(),
             )
             // Le titre reste collé à ses lignes en Précision.
             Column(verticalArrangement = Arrangement.spacedBy(if (precision) 0.dp else 12.dp)) {
@@ -399,26 +412,28 @@ fun CheckoutScreen(
                         headlineContent = { Text(name(item)) },
                         supportingContent = listOfNotNull(snapshot.product(item.productId)?.brand, item.unit, item.notes)
                             .joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
-                        trailingContent = if (readOnly) {
-                            { Text(quantityText(item.quantity ?: 1.0, null).orEmpty()) }
-                        } else {
-                            { QuantityStepper(item.quantity ?: 1.0, onMinus = { setQuantity(i, (item.quantity ?: 1.0) - 1) }, onPlus = { setQuantity(i, (item.quantity ?: 1.0) + 1) }) }
-                        },
+                        trailingContent = { QuantityStepper(item.quantity ?: 1.0, onMinus = { setQuantity(i, (item.quantity ?: 1.0) - 1) }, onPlus = { setQuantity(i, (item.quantity ?: 1.0) + 1) }) },
                     )
                 }
             }
-            if (!readOnly) {
-                // Ajout une fois rentré (demande de Greg) : depuis le catalogue, ou en texte libre.
-                AccentButton(stringResource(R.string.checkout_add_items), { browsing = true }, Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = newItem, onValueChange = { newItem = it }, label = { Text(stringResource(R.string.checkout_free_item)) },
-                        singleLine = true, modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { items = items + CheckoutItem(name = newItem.trim()); newItem = "" }, enabled = newItem.isNotBlank()) {
-                        Text(stringResource(R.string.browse_add))
-                    }
+            // Ajout une fois rentré (demande de Greg) : depuis le catalogue, ou en texte libre.
+            AccentButton(stringResource(R.string.checkout_add_items), { browsing = true }, Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = newItem, onValueChange = { newItem = it }, label = { Text(stringResource(R.string.checkout_free_item)) },
+                    singleLine = true, modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { items = items + CheckoutItem(name = newItem.trim()); newItem = "" }, enabled = newItem.isNotBlank()) {
+                    Text(stringResource(R.string.browse_add))
                 }
+            }
+            if (c.from == null) {
+                ShareField(shares, ShareKind.TICKET) { shares = it }
+                // Comptes réglés (0.8.1, demande de Greg) : enregistre, puis verrouille.
+                AccentButton(stringResource(R.string.checkout_settle), { onSettle(edited(), ticket) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_lock)
+                Text(stringResource(R.string.checkout_settle_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                ReceivedActions(R.string.share_hide_ticket, onHide)
             }
         }
     }
@@ -449,4 +464,88 @@ fun CheckoutScreen(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+/** Un ticket que l'on ne peut pas modifier (0.8.1) : soldé, ou reçu en lecture seule. */
+@Composable
+fun LockedCheckoutScreen(
+    c: Checkout,
+    snapshot: Snapshot,
+    readOnly: Boolean,
+    loadPhoto: PhotoLoader,
+    onBack: () -> Unit,
+    onReopen: () -> Unit,
+    onHide: () -> Unit,
+) {
+    val shop = snapshot.store(c.storeId)
+    val ticket = snapshot.photo(MarkGoFolder.CHECKOUTS, c.id, Slot.TICKET)
+    var viewing by remember { mutableStateOf(false) }
+    Scaffold(
+        topBar = {
+            DetailTopBar(
+                day(c.at),
+                icon = {
+                    EntityIcon(
+                        IconShape.Store, shop?.name ?: "?", shop?.color, shop?.textColor, shop?.iconText,
+                        shop?.let { snapshot.photo(MarkGoFolder.STORES, it.id, Slot.ICON) }, loadPhoto, height = 40.dp, bgColor = shop?.bgColor,
+                    )
+                },
+                actions = { if (!c.canEdit) LockMark(if (c.isSettled) R.string.checkout_settled else R.string.share_right_read) },
+            )
+        },
+        floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
+        floatingActionButton = { DetailButtons(onBack) },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = edge, top = edge, end = edge, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(edge),
+        ) {
+            SharedByHeader(c.from, c.updatedAt, R.string.share_ticket_by)
+            c.settledAt?.let { at ->
+                val accent = MaterialTheme.colorScheme.primary
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(accent.copy(alpha = 0.12f), androidx.compose.foundation.shape.RoundedCornerShape(if (precision) 4.dp else 12.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    IconRes(R.drawable.ic_lock, null)
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.checkout_settled), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(if (c.from == null) R.string.checkout_settled_on else R.string.checkout_settled_on_other, SETTLED_FORMAT.format(at.atZone(ZoneId.systemDefault()))),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (c.from == null && !readOnly) androidx.compose.material3.OutlinedButton(onClick = onReopen) { Text(stringResource(R.string.checkout_reopen), color = MaterialTheme.colorScheme.onSurface) }
+                }
+            }
+            val fields = listOf(
+                R.string.checkout_total_short to c.total?.let(::euros),
+                R.string.card_store to shop?.name,
+                R.string.checkout_list to c.listName,
+                R.string.checkout_other_short to stringResource(R.string.yes).takeIf { c.otherItems },
+                R.string.card_notes to c.notes,
+                R.string.share_field_from to c.from?.let { shareNames(null, it) },
+                R.string.share_ticket_with to shareState(c.shares),
+            )
+            if (wallet) FieldsPanel(fields.mapNotNull { (label, value) -> infoField(label, value) })
+            else fields.forEach { (label, value) -> InfoField(stringResource(label), value) }
+            ticket?.let { PhotoThumb(it, loadPhoto, Modifier.width(110.dp), aspect = 0.6f, whole = true) { viewing = true } }
+            if (c.items.isNotEmpty()) {
+                Column {
+                    GroupHeader(pluralStringResource(R.plurals.checkout_items, c.items.size, c.items.size), start = 0.dp)
+                    RowGroup(c.items, 14.dp) { item ->
+                        ListItem(
+                            headlineContent = { Text(snapshot.product(item.productId)?.name ?: item.name ?: "?") },
+                            supportingContent = listOfNotNull(item.unit, item.notes).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+                            trailingContent = { Text(quantityText(item.quantity ?: 1.0, null) ?: "1") },
+                        )
+                    }
+                }
+            }
+            if (c.from != null && !readOnly) ReceivedActions(R.string.share_hide_ticket, onHide)
+        }
+    }
+    if (viewing) ticket?.let { PhotoViewer(it, loadPhoto, stringResource(R.string.checkout_ticket), onDismiss = { viewing = false }) }
 }

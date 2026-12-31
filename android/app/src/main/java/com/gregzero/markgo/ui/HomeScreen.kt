@@ -330,6 +330,7 @@ fun HomeScreen(
         val resources = LocalContext.current.resources
         val checkoutLabel: (Int) -> String = { resources.getQuantityString(R.plurals.checkout_items, it, it) }
         val ticketShort = stringResource(R.string.checkout_ticket_short)
+        val settledShort = stringResource(R.string.checkout_settled_short)
         val labels = HomeLabels(
             demo = stringResource(R.string.demo_label),
             favorites = stringResource(R.string.group_favorites),
@@ -383,7 +384,7 @@ fun HomeScreen(
                         onSwipe = if (readOnly) null else { p -> swiped = p },
                     )
                     Tab.Lists -> lists(snapshot, query, style("lists"), display("lists").info, labels, actions.onOpenList, { id: String -> editList = id }.takeUnless { readOnly })
-                    Tab.Purchases -> checkoutHistory(snapshot, query, style("purchases"), checkoutLabel, ticketShort, labels.noStore, actions.onOpenCheckout)
+                    Tab.Purchases -> checkoutHistory(snapshot, query, style("purchases"), checkoutLabel, ticketShort, settledShort, labels.noStore, actions.onOpenCheckout)
                 }
             }
         }
@@ -681,7 +682,8 @@ private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String
             photo = snapshot.photo(MarkGoFolder.STORES, store.id, PhotoSlot.ICON),
             // Un appui ouvre la fiche du magasin (0.6.11), même en lecture seule.
             onClick = { onOpen(store.id) },
-            onLongClick = onEdit?.let { { it(store.id) } },
+            badge = snapshot.badge(store.shares, store.from),
+            onLongClick = onEdit?.takeIf { store.canEdit }?.let { { it(store.id) } },
         )
     }
     val groups = if (style.layout == BrowseLayout.SECTIONS) {

@@ -355,7 +355,7 @@
 
   /** Données de démonstration, identiques à celles de l'application Android (DemoData.kt). */
   /** `deviceId` : journal où écrire les achats de démonstration (aucun s'il est absent). */
-  /** `shareId` : partage de démonstration où déposer deux cartes et la liste de la semaine (0.8.0). Renvoie l'id de cette liste. */
+  /** `shareId` : partage de démonstration où déposer deux cartes, une enseigne, un ticket et la liste de la semaine. Renvoie l'id de cette liste. */
   async function addDemoData(folder, deviceId, shareId = null) {
     const shares = (right) => (shareId ? [{ id: shareId, right }] : undefined);
     // Types de magasin et rayons (0.6.11) : ordre du parcours en magasin, rayons liés aux types où on les trouve.
@@ -368,10 +368,10 @@
     await category(core.AISLE, "Épicerie", 3, "Alimentation");
     await category(core.AISLE, "Bricolage", 4, "Bricolage");
 
-    const store = (name, color, address, type) => core.save(folder, "stores", core.create({ name, address, color, type, demo: true }));
+    const store = (name, color, address, type, shared) => core.save(folder, "stores", core.create({ name, address, color, type, shares: shared, demo: true }));
     const supermarket = await store("Supermarché du Centre", "#D32F2F", "12 rue de la Gare", "Alimentation");
     const diy = await store("Brico Plus", "#9E9E9E", null, "Bricolage"); // gris (0.6.10)
-    const bakery = await store("Boulangerie Martin", "#F57C00", null, "Boulangerie");
+    const bakery = await store("Boulangerie Martin", "#F57C00", null, "Boulangerie", shares("read"));
     const card = (fields) => core.save(folder, "cards", core.create({ ...fields, demo: true }));
     const superCard = await card({
       name: "Carte Supermarché du Centre",
@@ -443,10 +443,10 @@
     ]);
 
     // Passages en caisse (0.6.15) : historique des courses faites, « Derniers achats » et suggestions « À racheter ».
-    const checkout = async (daysAgo, store, total, bought, { list: l = null, otherItems = false } = {}) => {
+    const checkout = async (daysAgo, store, total, bought, { list: l = null, otherItems = false, ...more } = {}) => {
       const at = iso(nowMs - daysAgo * DAY - (daysAgo % 5) * 3600000);
       const items = bought.map(([p, quantity]) => core.clean({ productId: p.id, name: p.name, quantity, unit: p.defaultUnit }));
-      const c = { id: core.create({}).id, at, storeId: store.id, listId: l && l.id, listName: l && l.name, total, otherItems, items, demo: true, createdAt: at, updatedAt: at };
+      const c = { id: core.create({}).id, at, storeId: store.id, listId: l && l.id, listName: l && l.name, total, otherItems, items, ...more, demo: true, createdAt: at, updatedAt: at };
       await folder.writeText(`checkouts/${c.id}.json`, JSON.stringify(core.clean(c), null, 2) + "\n");
       return c;
     };
@@ -456,7 +456,8 @@
     await checkout(21, supermarket, 4.75, [[milk, 2]], { list: weekly });
     await checkout(14, supermarket, 12.3, [[milk, 2], [pasta]], { list: weekly });
     await checkout(9, bakery, 2.1, [[bread]]);
-    const withTicket = await checkout(7, supermarket, 34.75, [[milk, 2], [apples, 2]], { list: weekly, otherItems: true });
+    // Partagé et soldé (0.8.1).
+    const withTicket = await checkout(7, supermarket, 34.75, [[milk, 2], [apples, 2]], { list: weekly, otherItems: true, shares: shares("read"), settledAt: shareId ? iso(nowMs - 6 * DAY) : null });
     await core.savePhoto(folder, core.photoPath("checkouts", withTicket.id, "ticket"), Uint8Array.from(atob(DEMO_TICKET_JPEG), (c) => c.charCodeAt(0)));
     await checkout(6, bakery, 2.1, [[bread]]);
     await checkout(3, bakery, null, [[bread]]);
@@ -479,8 +480,8 @@
   }
 
   /**
-   * Partage de démonstration (0.8.0), identique à celui de l'application Android : Léa et Tom, une carte et une liste
-   * qu'ils partagent, un article ajouté par Léa à ma liste `weeklyId`. `folder` : dossier du partage, déjà créé.
+   * Partage de démonstration (0.8.0), identique à celui de l'application Android : Léa et Tom, une carte, une
+   * liste, une enseigne et un ticket qu'ils partagent, un article ajouté par Léa à ma liste `weeklyId`. `folder` : dossier du partage, déjà créé.
    */
   async function fillDemoShare(folder, weeklyId) {
     const at = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString();
@@ -511,7 +512,10 @@
     await item(list.id, { productId: chocolate.id, quantity: 2 }, 89);
     await item(list.id, { productId: lemonade.id, quantity: 3, checked: true, checkedBy: tom, checkedAt: at(40) }, 88);
     await item(list.id, { name: "Bougies", addedBy: tom }, 87);
-    await item(list.id, { name: "Ballons", checked: true, checkedBy: lea, checkedAt: at(30), checkoutId: core.create({}).id, boughtBy: lea, boughtAt: at(30) }, 86);
+    // Enseigne et ticket partagés par Léa (0.8.1).
+    const market = await published("stores", { name: "Marché couvert", address: "Place Verte", color: "#6D4C41", type: "Alimentation", right: "read" }, 2000);
+    const paid = await published("checkouts", { at: at(30), storeId: market.id, listId: list.id, listName: list.name, total: 15.8, items: [{ name: "Ballons" }, { name: "Nappe en papier", quantity: 2 }], right: "edit" }, 30);
+    await item(list.id, { name: "Ballons", checked: true, checkedBy: lea, checkedAt: at(30), checkoutId: paid.id, boughtBy: lea, boughtAt: at(30) }, 86);
     await item(weeklyId, { name: "Tomates grappe", quantity: 6 }, 0);
   }
 

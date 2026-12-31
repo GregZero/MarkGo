@@ -6,12 +6,17 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [0.8.1] - 2026-12-31
 
-Partage plus simple, d'après les retours de Greg sur la 0.8.0 (Android et web).
+Partage plus simple et étendu aux enseignes et aux tickets, d'après les retours de Greg sur la 0.8.0 (Android et web).
+
+### Ajouté
+- « Partager avec » aussi dans la modification d'une enseigne et dans un ticket d'achat. Un ticket reste privé tant que vous ne le partagez pas ; partagé, il montre le montant, l'enseigne, les articles et la photo. Les tickets reçus ne comptent pas dans vos totaux.
+- Bouton « Soldé » sur un ticket, une fois les comptes réglés : il n'est plus modifiable, par personne. Seul celui qui a payé peut le solder, et le rouvrir.
+- « Acheté le 31 déc. par Léa » ouvre le ticket quand Léa l'a partagé.
 
 ### Modifié
 - Menu ⋮ → « Partage et dossiers… » : une seule fenêtre pour votre pseudo, votre dossier personnel et vos dossiers partagés. « Changer de dossier » s'y trouve pour chacun et quitte le menu Données.
 - Un seul bouton « Ajouter un dossier partagé », sans nom à inventer ni choix entre créer et rejoindre : un dossier vide est préparé, un dossier déjà partagé est rejoint. Il prend le nom du dossier, que l'on peut changer ensuite.
-- Changer le dossier d'un partage garde ce que vous y partagez : vos cartes et vos listes suivent dans le nouveau dossier.
+- Changer le dossier d'un partage garde ce que vous y partagez : tout suit dans le nouveau dossier.
 - Pastilles des pseudos à droite de chaque ligne ou carte, juste avant l'étoile des favoris, et plus sur les icônes.
 - Fiche d'une carte : « Partagée avec » indique le droit donné à chaque partage.
 

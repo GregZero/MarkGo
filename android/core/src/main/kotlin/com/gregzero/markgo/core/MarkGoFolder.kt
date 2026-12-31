@@ -255,6 +255,10 @@ class MarkGoFolder(private val store: FolderStore) {
     fun saveCategory(value: Category, raw: JsonObject? = null) =
         save("$CATEGORIES/${value.id}.json", Category.serializer(), value, raw)
 
+    /** Marque un ticket soldé, ou le rouvre (§ 13.8) ; réservé à la personne qui a payé. */
+    fun settle(stored: Stored<Checkout>, on: Boolean, now: Instant = Timestamps.now()) =
+        saveCheckout(stored.value.copy(settledAt = now.takeIf { on }, updatedAt = now), stored.raw)
+
     fun saveCheckout(value: Checkout, raw: JsonObject? = null) =
         save("$CHECKOUTS/${value.id}.json", Checkout.serializer(), value, raw)
 
@@ -308,10 +312,18 @@ class MarkGoFolder(private val store: FolderStore) {
             }
             return copyList(snapshot, id, snapshot.lists.getValue(id).list.value.name, now).id
         }
+        fun raw(raw: JsonObject?) = raw?.let { JsonObject(it - setOf("sharedBy", "right", "publishedAt", "updatedBy")) }
+        val newId = newId()
+        if (dir == STORES) {
+            val store = snapshot.stores.getValue(id)
+            saveStore(store.value.copy(id = newId, from = null, createdAt = now, updatedAt = now), raw(store.raw))
+            snapshot.photo(STORES, id, PhotoSlot.ICON)?.let(::readPhoto)?.let { savePhoto(photoPath(STORES, newId, PhotoSlot.ICON), it) }
+            return newId
+        }
         val card = snapshot.cards.getValue(id)
         snapshot.stores[card.value.storeId]?.takeIf { it.value.foreign }?.let { saveStore(it.value.copy(foreign = false), it.raw) }
-        val copy = card.value.copy(id = newId(), from = null, favorite = false, createdAt = now, updatedAt = now)
-        saveCard(copy, card.raw?.let { JsonObject(it - setOf("sharedBy", "right", "publishedAt", "updatedBy")) })
+        val copy = card.value.copy(id = newId, from = null, favorite = false, createdAt = now, updatedAt = now)
+        saveCard(copy, raw(card.raw))
         for (slot in listOf(PhotoSlot.FRONT, PhotoSlot.BACK, PhotoSlot.ICON)) {
             snapshot.photo(CARDS, id, slot)?.let(::readPhoto)?.let { savePhoto(photoPath(CARDS, copy.id, slot), it) }
         }

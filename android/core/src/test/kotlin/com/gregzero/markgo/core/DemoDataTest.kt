@@ -87,7 +87,7 @@ class DemoDataTest {
 
         val info = snapshot.sharing.shares.single()
         assertEquals(null, info.error)
-        assertEquals(3 to 2, info.sent to info.received)
+        assertEquals(5 to 4, info.sent to info.received)
         assertEquals(listOf("Léa", "Tom"), snapshot.sharedWith(listOf(ShareRight(id, ShareRight.READ))).map { it.name })
         val pool = snapshot.activeCards().single { it.from != null }
         assertEquals("Piscine municipale" to false, pool.name to pool.canEdit)

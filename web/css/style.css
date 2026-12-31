@@ -721,6 +721,16 @@ ul.items .who { flex: none; font-size: var(--text-xs); }
 .lock-mark { flex: none; display: flex; padding: 8px; }
 .shared-by { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
 .shared-by .sub, .editor.shares .sub { color: var(--muted); font-size: var(--text-sm); white-space: normal; }
+.ticket-photo { width: 110px; margin-bottom: 14px; }
+.ticket-photo .big-photo { width: 100%; padding: 0; border-radius: 10px; overflow: hidden; }
+.ticket-photo img { display: block; width: 100%; height: auto; max-height: none; border-radius: 0; }
+[data-style="precision"] .ticket-photo .big-photo { border-radius: 4px; }
+html:not([data-wallet]) .editor .items .label { flex: 1; margin: 0; font-size: inherit; color: inherit; }
+.settled { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.settled .info { flex: 1; min-width: 0; }
+.settled .sub { color: var(--muted); font-size: var(--text-sm); }
+.settled svg { flex: none; }
+[data-style="precision"] .settled { border-radius: 4px; }
 .received-actions { display: grid; gap: 8px; margin: 16px 0; }
 .share-field { margin: 16px 0; }
 .share-field h3 { margin: 0 0 8px; font-size: var(--text-md); }
