@@ -129,8 +129,7 @@ object Histories {
             val ratio = (nowMs - last) / DAY_MS / interval
             if (ratio >= 0.8) out += Suggestion(snapshot.product(productId)!!, ratio, Instant.ofEpochMilli(last), interval)
         }
-        val collator = java.text.Collator.getInstance(java.util.Locale.FRENCH).apply { strength = java.text.Collator.PRIMARY }
-        return out.sortedWith(compareByDescending<Suggestion> { it.ratio }.thenComparator { a, b -> collator.compare(a.product.name, b.product.name) })
+        return out.sortedWith(compareByDescending<Suggestion> { it.ratio }.then(FrenchOrder.by { it.product.name }))
     }
 
     /**

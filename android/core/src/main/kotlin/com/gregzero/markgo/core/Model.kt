@@ -16,7 +16,26 @@ interface Entity {
     /** Objet de démonstration (DATA_FORMAT.md § 3.1). */
     val demo: Boolean
     val isDeleted: Boolean get() = deletedAt != null
+    /** Origine d'une carte ou d'une liste reçue d'un partage, nulle si elle est à moi (§ 13). */
+    val from: Origin? get() = null
+    /** Article ou enseigne qui n'existe que dans un partage (§ 13.4). */
+    val foreign: Boolean get() = false
+    /** Droit de modifier : faux pour une fiche reçue en lecture seule. */
+    val canEdit: Boolean get() = from.let { it == null || it.right == ShareRight.EDIT }
 }
+
+/** Partage d'une carte ou d'une liste : `id` du partage et droit donné aux autres, [READ] ou [EDIT] (§ 13.3). */
+@Serializable
+data class ShareRight(val id: String, val right: String) {
+    companion object {
+        const val READ = "read"
+        const val EDIT = "edit"
+    }
+}
+
+/** D'où vient une fiche reçue : partage, personne qui partage, droit que j'ai dessus. */
+@Serializable
+data class Origin(val share: String, val by: String, val right: String)
 
 fun newId(): String = UUID.randomUUID().toString()
 
@@ -60,6 +79,10 @@ data class Card(
     val favorite: Boolean = false,
     /** Type de magasin d'une carte sans magasin (depuis 0.6.11) ; sinon celui du magasin (DATA_FORMAT.md § 4.1). */
     val type: String? = null,
+    /** Partages où la carte est déposée (depuis 0.8.0, § 13.3). */
+    val shares: List<ShareRight>? = null,
+    /** Carte reçue d'un partage ; posé à la lecture, jamais écrit (§ 13.7). */
+    override val from: Origin? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
@@ -86,6 +109,8 @@ data class Store(
     val notes: String? = null,
     /** Type de magasin (Alimentation, Bricolage…), nom d'une catégorie `storeType` (depuis 0.6.11). */
     val type: String? = null,
+    /** N'existe que dans un partage : montré par une carte ou une liste, absent des onglets (§ 13.4) ; jamais écrit. */
+    override val foreign: Boolean = false,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
@@ -108,6 +133,8 @@ data class Product(
     val color: String? = null,
     val textColor: String? = null,
     val bgColor: String? = null,
+    /** N'existe que dans un partage : montré par une carte ou une liste, absent des onglets (§ 13.4) ; jamais écrit. */
+    override val foreign: Boolean = false,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
@@ -124,6 +151,9 @@ data class ShoppingList(
     val bgColor: String? = null,
     val iconText: String? = null,
     val archived: Boolean = false,
+    /** Partages où la liste est déposée, et origine d'une liste reçue (depuis 0.8.0, § 13). */
+    val shares: List<ShareRight>? = null,
+    override val from: Origin? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,
@@ -142,6 +172,11 @@ data class ListItem(
     val notes: String? = null,
     /** Passage en caisse qui a emporté cet article (depuis 0.6.15, DATA_FORMAT.md § 4.7) ; posé avec `deletedAt`. */
     val checkoutId: String? = null,
+    /** Personnes d'une liste partagée : qui a ajouté, coché, acheté l'article (depuis 0.8.0, § 13.6). */
+    val addedBy: String? = null,
+    val checkedBy: String? = null,
+    val boughtBy: String? = null,
+    val boughtAt: Instant? = null,
     override val createdAt: Instant,
     override val updatedAt: Instant,
     override val deletedAt: Instant? = null,

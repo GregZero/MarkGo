@@ -22,6 +22,9 @@ sealed interface FolderStatus {
     /** `markgo.json` illisible. */
     data class Invalid(val message: String) : FolderStatus
 
+    /** Dossier d'un partage (§ 13.2) : il s'ouvre dans l'écran Partages, pas comme dossier personnel. */
+    data class Share(val name: String) : FolderStatus
+
     /** Dossier MarkGo. [readOnly] si le schéma est plus récent que [SCHEMA_VERSION]. */
     data class Ready(val schemaVersion: Int, val readOnly: Boolean) : FolderStatus {
         /** Schéma plus ancien : appeler [MarkGoFolder.migrate] avant de lire (DATA_FORMAT.md § 11). */
@@ -32,7 +35,8 @@ sealed interface FolderStatus {
 enum class ConflictNewest { ORIGINAL, COPY, UNKNOWN }
 
 /** Fichier `*.sync-conflict-*` créé par Syncthing à côté de [originalPath] (DATA_FORMAT.md § 6.3). */
-data class SyncConflict(val originalPath: String, val copyPath: String, val newest: ConflictNewest) {
+/** [share] : clé du partage où se trouve la copie (§ 13), nulle dans le dossier personnel. */
+data class SyncConflict(val originalPath: String, val copyPath: String, val newest: ConflictNewest, val share: String? = null) {
     /** Appareil Syncthing (7 premiers caractères de son identifiant) qui a produit la copie, d'après son nom. */
     val device: String? get() = CONFLICT_NAME_RE.find(copyPath)?.groupValues?.get(3)
 
@@ -83,7 +87,17 @@ data class Snapshot(
     val checkouts: Map<String, Stored<Checkout>> = emptyMap(),
     /** Ordre d'affichage des catégories choisi sur l'appareil (0.7.3), posé par [Categories.ordered] ; manuel sinon. */
     val categoryOrder: CategoryOrder = CategoryOrder(),
+    /** Partages ouverts et personnes (§ 13, 0.8.0) ; vide sans partage. */
+    val sharing: Sharing = Sharing(),
 ) {
+    /** Personne d'après les membres des partages ; « ? » si elle est inconnue. */
+    fun person(id: String): Person = sharing.people[id] ?: Person(id, "?")
+
+    /** Personnes avec qui je partage une fiche : les autres membres de ses partages, sans doublon, par nom. */
+    fun sharedWith(shares: List<ShareRight>?): List<Person> = sharing.shares
+        .filter { s -> shares.orEmpty().any { it.id == s.id } }
+        .flatMap { it.members }.distinct().filter { it != sharing.me?.id }.map(::person).sortedWith(FrenchOrder.by { it.name })
+
     fun activeCards(): List<Card> = cards.values.active()
     fun activeStores(): List<Store> = stores.values.active()
     fun activeProducts(): List<Product> = products.values.active()
@@ -104,9 +118,11 @@ data class Snapshot(
 
     /**
      * Article déjà payé (§ 4.5, 0.6.16) : coché et passé en caisse (`checkoutId`). Si le passage en caisse a été
-     * supprimé (ou pas encore synchronisé), l'article revient dans le panier.
+     * supprimé (ou pas encore synchronisé), l'article revient dans le panier. Acheté par quelqu'un d'autre (`boughtBy`,
+     * § 13.6) : payé aussi, son passage en caisse restant dans son dossier.
      */
-    fun isPaid(item: ListItem): Boolean = item.checked && checkout(item.checkoutId) != null
+    fun isPaid(item: ListItem): Boolean = item.checked && item.checkoutId != null &&
+        ((item.boughtBy != null && item.boughtBy != sharing.me?.id) || checkout(item.checkoutId) != null)
 
     /** Articles actifs d'une liste : à acheter, puis dans le panier, puis déjà payés ; par ordre de création (§ 4.5). */
     fun listItems(listId: String): List<ListItem> =
@@ -137,7 +153,8 @@ object PhotoSlot {
 /** `<dir>/<id>.<slot>.jpg` */
 fun photoPath(dir: String, id: String, slot: String) = "$dir/$id.$slot.jpg"
 
-fun <T : Entity> Collection<Stored<T>>.active(): List<T> = map { it.value }.filter { !it.isDeleted }
+/** Objets non supprimés, sans les articles et enseignes qui n'existent que dans un partage (§ 13.4). */
+fun <T : Entity> Collection<Stored<T>>.active(): List<T> = map { it.value }.filter { !it.isDeleted && !it.foreign }
 
 private val UUID_RE = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 private val CONFLICT_RE = Regex("""\.sync-conflict-\d{8}-\d{6}-[A-Za-z0-9]+""")
@@ -155,6 +172,9 @@ class MarkGoFolder(private val store: FolderStore) {
     var readOnly: Boolean = false
         private set
 
+    /** Dossier personnel seul, sans ce qui vient des partages (§ 13) : export et import. */
+    private val personalStore: FolderStore = (store as? SharedFolderStore)?.personal ?: store
+
     /**
      * Objets déjà décodés, par chemin, avec les octets lus. Quand le [FolderStore] rend exactement le même tableau
      * (fichier inchangé, gardé en mémoire par le stockage Android), l'objet n'est pas redécodé (0.6.2).
@@ -167,8 +187,10 @@ class MarkGoFolder(private val store: FolderStore) {
             val visible = store.list("").filter { !it.name.startsWith(".") }
             return if (visible.isEmpty()) FolderStatus.Empty else FolderStatus.NotMarkGo
         }
+        val meta = runCatching { Codec.parseObject(text) }.getOrNull()
+        if (meta?.text("kind") == "share") return FolderStatus.Share(meta.text("name") ?: "Partage")
         val version = runCatching {
-            Codec.parseObject(text)["schemaVersion"]?.jsonPrimitive?.intOrNull
+            meta?.get("schemaVersion")?.jsonPrimitive?.intOrNull
         }.getOrNull() ?: return FolderStatus.Invalid("markgo.json ne contient pas de schemaVersion valide")
         readOnly = version > SCHEMA_VERSION
         return FolderStatus.Ready(version, readOnly)
@@ -216,7 +238,9 @@ class MarkGoFolder(private val store: FolderStore) {
             lists[entry.name] = ListFolder(meta, items)
         }
 
-        return Snapshot(cards, stores, products, lists, ignored, photos, conflicts, problems, categories, checkouts)
+        if (store is SharedFolderStore) conflicts += store.conflicts()
+        val sharing = (store as? SharedFolderStore)?.sharing() ?: Sharing()
+        return Snapshot(cards, stores, products, lists, ignored, photos, conflicts, problems, categories, checkouts, sharing = sharing)
     }
 
     fun saveCard(card: Card, raw: JsonObject? = null) =
@@ -267,10 +291,31 @@ class MarkGoFolder(private val store: FolderStore) {
         snapshot.listItems(listId).forEachIndexed { i, item ->
             // Horodatages décalés d'une milliseconde pour garder l'ordre d'origine.
             val t = now.plusMillis(i.toLong())
-            val copy = item.copy(id = newId(), checked = false, checkedAt = null, checkoutId = null, demo = false, createdAt = t, updatedAt = t)
-            saveItem(list.id, copy, source.items[item.id]?.raw?.let { JsonObject(it - setOf("checked", "checkedAt", "checkoutId", "demo")) })
+            val copy = item.copy(id = newId(), checked = false, checkedAt = null, checkoutId = null, demo = false, addedBy = null, checkedBy = null, boughtBy = null, boughtAt = null, createdAt = t, updatedAt = t)
+            saveItem(list.id, copy, source.items[item.id]?.raw?.let { JsonObject(it - setOf("updatedBy", "publishedAt")) })
         }
         return list
+    }
+
+    /**
+     * « Garder une copie chez moi » (§ 13.7) : carte ou liste reçue recopiée dans mon dossier sous un nouvel id, avec ses
+     * photos, son enseigne et ses articles. Renvoie l'id de la copie.
+     */
+    fun keepCopy(snapshot: Snapshot, dir: String, id: String, now: Instant = Timestamps.now()): String {
+        if (dir == LISTS) {
+            snapshot.listItems(id).mapNotNull { it.productId }.distinct().forEach { p ->
+                snapshot.products[p]?.takeIf { it.value.foreign }?.let { saveProduct(it.value.copy(foreign = false), it.raw) }
+            }
+            return copyList(snapshot, id, snapshot.lists.getValue(id).list.value.name, now).id
+        }
+        val card = snapshot.cards.getValue(id)
+        snapshot.stores[card.value.storeId]?.takeIf { it.value.foreign }?.let { saveStore(it.value.copy(foreign = false), it.raw) }
+        val copy = card.value.copy(id = newId(), from = null, favorite = false, createdAt = now, updatedAt = now)
+        saveCard(copy, card.raw?.let { JsonObject(it - setOf("sharedBy", "right", "publishedAt", "updatedBy")) })
+        for (slot in listOf(PhotoSlot.FRONT, PhotoSlot.BACK, PhotoSlot.ICON)) {
+            snapshot.photo(CARDS, id, slot)?.let(::readPhoto)?.let { savePhoto(photoPath(CARDS, copy.id, slot), it) }
+        }
+        return copy.id
     }
 
     /**
@@ -560,16 +605,17 @@ class MarkGoFolder(private val store: FolderStore) {
         runCatching { store.readText(path)?.takeIf { it.isNotBlank() }?.let(Codec::parseObject) }.getOrNull()
 
     /** Exporte tout le dossier en zip dans [out] (§ 12) ; renvoie le nombre de fichiers. */
-    fun exportZip(out: java.io.OutputStream): Int = FolderExport.write(store, out)
+    fun exportZip(out: java.io.OutputStream): Int = FolderExport.write(personalStore, out)
 
     /** Importe un zip MarkGo (§ 12.1, 0.6.12) : fusionner ou remplacer. */
     fun importZip(input: java.io.InputStream, mode: FolderImport.Mode, now: Instant = Timestamps.now()): FolderImport.Result =
-        FolderImport.import(this, store, FolderImport.read(input), mode, now)
+        FolderImport.import(if (store is SharedFolderStore) MarkGoFolder(personalStore) else this, personalStore, FolderImport.read(input), mode, now)
 
     // --- Conflits et fichiers abîmés (§ 6.3, § 6.4) ---
 
     /** Les deux versions d'un conflit et leurs différences, pour laisser l'utilisateur choisir. */
     fun conflictDetail(conflict: SyncConflict): ConflictDetail {
+        if (conflict.share != null) return MarkGoFolder(shareStore(conflict)).conflictDetail(conflict.copy(share = null)).copy(conflict = conflict)
         val original = readRaw(conflict.originalPath)
         val copy = readRaw(conflict.copyPath)
         val ignored = setOf("createdAt", "updatedAt")
@@ -589,6 +635,7 @@ class MarkGoFolder(private val store: FolderStore) {
      */
     fun resolveConflict(conflict: SyncConflict, keepCopy: Boolean, now: Instant = Timestamps.now()) {
         check(!readOnly) { READ_ONLY }
+        if (conflict.share != null) return MarkGoFolder(shareStore(conflict)).resolveConflict(conflict.copy(share = null), keepCopy, now)
         require(CONFLICT_RE.containsMatchIn(conflict.copyPath) && JSON_PATH_RE.matches(conflict.originalPath)) { "conflit invalide" }
         val chosen = readRaw(if (keepCopy) conflict.copyPath else conflict.originalPath)
             ?: error("La version choisie est illisible : gardez l'autre.")
@@ -596,6 +643,9 @@ class MarkGoFolder(private val store: FolderStore) {
         store.writeTextAtomic(conflict.originalPath, Codec.json.encodeToString(JsonObject.serializer(), updated) + "\n")
         store.delete(conflict.copyPath)
     }
+
+    private fun shareStore(conflict: SyncConflict): FolderStore =
+        (store as SharedFolderStore).shareStore(conflict.share!!) ?: error("Ce partage n'est plus ouvert.")
 
     /** Écrit une copie de conflit fictive de [card] (données de démo seulement), datée de [at]. */
     fun saveDemoConflictCopy(card: Card, at: Instant) {
@@ -608,7 +658,7 @@ class MarkGoFolder(private val store: FolderStore) {
     fun deleteConflictCopy(conflict: SyncConflict) {
         check(!readOnly) { READ_ONLY }
         require(CONFLICT_RE.containsMatchIn(conflict.copyPath)) { "pas une copie de conflit" }
-        store.delete(conflict.copyPath)
+        (if (conflict.share != null) shareStore(conflict) else store).delete(conflict.copyPath)
     }
 
     /** Efface un fichier illisible signalé dans [Snapshot.problems], sur demande de l'utilisateur. */

@@ -27,8 +27,6 @@ data class CategoryOrder(
  * `type`, article `category`) ; les fiches de `categories/` donnent l'ordre et les liens rayon → types de magasin.
  */
 object Categories {
-    private val collator = java.text.Collator.getInstance(java.util.Locale.FRENCH).apply { strength = java.text.Collator.PRIMARY }
-
     /** Type de magasin d'une carte : celui de son magasin, sinon le sien. */
     fun cardType(snapshot: Snapshot, card: Card): String? =
         snapshot.store(card.storeId)?.type?.takeIf { it.isNotBlank() } ?: card.type?.takeIf { it.isNotBlank() }
@@ -87,7 +85,7 @@ object Categories {
                             else -> 0L
                         }
                     }
-                    .thenComparator { a, b -> collator.compare(a.name, b.name) },
+                    .thenComparator { a, b -> FrenchOrder.compare(a.name, b.name) },
             )
         }
         return entries.sortedWith { a, b ->
@@ -99,7 +97,7 @@ object Categories {
                 oa == null && ob != null -> 1
                 // « À compléter » non rangé : après les autres rayons, comme les articles sans rayon avant 0.7.2.
                 kind == CategoryKind.AISLE && (a.name == AISLE_TO_COMPLETE) != (b.name == AISLE_TO_COMPLETE) -> if (a.name == AISLE_TO_COMPLETE) 1 else -1
-                else -> collator.compare(a.name, b.name)
+                else -> FrenchOrder.compare(a.name, b.name)
             }
         }
     }
