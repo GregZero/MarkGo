@@ -267,7 +267,7 @@ internal fun ProgressBar(value: Float, modifier: Modifier = Modifier, height: Dp
 // --- Cartes pleines ---
 
 /** Carte pleine : ses couleurs, sa lettre et sa photo d'icône éventuelle. */
-internal class Plastic(val color: String?, val textColor: String?, val bgColor: String?, val name: String, val iconText: String?, val logo: String?)
+internal class Plastic(val color: String?, val textColor: String?, val bgColor: String?, val name: String, val iconText: String?, val logo: String?, val badge: ShareBadge? = null)
 
 /** Fond et encre d'une carte pleine ; gris neutre sans couleur choisie. */
 @Composable
@@ -291,6 +291,8 @@ internal fun PlasticCard(
     modifier: Modifier,
     stacked: Boolean = false,
     mini: Boolean = false,
+    /** Le bas de la carte est caché par la suivante de la pile. */
+    covered: Boolean = false,
     click: @Composable Modifier.(Shape) -> Modifier,
 ) {
     val (fill, ink) = plastic.colors()
@@ -326,6 +328,14 @@ internal fun PlasticCard(
             if (!subtitle.isNullOrEmpty()) {
                 Text(subtitle, color = ink.copy(alpha = 0.85f), style = type.bodySmall.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
             }
+        }
+        // En bas à gauche ; en haut, à gauche de l'étoile, quand le bas est caché.
+        plastic.badge?.let {
+            Avatars(
+                it,
+                if (covered) Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = if (star) 46.dp else 16.dp) else Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 10.dp),
+                ring = Color.White.copy(alpha = 0.33f),
+            )
         }
         if (star) {
             Icon(

@@ -111,8 +111,12 @@ class ListActions(
     /** Mode « En course » de cette liste sur cet appareil (0.6.20), sinon « Préparation ». */
     val shopping: Boolean = false,
     val onSetShopping: (Boolean) -> Unit = {},
+    /** Liste reçue d'un partage (0.8.0) : la copier chez moi, ou ne plus la voir. */
+    val onKeepCopy: () -> Unit = {},
+    val onHide: () -> Unit = {},
 )
 
+private val BOUGHT_FORMAT = DateTimeFormatter.ofPattern("d MMM", Locale.FRANCE)
 private val PAID_FORMAT = DateTimeFormatter.ofPattern("d MMM 'à' HH'h'mm", Locale.FRANCE)
 
 /** Vert du bouton « Passer en caisse » (0.6.16, demande de Greg : un petit bouton vert), quel que soit le thème. */
@@ -146,7 +150,9 @@ fun ListScreen(
     actions: ListActions,
 ) {
     val list = folder.list.value
-    val editable = !readOnly && !list.archived
+    // Liste reçue en lecture seule (0.8.0) : à consulter seulement.
+    val locked = readOnly || !list.canEdit
+    val editable = !locked && !list.archived
     val items = snapshot.listItems(list.id)
     val todo = items.filter { !it.checked }
     val done = items.filter { it.checked }
@@ -172,9 +178,9 @@ fun ListScreen(
     // Saisie de « Passer en caisse » gardée pendant l'affichage de la carte de fidélité (0.6.21).
     var checkoutDraft by remember { mutableStateOf<CheckoutDraft?>(null) }
     // Mode En course (0.6.20, demande de Greg) : écran simplifié, grosses cases, seul l'ajout rapide.
-    val shopping = actions.shopping && !list.archived
+    val shopping = actions.shopping && editable
     // Préparation : un petit crayon gris devant chaque article, à la place de la case (0.7.2, demande de Greg).
-    val preparing = !shopping && !list.archived
+    val preparing = !shopping && editable
 
     if (scanning) {
         ScanScreen(onResult = { scanning = false; actions.onScanned(it) }, onCancel = { scanning = false })
@@ -195,7 +201,7 @@ fun ListScreen(
     fun category(item: MarkGoItem) = snapshot.product(item.productId).aisle // article tapé à la main compris : « À compléter » (0.7.2)
     fun visible(item: MarkGoItem) = query.isBlank() || snapshot.itemName(item).contains(query.trim(), ignoreCase = true) ||
         snapshot.product(item.productId)?.brand?.contains(query.trim(), ignoreCase = true) == true
-    val groups = todo.filter(::visible).sortedWith(compareBy<MarkGoItem> { rank(category(it)) }.thenBy { category(it).lowercase() })
+    val groups = todo.filter(::visible).sortedWith(compareBy<MarkGoItem> { rank(category(it)) }.thenBy(com.gregzero.markgo.core.FrenchOrder) { category(it) })
         .groupBy { category(it) }
     val shownBasket = basket.filter(::visible)
     val shownPaid = paid.filter(::visible)
@@ -208,7 +214,7 @@ fun ListScreen(
         topBar = {
             DetailTopBar(
                 list.name,
-                icon = { ListIcon(list) },
+                icon = { BadgedIcon(badge(list.shares, list.from)) { ListIcon(list) } },
                 // Barre du haut (0.6.16, demande de Greg) : [Passer en caisse (n)] [carte du magasin] [loupe] [⋮], le menu
                 // restant fixe et à droite comme sur les autres écrans.
                 actions = {
@@ -216,7 +222,8 @@ fun ListScreen(
                     val touch = if (wallet) 40.dp else androidx.compose.material3.LocalMinimumInteractiveComponentSize.current
                     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalMinimumInteractiveComponentSize provides touch) {
                     // Préparation / En course : un caddie discret à côté de la loupe (0.6.22, demande de Greg) ; coché = En course.
-                    if (!list.archived) {
+                    if (!list.canEdit) LockMark()
+                    if (editable) {
                         BarIconButton(onClick = { actions.onSetShopping(!shopping) }) {
                             ToggleIcon(
                                 shopping,
@@ -246,7 +253,11 @@ fun ListScreen(
                         Box {
                             IconButton(onClick = { menu = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.list_options)) }
                             FramedMenu(expanded = menu, onDismiss = { menu = false }) {
-                                DropdownMenuItem(text = { Text(stringResource(R.string.list_edit)) }, onClick = { menu = false; editList = true })
+                                if (list.canEdit) DropdownMenuItem(text = { Text(stringResource(R.string.list_edit)) }, onClick = { menu = false; editList = true })
+                                if (list.from != null) {
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.share_keep)) }, onClick = { menu = false; actions.onKeepCopy() })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.share_hide_list)) }, onClick = { menu = false; actions.onHide() })
+                                } else {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.list_copy)) }, onClick = {
                                     menu = false
                                     val base = list.name.replace(Regex(" \\(\\d+ \\S+\\)$"), "")
@@ -258,6 +269,7 @@ fun ListScreen(
                                     onClick = { menu = false; actions.onArchive(!list.archived) },
                                 )
                                 DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = { menu = false; confirmDelete = true })
+                                }
                             }
                         }
                     }
@@ -316,7 +328,7 @@ fun ListScreen(
                 androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
             }
             item {
-                val archived = if (list.archived) stringResource(R.string.list_archived_label) else null
+                val archived = listOfNotNull(shareLine(list.shares, list.from), if (list.archived) stringResource(R.string.list_archived_label) else null).joinToString(" · ").ifEmpty { null }
                 if (wallet) {
                     // Portefeuille (0.7.0) : l'avancement à droite, et sa barre en course.
                     Column(Modifier.padding(horizontal = if (precision) edge else 20.dp).padding(top = if (precision) 10.dp else 14.dp, bottom = if (shopping) 6.dp else 0.dp)) {
@@ -355,7 +367,7 @@ fun ListScreen(
             }
             if (items.isEmpty()) {
                 item {
-                    Text(stringResource(R.string.list_empty_add), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(if (editable) R.string.list_empty_add else R.string.list_empty), modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             groups.forEach { (category, group) ->
@@ -363,7 +375,7 @@ fun ListScreen(
                 itemsIndexed(group, key = { _, it -> it.id }) { i, item ->
                     ItemPanelRow(i, group.size, shopping, preparing) {
                         ItemRow(
-                            snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
+                            snapshot, item, list.from?.by, !locked, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
                             onOpen = { editing = item.id },
                             onPhoto = { viewing = it }, large = shopping, preparing = preparing,
                         )
@@ -378,7 +390,7 @@ fun ListScreen(
                 itemsIndexed(shownBasket, key = { _, it -> it.id }) { i, item ->
                     ItemPanelRow(i, shownBasket.size, shopping, preparing) {
                         ItemRow(
-                            snapshot, item, !readOnly, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
+                            snapshot, item, list.from?.by, !locked, loadPhoto, onCheck = { actions.onCheck(item.id, it) },
                             onOpen = { editing = item.id },
                             onPhoto = { viewing = it }, large = shopping, preparing = preparing,
                         )
@@ -392,13 +404,19 @@ fun ListScreen(
                 }
                 itemsIndexed(shownPaid, key = { _, it -> it.id }) { i, item ->
                     val c = snapshot.checkout(item.checkoutId)
-                    val link = c?.let { cc ->
+                    // Acheté par quelqu'un d'autre (0.8.0) : son passage en caisse reste dans son dossier.
+                    val buyer = item.boughtBy?.takeUnless { it == snapshot.sharing.me?.id }
+                    val link = if (buyer != null) {
+                        val day = item.boughtAt?.let { BOUGHT_FORMAT.format(it.atZone(java.time.ZoneId.systemDefault())) }
+                        val who = snapshot.person(buyer).name
+                        (if (day != null) stringResource(R.string.list_bought_on_by, day, who) else stringResource(R.string.list_bought_by, who)) to null
+                    } else c?.let { cc ->
                         val text = listOfNotNull(stringResource(R.string.list_paid_on, PAID_FORMAT.format(cc.at.atZone(java.time.ZoneId.systemDefault()))), snapshot.store(cc.storeId)?.name).joinToString(" · ")
                         text to { actions.onOpenCheckout(cc.id) }
                     }
                     ItemPanelRow(i, shownPaid.size, shopping, preparing) {
                         ItemRow(
-                            snapshot, item, !readOnly, loadPhoto, onCheck = { if (it) actions.onCheck(item.id, true) else uncheckPaid = item.id },
+                            snapshot, item, list.from?.by, !locked, loadPhoto, onCheck = { if (it) actions.onCheck(item.id, true) else uncheckPaid = item.id },
                             onOpen = { editing = item.id }, onPhoto = { viewing = it },
                             paidLink = link, large = shopping, preparing = preparing,
                         )
@@ -503,6 +521,8 @@ fun ListScreen(
 private fun ItemRow(
     snapshot: Snapshot,
     item: MarkGoItem,
+    /** Personne qui partage la liste, si elle est reçue (0.8.0). */
+    owner: String?,
     enabled: Boolean,
     loadPhoto: PhotoLoader,
     onCheck: (Boolean) -> Unit,
@@ -510,7 +530,7 @@ private fun ItemRow(
     onOpen: () -> Unit,
     onPhoto: (Pair<String, String>) -> Unit,
     /** Article déjà payé : « Payé le 19 déc. · Magasin › », qui ouvre le passage en caisse (0.6.16). */
-    paidLink: Pair<String, () -> Unit>? = null,
+    paidLink: Pair<String, (() -> Unit)?>? = null,
     /** Mode En course (0.6.20) : grosse case et texte plus grand. */
     large: Boolean = false,
     /** Mode Préparation (0.7.2) : un crayon gris à la place de la case. */
@@ -519,10 +539,12 @@ private fun ItemRow(
     val product = snapshot.product(item.productId)
     val photo = product?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it.id, PhotoSlot.PHOTO) }
     if (wallet) {
-        WalletItemRow(snapshot, item, product, photo, enabled, loadPhoto, onCheck, onOpen, onPhoto, paidLink, large, preparing)
+        WalletItemRow(snapshot, item, owner, product, photo, enabled, loadPhoto, onCheck, onOpen, onPhoto, paidLink, large, preparing)
         return
     }
-    val detail = listOfNotNull(product?.brand, quantityText(item.quantity, item.unit), item.notes).joinToString(" · ")
+    val author = itemAuthor(snapshot, owner, item)
+    val detail = listOfNotNull(product?.brand, quantityText(item.quantity, item.unit), item.notes, author).joinToString(" · ")
+    val by = addedBy(snapshot, owner, item)
     androidx.compose.material3.ListItem(
         // En course, seule la case coche (0.6.23, demande de Greg) : un appui sur le reste de la ligne ne fait rien, un
         // appui long ouvre l'article. En préparation, un appui l'ouvre.
@@ -535,8 +557,13 @@ private fun ItemRow(
         leadingContent = if (large) {
             { Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled, modifier = Modifier.scale(1.5f).padding(4.dp)) }
         } else if (preparing) {
-            { PrepMark() }
-        } else null,
+            {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PrepMark()
+                    by?.let { Avatar(it, full = true) }
+                }
+            }
+        } else by?.let { { Avatar(it, full = true) } },
         trailingContent = if (photo != null && product != null) {
             {
                 Box(Modifier.clickable { onPhoto(photo to product.name) }.padding(4.dp)) {
@@ -550,10 +577,10 @@ private fun ItemRow(
                     if (detail.isNotEmpty()) Text(detail, style = if (large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall)
                     paidLink?.let { (text, open) ->
                         Text(
-                            "$text ›",
-                            color = MaterialTheme.colorScheme.primary,
+                            if (open == null) text else "$text ›",
+                            color = if (open == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.clickable(onClick = open).padding(vertical = 2.dp),
+                            modifier = (if (open == null) Modifier else Modifier.clickable(onClick = open)).padding(vertical = 2.dp),
                         )
                     }
                 }
@@ -590,8 +617,8 @@ private fun ItemPanelRow(index: Int, count: Int, shopping: Boolean, preparing: B
  */
 @Composable
 private fun WalletItemRow(
-    snapshot: Snapshot, item: MarkGoItem, product: Product?, photo: String?, enabled: Boolean, loadPhoto: PhotoLoader, onCheck: (Boolean) -> Unit,
-    onOpen: () -> Unit, onPhoto: (Pair<String, String>) -> Unit, paidLink: Pair<String, () -> Unit>?, large: Boolean, preparing: Boolean,
+    snapshot: Snapshot, item: MarkGoItem, owner: String?, product: Product?, photo: String?, enabled: Boolean, loadPhoto: PhotoLoader, onCheck: (Boolean) -> Unit,
+    onOpen: () -> Unit, onPhoto: (Pair<String, String>) -> Unit, paidLink: Pair<String, (() -> Unit)?>?, large: Boolean, preparing: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
@@ -619,6 +646,7 @@ private fun WalletItemRow(
         } else if (preparing) {
             PrepMark()
         }
+        addedBy(snapshot, owner, item)?.let { Avatar(it, full = true) }
         Column(Modifier.weight(1f).padding(start = if (large && photo != null) 4.dp else 0.dp)) {
             Text(
                 snapshot.itemName(item), style = type.bodyLarge.copy(fontWeight = nameWeight, fontSize = if (large && precision) 17.sp else if (large) 18.sp else 16.sp, lineHeight = 22.sp),
@@ -626,8 +654,10 @@ private fun WalletItemRow(
                 color = if (item.checked) colors.onSurfaceVariant else colors.onSurface,
             )
             if (detail.isNotEmpty()) Text(detail, style = type.bodySmall, color = colors.onSurfaceVariant)
+            itemAuthor(snapshot, owner, item)?.let { Text(it, style = type.bodySmall, color = colors.onSurfaceVariant) }
             paidLink?.let { (text, open) ->
-                Text("$text ›", color = colors.onSurface, style = type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = open).padding(vertical = 2.dp))
+                if (open == null) Text(text, color = colors.onSurfaceVariant, style = type.bodySmall)
+                else Text("$text ›", color = colors.onSurface, style = type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = open).padding(vertical = 2.dp))
             }
         }
         if (large) quantity?.let { Aside(it, strong = false) } else thumb()
@@ -846,8 +876,12 @@ private fun ItemDialog(snapshot: Snapshot, stored: Stored<MarkGoItem>, actions: 
 }
 
 /** Ce que l'on règle dans la fiche d'une liste : son nom, le texte et les couleurs de son icône (0.7.3). */
-class ListEdit(val name: String, val color: String?, val textColor: String?, val bgColor: String?, val iconText: String?) {
-    fun applyTo(list: ShoppingList) = list.copy(name = name, color = color, textColor = textColor, bgColor = bgColor, iconText = iconText)
+class ListEdit(
+    val name: String, val color: String?, val textColor: String?, val bgColor: String?, val iconText: String?,
+    /** Partages où elle est déposée (0.8.0). */
+    val shares: List<com.gregzero.markgo.core.ShareRight>? = null,
+) {
+    fun applyTo(list: ShoppingList) = list.copy(name = name, color = color, textColor = textColor, bgColor = bgColor, iconText = iconText, shares = shares)
 }
 
 /**
@@ -861,6 +895,7 @@ fun ListEditDialog(list: ShoppingList?, onDismiss: () -> Unit, onSave: (ListEdit
     var color by rememberSaveable { mutableStateOf(list?.color) }
     var textColor by rememberSaveable { mutableStateOf(list?.textColor) }
     var bgColor by rememberSaveable { mutableStateOf(list?.bgColor) }
+    var shares by rememberSaveable(stateSaver = SharesSaver) { mutableStateOf(list?.shares.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { OutlineIcon(IconShape.List, name.ifBlank { "?" }, color, textColor, iconText, height = 40.dp, bgColor = bgColor) },
@@ -889,10 +924,11 @@ fun ListEditDialog(list: ShoppingList?, onDismiss: () -> Unit, onSave: (ListEdit
                     textColor = it.textColor
                     bgColor = it.bgColor
                 }
+                if (list?.from == null) ShareField(shares, isCard = false) { shares = it }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(ListEdit(name.trim(), color, textColor, bgColor, iconText.clean())) }, enabled = name.isNotBlank()) {
+            TextButton(onClick = { onSave(ListEdit(name.trim(), color, textColor, bgColor, iconText.clean(), shares.ifEmpty { null })) }, enabled = name.isNotBlank()) {
                 if (list == null) Text(stringResource(R.string.create)) else IconRes(R.drawable.ic_save, stringResource(R.string.save))
             }
         },

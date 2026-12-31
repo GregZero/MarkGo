@@ -11,7 +11,9 @@ import java.time.Instant
 object DemoData {
 
     /** [deviceId] : journal où écrire les achats de démonstration (aucun s'il est nul). */
-    fun add(folder: MarkGoFolder, deviceId: String? = null, now: Instant = Timestamps.now()) {
+    /** [shareId] : partage de démonstration où déposer deux cartes et la liste de la semaine (0.8.0). Renvoie l'id de cette liste. */
+    fun add(folder: MarkGoFolder, deviceId: String? = null, now: Instant = Timestamps.now(), shareId: String? = null): String {
+        fun shares(right: String) = shareId?.let { listOf(ShareRight(it, right)) }
         // Types de magasin et rayons (0.6.11) : ordre du parcours en magasin, rayons liés aux types où on les trouve.
         fun category(kind: String, name: String, order: Int, vararg storeTypes: String) = folder.saveCategory(
             Category(newId(), kind, name, order.toDouble(), storeTypes.toList().takeIf { it.isNotEmpty() }, now, now, demo = true),
@@ -50,7 +52,7 @@ object DemoData {
         }
         val library = card("Médiathèque") {
             // Carte sans magasin : son propre type (0.6.11).
-            copy(barcode = Barcode("https://example.org/carte/88213", "QR_CODE"), color = "#7B1FA2", notes = "Prêt de 10 documents", type = "Culture")
+            copy(barcode = Barcode("https://example.org/carte/88213", "QR_CODE"), color = "#7B1FA2", notes = "Prêt de 10 documents", type = "Culture", shares = shares(ShareRight.READ))
         }
         // Conflit Syncthing simulé (0.6.0) : la même carte modifiée sur un « autre appareil », pour essayer l'écran
         // « Problèmes du dossier ». Copie plus ancienne d'une heure : la version d'origine reste affichée.
@@ -62,7 +64,7 @@ object DemoData {
         }
         val bakeryCard = card("Boulangerie Martin") {
             // Deuxième favorite (0.7.0) : montre la pile des favorites du style Portefeuille.
-            copy(storeId = bakery.id, cardNumber = "0815", color = "#F57C00", favorite = true, notes = "10 tampons = 1 baguette")
+            copy(storeId = bakery.id, cardNumber = "0815", color = "#F57C00", favorite = true, notes = "10 tampons = 1 baguette", shares = shares(ShareRight.READ))
         }
 
         // Articles, listes et historique (0.5.0, complétés en 0.5.1) : tous les modules ont des exemples.
@@ -86,7 +88,7 @@ object DemoData {
             val t = list.createdAt.plusMillis(i.toLong())
             folder.saveItem(list.id, item.copy(id = newId(), createdAt = t, updatedAt = t, demo = true))
         }
-        val list = ShoppingList(id = newId(), name = "Courses de la semaine", color = "#2E7D32", iconText = "7j", createdAt = now, updatedAt = now, demo = true)
+        val list = ShoppingList(id = newId(), name = "Courses de la semaine", color = "#2E7D32", iconText = "7j", shares = shares(ShareRight.EDIT), createdAt = now, updatedAt = now, demo = true)
         folder.saveList(list)
         items(
             list,
@@ -139,14 +141,66 @@ object DemoData {
             opened(pharmacy, 2)
             opened(library, 480)
         }
+        return list.id
+    }
+
+    const val SHARE_NAME = "Maison (démo)"
+
+    /**
+     * Partage de démonstration (0.8.0), identique à celui de la page web : Léa et Tom, une carte et une liste qu'ils
+     * partagent, un article ajouté par Léa à ma liste [weeklyId]. [store] : dossier du partage, déjà créé.
+     */
+    fun fillShare(store: FolderStore, weeklyId: String, now: Instant = Timestamps.now()) {
+        fun at(minutesAgo: Long) = Timestamps.format(now.minus(Duration.ofMinutes(minutesAgo)))
+        fun put(path: String, minutesAgo: Long, vararg fields: Pair<String, Any?>) {
+            val obj = kotlinx.serialization.json.buildJsonObject {
+                for ((k, v) in fields) when (v) {
+                    is String -> put(k, kotlinx.serialization.json.JsonPrimitive(v))
+                    is Number -> put(k, kotlinx.serialization.json.JsonPrimitive(v))
+                    is Boolean -> put(k, kotlinx.serialization.json.JsonPrimitive(v))
+                    is kotlinx.serialization.json.JsonElement -> put(k, v)
+                }
+                put("demo", kotlinx.serialization.json.JsonPrimitive(true))
+                put("createdAt", kotlinx.serialization.json.JsonPrimitive(at(minutesAgo)))
+                put("updatedAt", kotlinx.serialization.json.JsonPrimitive(at(minutesAgo)))
+            }
+            store.writeTextAtomic(path, Codec.json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), obj) + "\n")
+        }
+        fun member(name: String, color: String) = newId().also { put("members/$it.json", 3000, "id" to it, "name" to name, "color" to color) }
+        val lea = member("Léa", "#C2185B")
+        val tom = member("Tom", "#0097A7")
+        fun published(dir: String, minutesAgo: Long, vararg fields: Pair<String, Any?>): String {
+            val id = newId()
+            put(if (dir == "lists") "lists/$id/_list.json" else "$dir/$id.json", minutesAgo, "id" to id, *fields, "sharedBy" to lea, "publishedAt" to at(minutesAgo))
+            return id
+        }
+        val barcode = kotlinx.serialization.json.JsonObject(
+            mapOf("value" to kotlinx.serialization.json.JsonPrimitive(ean("200987654321")), "format" to kotlinx.serialization.json.JsonPrimitive("EAN_13")),
+        )
+        published(
+            "cards", 120, "name" to "Piscine municipale", "barcode" to barcode, "cardNumber" to "2009 8765 4321", "color" to "#0288D1",
+            "type" to "Sport", "notes" to "Bonnet obligatoire", "right" to ShareRight.READ,
+        )
+        val chocolate = published("products", 200, "name" to "Chocolat pâtissier", "category" to "Épicerie")
+        val lemonade = published("products", 200, "name" to "Limonade", "brand" to "Bulle", "category" to "Boissons")
+        val list = published("lists", 90, "name" to "Anniversaire de Tom", "color" to "#C2185B", "iconText" to "Fête", "right" to ShareRight.EDIT)
+        fun item(listId: String, minutesAgo: Long, by: String, vararg fields: Pair<String, Any?>) {
+            val id = newId()
+            put("lists/$listId/$id.json", minutesAgo, "id" to id, "addedBy" to by, *fields)
+        }
+        item(list, 89, lea, "productId" to chocolate, "quantity" to 2)
+        item(list, 88, lea, "productId" to lemonade, "quantity" to 3, "checked" to true, "checkedBy" to tom, "checkedAt" to at(40))
+        item(list, 87, tom, "name" to "Bougies")
+        item(list, 86, lea, "name" to "Ballons", "checked" to true, "checkedBy" to lea, "checkedAt" to at(30), "checkoutId" to newId(), "boughtBy" to lea, "boughtAt" to at(30))
+        item(weeklyId, 0, lea, "name" to "Tomates grappe", "quantity" to 6)
     }
 
     /** Supprime (logiquement) tous les objets de démonstration encore actifs, et annule leurs achats. */
     fun remove(folder: MarkGoFolder, snapshot: Snapshot, deviceId: String? = null, now: Instant = Timestamps.now()) {
-        snapshot.cards.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteCard(it, now) }
-        snapshot.stores.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteStore(it, now) }
-        snapshot.products.values.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteProduct(it, now) }
-        snapshot.lists.values.map { it.list }.filter { it.value.demo && !it.value.isDeleted }.forEach { folder.deleteList(it, now) }
+        snapshot.cards.values.filter { it.value.from == null && it.value.demo && !it.value.isDeleted }.forEach { folder.deleteCard(it, now) }
+        snapshot.stores.values.filter { !it.value.foreign && it.value.demo && !it.value.isDeleted }.forEach { folder.deleteStore(it, now) }
+        snapshot.products.values.filter { !it.value.foreign && it.value.demo && !it.value.isDeleted }.forEach { folder.deleteProduct(it, now) }
+        snapshot.lists.values.map { it.list }.filter { it.value.from == null && it.value.demo && !it.value.isDeleted }.forEach { folder.deleteList(it, now) }
         snapshot.categories.values.filter { it.value.demo && !it.value.isDeleted }
             .forEach { folder.saveCategory(it.value.copy(deletedAt = now, updatedAt = now), it.raw) }
         snapshot.checkouts.values.filter { it.value.demo && !it.value.isDeleted }
@@ -160,8 +214,8 @@ object DemoData {
     }
 
     fun hasActive(snapshot: Snapshot): Boolean =
-        snapshot.activeCards().any { it.demo } || snapshot.activeStores().any { it.demo } ||
-            snapshot.activeProducts().any { it.demo } || snapshot.lists.values.any { it.list.value.demo && !it.list.value.isDeleted } ||
+        snapshot.activeCards().any { it.demo && it.from == null } || snapshot.activeStores().any { it.demo } ||
+            snapshot.activeProducts().any { it.demo } || snapshot.lists.values.any { it.list.value.demo && it.list.value.from == null && !it.list.value.isDeleted } ||
             snapshot.conflicts.any { it.device == DEMO_DEVICE } ||
             snapshot.categories.values.any { it.value.demo && !it.value.isDeleted } ||
             snapshot.checkouts.values.any { it.value.demo && !it.value.isDeleted }

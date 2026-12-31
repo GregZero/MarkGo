@@ -71,6 +71,7 @@ private fun MarkGoContent(vm: AppViewModel) {
                 FolderState.Loading -> Centered { CircularProgressIndicator() }
                 FolderState.None -> FolderScreen(null, pickFolder)
                 FolderState.PermissionLost -> FolderScreen(stringResource(R.string.folder_permission_lost), pickFolder)
+                is FolderState.IsShare -> FolderScreen(stringResource(R.string.share_error_is_share, folder.name), pickFolder)
                 is FolderState.Invalid -> FolderScreen(stringResource(R.string.folder_invalid, folder.message), pickFolder)
                 FolderState.NeedsConfirmation -> {
                     FolderScreen(null, pickFolder)
@@ -86,7 +87,7 @@ private fun MarkGoContent(vm: AppViewModel) {
                         },
                     )
                 }
-                is FolderState.Ready -> ReadyContent(vm, state, folder, pickFolder)
+                is FolderState.Ready -> ProvideSharing(vm, folder.snapshot, folder.readOnly) { ReadyContent(vm, state, folder, pickFolder) }
             }
             // Recadrage par-dessus l'écran en cours, qui garde sa saisie.
             state.crop?.let { CropScreen(it, vm::finishCrop) }
@@ -149,6 +150,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onRemoveDemo = vm::removeDemoData,
                 onImportLoyalty = { importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
                 onOpenTrash = { vm.navigate(Screen.Trash) },
+                onOpenShares = { vm.navigate(Screen.Shares) },
                 onOpenProduct = { vm.navigate(Screen.ProductDetail(it)) },
                 onAddProduct = { vm.navigate(Screen.ProductEdit(null)) },
                 onOpenList = { vm.navigate(Screen.ListView(it)) },
@@ -228,6 +230,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onAddToList = vm::addToList,
                     onOpenCheckout = { vm.navigate(Screen.Checkout(it)) },
                     onLookupFacts = vm::lookupFacts,
+                    onAdopt = { snapshot.products[product.id]?.let(vm::adoptProduct) },
                 )
             }
         }
@@ -240,7 +243,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     original = stored,
                     snapshot = snapshot,
                     readOnly = folder.readOnly,
-                    stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
+                    stores = snapshot.activeStores().sortedWith(com.gregzero.markgo.core.FrenchOrder.by { it.name }),
                     loadPhoto = vm::loadPhoto,
                     onAddTicket = vm::addTicketPhoto,
                     browseLayout = state.layouts[LayoutScreen.BROWSE] ?: BrowseLayout.ROWS,
@@ -262,6 +265,16 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
             onRestoreList = vm::restoreList,
             onEmpty = vm::emptyTrash,
         )
+        Screen.Shares -> SharesScreen(
+            snapshot = snapshot,
+            readOnly = folder.readOnly,
+            onBack = { vm.back() },
+            onRejoin = vm::rejoinShare,
+            onForget = vm::forgetShare,
+            onRename = vm::renameShare,
+            onLeave = vm::leaveShare,
+            onShow = { vm.setHidden(it, false) },
+        )
         Screen.Performance -> PerfScreen(snapshot, onBack = { vm.back() })
         Screen.Problems -> ProblemsScreen(
             snapshot = snapshot,
@@ -281,7 +294,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     preset = screen.barcode,
                     presetName = screen.name,
                     presetCategory = screen.category,
-                    stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
+                    stores = snapshot.activeStores().sortedWith(com.gregzero.markgo.core.FrenchOrder.by { it.name }),
                     categories = Categories.names(snapshot, CategoryKind.AISLE),
                     photo = screen.id?.let { snapshot.photo(MarkGoFolder.PRODUCTS, it, PhotoSlot.PHOTO) } ?: screen.photo,
                     onBack = { vm.back() },
@@ -310,7 +323,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     snapshot = snapshot,
                     history = folder.history,
                     readOnly = folder.readOnly,
-                    stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
+                    stores = snapshot.activeStores().sortedWith(com.gregzero.markgo.core.FrenchOrder.by { it.name }),
                     loadPhoto = vm::loadPhoto,
                     actions = ListActions(
                         onBack = { vm.back() },
@@ -328,6 +341,8 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                         onQuickPhoto = vm::addQuickPhoto,
                         shopping = id in state.shoppingLists,
                         onSetShopping = { vm.setShopping(id, it) },
+                        onKeepCopy = { vm.keepCopy(MarkGoFolder.LISTS, id) },
+                        onHide = { vm.setHidden(id, true, Screen.Home(Tab.Lists)) },
                         onScanned = { vm.scanInList(id, it) },
                         onSaveList = { vm.saveList(it, listFolder.list) },
                         onArchive = { vm.setArchived(listFolder.list, it) },
@@ -360,12 +375,16 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                     onDelete = { vm.deleteCard(stored) },
                     loadPhoto = vm::loadPhoto,
                     photo = { slot -> snapshot.photo(MarkGoFolder.CARDS, screen.id, slot) },
+                    onKeepCopy = { vm.keepCopy(MarkGoFolder.CARDS, screen.id) },
+                    onHide = { vm.setHidden(screen.id, true, Screen.Cards) },
                 )
             }
         }
         is Screen.CardEdit -> CardEditScreen(
             original = screen.id?.let { snapshot.cards[it] },
-            stores = snapshot.activeStores().sortedBy { it.name.lowercase() },
+            // L'enseigne d'une carte reçue peut manquer dans mon dossier (0.8.0) : proposée aussi, pour ne pas la perdre.
+            stores = snapshot.activeStores().sortedWith(com.gregzero.markgo.core.FrenchOrder.by { it.name }) +
+                listOfNotNull(screen.id?.let { snapshot.cards[it]?.value?.storeId }?.let { snapshot.stores[it]?.value }?.takeIf { it.foreign }),
             onBack = { vm.back() },
             photos = screen.id?.let { id ->
                 listOf(PhotoSlot.FRONT, PhotoSlot.BACK, PhotoSlot.ICON).associateWith { snapshot.photo(MarkGoFolder.CARDS, id, it) }
@@ -401,7 +420,7 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
 
 /** Listes en cours, la dernière utilisée en premier, pour « Ajouter à une liste ». */
 private fun sortedLists(snapshot: com.gregzero.markgo.core.Snapshot, lastListId: String?) =
-    snapshot.activeLists().sortedWith(compareBy<com.gregzero.markgo.core.ShoppingList> { it.id != lastListId }.thenBy { it.name.lowercase() })
+    snapshot.activeLists().filter { it.canEdit }.sortedWith(compareBy<com.gregzero.markgo.core.ShoppingList> { it.id != lastListId }.thenBy(com.gregzero.markgo.core.FrenchOrder) { it.name })
 
 @Composable
 private fun Banners(folder: FolderState.Ready, onOpenProblems: () -> Unit) {

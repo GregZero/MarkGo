@@ -97,13 +97,13 @@ fun StoreDetailScreen(
 ) {
     val context = LocalContext.current
     val recent = snapshot.activeCheckouts().filter { it.storeId == store.id }.take(RECENT_PURCHASES)
-    val cards = snapshot.activeCards().filter { it.storeId == store.id }.sortedWith(compareBy({ !it.favorite }, { it.name.lowercase() }))
+    val cards = snapshot.activeCards().filter { it.storeId == store.id }.sortedWith(compareBy<com.gregzero.markgo.core.Card> { !it.favorite }.thenBy(com.gregzero.markgo.core.FrenchOrder) { it.name })
     // Listes en cours qui ont des articles à acheter dont le magasin habituel est celui-ci (0.6.21, demande de Greg : une
     // liste n'est pas rattachée à un magasin), avec leur nombre.
     val forStore = snapshot.activeLists().associateWith { l ->
         snapshot.listItems(l.id).count { !it.checked && snapshot.product(it.productId)?.storeId == store.id }
     }
-    val lists = forStore.filterValues { it > 0 }.keys.sortedBy { it.name.lowercase() }
+    val lists = forStore.filterValues { it > 0 }.keys.sortedWith(com.gregzero.markgo.core.FrenchOrder.by { it.name })
     val usual = snapshot.activeProducts().count { it.storeId == store.id }
     val site = webLink(store.address)
     val openAddress = {
@@ -256,6 +256,8 @@ fun ProductDetailScreen(
     onOpenCheckout: (String) -> Unit = {},
     /** Nutri-Score, NOVA et additifs d'Open Food Facts (0.6.21), lus en ligne à l'ouverture de la fiche. */
     onLookupFacts: (String, (com.gregzero.markgo.core.OffProduct?) -> Unit) -> Unit = { _, _ -> },
+    /** Article venu d'un partage (0.8.0), absent de mon catalogue : l'y ajouter. */
+    onAdopt: () -> Unit = {},
 ) {
     var viewing by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf(false) }
@@ -269,7 +271,7 @@ fun ProductDetailScreen(
                 product.name,
                 icon = { EntityIcon(IconShape.Product, product.name, product.color, product.textColor, null, photo, loadPhoto, height = 40.dp, bgColor = product.bgColor) },
                 actions = {
-                    if (!readOnly) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
+                    if (!readOnly && !product.foreign) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
                 },
             )
         },
@@ -333,6 +335,9 @@ fun ProductDetailScreen(
                         )
                     }
                 }
+            }
+            if (!readOnly && product.foreign) {
+                OutlinedButton(onClick = onAdopt, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.share_adopt_product)) }
             }
             if (!readOnly) {
                 Button(onClick = { addToList = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.add_to_list_action)) }

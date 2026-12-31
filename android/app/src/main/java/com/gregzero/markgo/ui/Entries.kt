@@ -65,6 +65,8 @@ internal class Entry(
     val progress: Float? = null,
     /** Montant à droite de la ligne, en Portefeuille. */
     val aside: String? = null,
+    /** Pastilles des personnes d'un partage (0.8.0). */
+    val badge: ShareBadge? = null,
 )
 
 /** Titre de groupe spécial : une légère séparation sans titre (favorites / autres cartes, 0.6.10). */
@@ -187,7 +189,7 @@ private fun LazyListScope.walletEntries(
                 // Chaque favorite laisse voir le nom de celle du dessous ; en compact, elles sont plus serrées.
                 val (height, step) = if (style.compact) 112.dp to 68.dp else 138.dp to 70.dp
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(step - height)) {
-                    group.forEach { e -> PlasticEntry(e, style.loadPhoto, Modifier.fillMaxWidth().height(height), stacked = true) }
+                    group.forEach { e -> PlasticEntry(e, style.loadPhoto, Modifier.fillMaxWidth().height(height), stacked = true, covered = e !== group.last()) }
                 }
             }
             else -> {
@@ -209,8 +211,8 @@ private fun LazyListScope.walletEntries(
 }
 
 @Composable
-private fun PlasticEntry(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier, stacked: Boolean) =
-    PlasticCard(e.plastic!!, e.title, e.subtitle, e.star, loadPhoto, modifier, stacked = stacked) { shape -> entryClick(e, shape) }
+private fun PlasticEntry(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier, stacked: Boolean, covered: Boolean = false) =
+    PlasticCard(e.plastic!!, e.title, e.subtitle, e.star, loadPhoto, modifier, stacked = stacked, covered = covered) { shape -> entryClick(e, shape) }
 
 @Composable
 internal fun EntryRow(e: Entry, iconHeight: Dp, divider: Boolean = true) {
@@ -222,7 +224,7 @@ internal fun EntryRow(e: Entry, iconHeight: Dp, divider: Boolean = true) {
 private fun EntryLine(e: Entry, iconHeight: Dp) {
     ListItem(
         modifier = Modifier.entryClick(e),
-        leadingContent = { e.icon(iconHeight) },
+        leadingContent = { BadgedIcon(e.badge) { e.icon(iconHeight) } },
         // Détails plus petits que le nom (0.6.10, demande de Greg).
         supportingContent = if (!e.subtitle.isNullOrEmpty() || e.progress != null) {
             {
@@ -247,7 +249,7 @@ internal fun CompactRow(e: Entry) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        e.icon(26.dp)
+        BadgedIcon(e.badge) { e.icon(26.dp) }
         // Nom et détail dans une rangée qui prend toute la place : l'étoile reste calée à droite (0.6.16, bug signalé
         // par Greg : avec deux poids, la place non prise par le nom restait vide après l'étoile).
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -307,6 +309,7 @@ private fun EntryTile(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier) {
                     e.icon(if (e.wide) 44.dp else 52.dp)
                 }
             }
+            e.badge?.let { Avatars(it, Modifier.align(Alignment.BottomEnd).padding(6.dp)) }
             if (e.star) {
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).background(MaterialTheme.colorScheme.primary, dotShape),

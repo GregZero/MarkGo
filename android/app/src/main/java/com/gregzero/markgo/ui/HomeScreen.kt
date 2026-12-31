@@ -95,6 +95,7 @@ data class HomeActions(
     val onRemoveDemo: () -> Unit,
     val onImportLoyalty: () -> Unit,
     val onOpenTrash: () -> Unit,
+    val onOpenShares: () -> Unit = {},
     val onOpenProduct: (String) -> Unit,
     val onAddProduct: () -> Unit,
     val onOpenList: (String) -> Unit,
@@ -224,6 +225,7 @@ fun HomeScreen(
                                     // Réglages de l'onglet ouvert, puis réglages généraux (0.6.19, demande de Greg).
                                     DropdownMenuItem(text = { Text(stringResource(R.string.tab_settings_menu)) }, onClick = { close(); tabSettings = true })
                                     DropdownMenuItem(text = { Text(stringResource(R.string.settings_menu)) }, onClick = { close(); settingsDialog = true })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.shares_menu)) }, onClick = { close(); actions.onOpenShares() })
                                     if (!readOnly) {
                                         val trash = snapshot.cards.values.count { it.value.isDeleted } +
                                             snapshot.stores.values.count { it.value.isDeleted } +
@@ -342,6 +344,7 @@ fun HomeScreen(
             progress = { done, total -> resources.getString(R.string.list_progress, done, total) },
             cardFavorites = stringResource(R.string.cards_favorites),
             cardOthers = stringResource(R.string.cards_others),
+            sharedFrom = { resources.getString(R.string.share_from, it) },
         )
         // Groupes ouverts par onglet (affichage Groupes).
         var open by remember { mutableStateOf(mapOf<String, Set<String>>()) }
@@ -527,7 +530,7 @@ private fun LazyListScope.cards(
     val cards = all.filter { c ->
         matches(query, c.name, snapshot.store(c.storeId)?.name, c.cardNumber, c.barcode?.value, c.notes) &&
             (type == null || (Categories.cardType(snapshot, c) ?: "") == type)
-    }.sortedWith(compareBy<MarkGoCard>({ !it.favorite }, { it.name.lowercase() }))
+    }.sortedWith(compareBy<com.gregzero.markgo.core.Card> { !it.favorite }.thenBy(com.gregzero.markgo.core.FrenchOrder) { it.name })
     if (all.isEmpty()) empty(R.string.cards_empty) else if (cards.isEmpty()) empty(R.string.products_no_match)
     val sorting = style.layout == BrowseLayout.SECTIONS
     val now = java.time.Instant.now()
@@ -554,8 +557,9 @@ private fun LazyListScope.cards(
             wide = true,
             plastic = if (style.wallet && !style.precision) card.plastic(snapshot) else null,
             star = card.favorite,
+            badge = snapshot.badge(card.shares, card.from),
             onClick = { onOpen(card.id) },
-            onLongClick = onEdit?.let { { it(card.id) } },
+            onLongClick = onEdit?.takeIf { card.canEdit }?.let { { it(card.id) } },
         )
     }
     if (sorting) {
@@ -572,8 +576,8 @@ private fun LazyListScope.cards(
         }
         val rows = EntriesStyle(BrowseLayout.ROWS, style.columns, style.loadPhoto, style.open, style.onToggle, style.compact, style.wallet, precision = style.precision)
         val groups = when (display.sort) {
-            CardSort.USED -> listOf("" to cards.sortedWith(compareByDescending<MarkGoCard> { history.opens[it.id]?.count ?: 0 }.thenBy { it.name.lowercase() }))
-            CardSort.RECENT -> listOf("" to cards.sortedWith(compareByDescending<MarkGoCard> { history.opens[it.id]?.last ?: java.time.Instant.EPOCH }.thenBy { it.name.lowercase() }))
+            CardSort.USED -> listOf("" to cards.sortedWith(compareByDescending<MarkGoCard> { history.opens[it.id]?.count ?: 0 }.thenBy(com.gregzero.markgo.core.FrenchOrder) { it.name }))
+            CardSort.RECENT -> listOf("" to cards.sortedWith(compareByDescending<MarkGoCard> { history.opens[it.id]?.last ?: java.time.Instant.EPOCH }.thenBy(com.gregzero.markgo.core.FrenchOrder) { it.name }))
             // Seuls les types qui ont des cartes, dans l'ordre des catégories ; « Sans type » à la fin.
             CardSort.TYPE -> {
                 val byType = cards.groupBy { Categories.cardType(snapshot, it) ?: "" }
@@ -601,7 +605,7 @@ private fun LazyListScope.cards(
 }
 
 /** Apparence d'une carte pleine (style Portefeuille). */
-internal fun MarkGoCard.plastic(snapshot: Snapshot) = Plastic(color, textColor, bgColor, name, iconText, snapshot.photo(MarkGoFolder.CARDS, id, PhotoSlot.ICON))
+internal fun MarkGoCard.plastic(snapshot: Snapshot) = Plastic(color, textColor, bgColor, name, iconText, snapshot.photo(MarkGoFolder.CARDS, id, PhotoSlot.ICON), snapshot.badge(shares, from))
 
 /**
  * Recherche d'un onglet (0.6.11) : texte, et filtre par type de magasin (cartes, magasins) ou par rayon (articles).
@@ -657,12 +661,13 @@ private class HomeLabels(
     val noType: String,
     val cardFavorites: String,
     val cardOthers: String,
+    val sharedFrom: (String) -> String,
 )
 
 private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String?, style: EntriesStyle, info: Boolean, labels: HomeLabels, onOpen: (String) -> Unit, onEdit: ((String) -> Unit)?) {
     val all = snapshot.activeStores()
     val stores = all.filter { matches(query, it.name, it.address, it.notes, it.type) && (type == null || (it.type ?: "") == type) }
-        .sortedBy { it.name.lowercase() }
+        .sortedWith(com.gregzero.markgo.core.FrenchOrder.by { it.name })
     val cardsByStore = snapshot.activeCards().groupingBy { it.storeId }.eachCount()
     if (all.isEmpty()) empty(R.string.stores_empty) else if (stores.isEmpty()) empty(R.string.products_no_match)
     fun entry(store: com.gregzero.markgo.core.Store): Entry {
@@ -686,7 +691,7 @@ private fun LazyListScope.stores(snapshot: Snapshot, query: String, type: String
         // Par type de magasin, dans l'ordre des catégories, « Sans type » à la fin (0.6.16, demande de Greg).
         val order = com.gregzero.markgo.core.Categories.names(snapshot, com.gregzero.markgo.core.CategoryKind.STORE_TYPE)
         stores.groupBy { it.type.orEmpty() }.toList()
-            .sortedWith(compareBy<Pair<String, List<com.gregzero.markgo.core.Store>>> { it.first.isEmpty() }.thenBy { order.indexOf(it.first).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy { it.first.lowercase() })
+            .sortedWith(compareBy<Pair<String, List<com.gregzero.markgo.core.Store>>> { it.first.isEmpty() }.thenBy { order.indexOf(it.first).let { i -> if (i < 0) Int.MAX_VALUE else i } }.thenBy(com.gregzero.markgo.core.FrenchOrder) { it.first })
             .map { (t, g) -> t.ifEmpty { labels.noType } to g.map(::entry) }
     } else {
         listOf("" to stores.map(::entry))
@@ -706,7 +711,7 @@ private fun LazyListScope.products(
     onEdit: ((String) -> Unit)?,
     onSwipe: ((Product) -> Unit)?,
 ) {
-    val all = snapshot.activeProducts().sortedBy { it.name.lowercase() }
+    val all = snapshot.activeProducts().sortedWith(com.gregzero.markgo.core.FrenchOrder.by { it.name })
     val selected = category?.takeIf { c -> all.any { it.aisle == c } }
     fun subtitle(p: Product) = listOfNotNull(p.aisle, snapshot.store(p.storeId)?.name, p.barcode?.value).joinToString(" · ")
     val products = filterProducts(all, query, selected) { "${it.name} ${it.brand.orEmpty()} ${subtitle(it)} ${it.notes.orEmpty()}" }
@@ -736,7 +741,7 @@ private fun LazyListScope.products(
 
 /** Listes de courses en cours, puis les listes archivées (repliées). */
 private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: EntriesStyle, info: Boolean, labels: HomeLabels, onOpen: (String) -> Unit, onEdit: ((String) -> Unit)?) {
-    val active = snapshot.activeLists().filter { matches(query, it.name) }.sortedBy { it.name.lowercase() }
+    val active = snapshot.activeLists().filter { matches(query, it.name) }.sortedWith(com.gregzero.markgo.core.FrenchOrder.by { it.name })
     val archived = snapshot.archivedLists().sortedByDescending { it.updatedAt }
     if (active.isEmpty()) empty(R.string.lists_empty)
     fun entry(list: ShoppingList): Entry {
@@ -744,12 +749,13 @@ private fun LazyListScope.lists(snapshot: Snapshot, query: String, style: Entrie
         return Entry(
             key = list.id,
             title = list.name,
-            subtitle = (listOfNotNull(labels.demo.takeIf { list.demo }) + if (info) listOf(labels.progress(items.count { it.checked }, items.size)) else emptyList())
+            subtitle = (listOfNotNull(labels.demo.takeIf { list.demo }) + if (info) listOfNotNull(labels.progress(items.count { it.checked }, items.size), snapshot.shareLabel(list, labels.sharedFrom)) else emptyList())
                 .joinToString(" · "),
             icon = { h -> ListIcon(list, h) },
+            badge = snapshot.badge(list.shares, list.from),
             progress = if (style.wallet && info) items.count { it.checked }.toFloat() / items.size.coerceAtLeast(1) else null,
             onClick = { onOpen(list.id) },
-            onLongClick = onEdit?.let { { it(list.id) } },
+            onLongClick = onEdit?.takeIf { list.canEdit }?.let { { it(list.id) } },
         )
     }
     entries("lists", listOf("" to active.map(::entry)), style, { pluralStringResource(R.plurals.count_lists, it, it) })

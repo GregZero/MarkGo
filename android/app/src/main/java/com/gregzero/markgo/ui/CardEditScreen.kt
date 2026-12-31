@@ -101,6 +101,7 @@ fun CardEditScreen(
     var iconPhoto by rememberSaveable { mutableStateOf(photos[PhotoSlot.ICON]) }
     var favorite by rememberSaveable { mutableStateOf(card?.favorite ?: false) }
     var type by rememberSaveable { mutableStateOf(card?.type ?: "") }
+    var shares by rememberSaveable(stateSaver = SharesSaver) { mutableStateOf(card?.shares.orEmpty()) }
     var showErrors by rememberSaveable { mutableStateOf(false) }
     var newStoreDialog by rememberSaveable { mutableStateOf(false) }
     // Nom du magasin tout juste créé, affiché avant que la relecture du dossier ne le fasse apparaître.
@@ -130,6 +131,7 @@ fun CardEditScreen(
                 favorite = favorite,
                 // Type propre à une carte sans magasin (0.6.11) ; avec un magasin, c'est celui du magasin.
                 type = if (storeId == null) type.clean() else card?.type,
+                shares = shares.ifEmpty { null },
             ),
             original,
             mapOf(PhotoSlot.FRONT to photoFront, PhotoSlot.BACK to photoBack, PhotoSlot.ICON to iconPhoto),
@@ -137,7 +139,7 @@ fun CardEditScreen(
     }
 
     // Valeurs à l'ouverture, pour avertir en quittant sans enregistrer (0.6.16).
-    val initialFields = remember { listOf<Any?>(name, storeId, photoFront, photoBack, barcodeValue, barcodeFormat, cardNumber, url, notes, color, textColor, bgColor, iconText, iconPhoto, favorite, type) }
+    val initialFields = remember { listOf<Any?>(name, storeId, photoFront, photoBack, barcodeValue, barcodeFormat, cardNumber, url, notes, color, textColor, bgColor, iconText, iconPhoto, favorite, type, shares) }
     if (scanning) {
         ScanScreen(
             onResult = { code ->
@@ -149,7 +151,7 @@ fun CardEditScreen(
         )
         return
     }
-    val dirty = listOf<Any?>(name, storeId, photoFront, photoBack, barcodeValue, barcodeFormat, cardNumber, url, notes, color, textColor, bgColor, iconText, iconPhoto, favorite, type) != initialFields
+    val dirty = listOf<Any?>(name, storeId, photoFront, photoBack, barcodeValue, barcodeFormat, cardNumber, url, notes, color, textColor, bgColor, iconText, iconPhoto, favorite, type, shares) != initialFields
     val back = leaveGuard(dirty, ::save, onBack)
 
     Scaffold(
@@ -205,6 +207,8 @@ fun CardEditScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+
+            if (card?.from == null) ShareField(shares, isCard = true) { shares = it }
 
             Row(verticalAlignment = Alignment.Top) {
                 OutlinedTextField(
@@ -624,7 +628,7 @@ private fun ColorLine(label: String, hex: String?, none: String, onClick: () -> 
 }
 
 @Composable
-private fun Swatch(hex: String, size: androidx.compose.ui.unit.Dp, selected: Boolean, onClick: (() -> Unit)? = null) {
+internal fun Swatch(hex: String, size: androidx.compose.ui.unit.Dp, selected: Boolean, onClick: (() -> Unit)? = null) {
     Box(
         Modifier.size(size)
             .background(parseColor(hex)!!, dotShape)

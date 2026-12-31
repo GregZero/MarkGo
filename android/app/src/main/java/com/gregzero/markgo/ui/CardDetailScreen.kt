@@ -47,6 +47,9 @@ fun CardDetailScreen(
     loadPhoto: PhotoLoader,
     /** Chemin de la photo nommée (front, back, icon) de la carte, ou null. */
     photo: (String) -> String?,
+    /** Carte reçue d'un partage (0.8.0) : la copier chez moi, ou ne plus la voir. */
+    onKeepCopy: () -> Unit = {},
+    onHide: () -> Unit = {},
 ) {
     val card = stored.value
     var confirmDelete by remember { mutableStateOf(false) }
@@ -64,8 +67,13 @@ fun CardDetailScreen(
         topBar = {
             DetailTopBar(
                 card.name,
-                icon = { EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, photo(PhotoSlot.ICON), loadPhoto, height = 40.dp, bgColor = card.bgColor) },
+                icon = {
+                    BadgedIcon(badge(card.shares, card.from)) {
+                        EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, photo(PhotoSlot.ICON), loadPhoto, height = 40.dp, bgColor = card.bgColor)
+                    }
+                },
                 actions = {
+                    if (!card.canEdit) LockMark()
                     if (!readOnly) {
                         IconButton(onClick = onToggleFavorite) {
                             IconRes(
@@ -74,8 +82,8 @@ fun CardDetailScreen(
                                 if (card.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                             )
                         }
-                        IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
-                        IconButton(onClick = { confirmDelete = true }) {
+                        if (card.canEdit) IconButton(onClick = onEdit) { IconRes(R.drawable.ic_edit, stringResource(R.string.action_edit)) }
+                        if (card.from == null) IconButton(onClick = { confirmDelete = true }) {
                             IconRes(R.drawable.ic_delete, stringResource(R.string.action_delete))
                         }
                     }
@@ -89,6 +97,9 @@ fun CardDetailScreen(
             modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(start = edge, top = edge, end = edge, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(edge),
         ) {
+            SharedByHeader(card.from, card.updatedAt)
+            val shareNames = shareNames(card.shares, card.from)
+            val shareLabel = if (card.from != null) R.string.share_field_from else R.string.share_field_with
             if (wallet) {
                 // Portefeuille (0.7.0) : un ticket aux couleurs de la carte, puis les informations dans un pavé.
                 CardTicket(Plastic(card.color, card.textColor, card.bgColor, card.name, card.iconText, null), card.favorite, card.barcode) { fullscreen = true }
@@ -96,6 +107,7 @@ fun CardDetailScreen(
                     listOfNotNull(
                         infoField(R.string.card_store, store?.name),
                         infoField(R.string.store_type, store?.type ?: card.type.takeIf { store == null }),
+                        infoField(shareLabel, shareNames),
                         infoField(R.string.card_number, card.cardNumber),
                         infoField(R.string.card_url, link, openLink),
                         infoField(R.string.card_notes, card.notes),
@@ -103,6 +115,7 @@ fun CardDetailScreen(
                 )
             } else {
                 ClassicCardFields(card, store, link, openLink) { fullscreen = true }
+                Field(stringResource(shareLabel), shareNames)
             }
 
             val photos = listOfNotNull(photo(PhotoSlot.FRONT), photo(PhotoSlot.BACK))
@@ -112,6 +125,12 @@ fun CardDetailScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     photos.forEach { hash -> PhotoThumb(hash, loadPhoto, Modifier.weight(1f)) { viewing = hash } }
                     if (photos.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            if (card.from != null && !readOnly) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onKeepCopy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.share_keep)) }
+                    OutlinedButton(onClick = onHide, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.share_hide_card)) }
                 }
             }
         }

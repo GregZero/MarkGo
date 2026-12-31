@@ -43,6 +43,18 @@ class SafFolderStore(
         signatures.clear()
     }
 
+    /** Listes des dossiers gardées le temps d'une relecture (0.8.0) : le rapprochement des partages puis le chargement lisent les mêmes. */
+    @Volatile private var listings: ConcurrentHashMap<String, List<Child>>? = null
+
+    fun startReload() {
+        invalidate()
+        listings = ConcurrentHashMap()
+    }
+
+    fun endReload() {
+        listings = null
+    }
+
     /** Date de modification et taille d'un fichier, d'après la dernière liste de son dossier ; null si inconnues. */
     fun signature(path: String): Pair<Long, Long>? = signatures[path]?.let { it.modified to it.size }
 
@@ -91,12 +103,14 @@ class SafFolderStore(
     /** Effacement définitif (vidage de la corbeille seulement, DATA_FORMAT.md § 5.1). */
     override fun delete(path: String) {
         val id = findId(path) ?: return
+        listings?.clear()
         try {
             DocumentsContract.deleteDocument(resolver, docUri(id))
         } catch (_: FileNotFoundException) {
             // Déjà effacé, par exemple par Syncthing.
         }
         forget(path)
+        listings?.clear()
     }
 
     /**
@@ -109,6 +123,15 @@ class SafFolderStore(
     override fun writeBytesAtomic(path: String, bytes: ByteArray) = Perf.time(WRITE) { write(path, bytes) }
 
     private fun write(path: String, bytes: ByteArray) {
+        listings?.clear()
+        try {
+            writeFile(path, bytes)
+        } finally {
+            listings?.clear()
+        }
+    }
+
+    private fun writeFile(path: String, bytes: ByteArray) {
         val parentPath = path.substringBeforeLast('/', "")
         val name = path.substringAfterLast('/')
         val parentId = ensureDir(parentPath)
@@ -164,7 +187,11 @@ class SafFolderStore(
         return children(parentId).firstOrNull { it.name == name }?.also { remember(path, it) }?.id
     }
 
-    private fun children(parentId: String): List<Child> = Perf.time(LIST) { query(parentId) }
+    private fun children(parentId: String): List<Child> {
+        val kept = listings
+        kept?.get(parentId)?.let { return it }
+        return Perf.time(LIST) { query(parentId) }.also { kept?.put(parentId, it) }
+    }
 
     private fun query(parentId: String): List<Child> {
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)

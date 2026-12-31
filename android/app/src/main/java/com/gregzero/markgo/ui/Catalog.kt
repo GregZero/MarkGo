@@ -83,7 +83,7 @@ internal fun filterProducts(all: List<Product>, query: String, category: String?
 /** Articles groupés par rayon, dans l'ordre des rayons ([rank], Réglages › Catégories, 0.6.11). */
 internal fun groupByCategory(products: List<Product>, rank: (String?) -> Int): List<Pair<String, List<Product>>> =
     products.groupBy { it.aisle }.toList()
-        .sortedWith(compareBy<Pair<String, List<Product>>> { rank(it.first) }.thenBy { it.first.lowercase() })
+        .sortedWith(compareBy<Pair<String, List<Product>>> { rank(it.first) }.thenBy(com.gregzero.markgo.core.FrenchOrder) { it.first })
 
 /**
  * Filtre par rayon en liste déroulante (0.6.10, demande de Greg, au lieu des puces) : « Tous », chaque rayon avec son
@@ -95,7 +95,7 @@ internal fun CategoryFilter(all: List<Product>, selected: String?, onSelect: (St
     val options = buildList<Pair<String?, String>> {
         add(null to stringResource(R.string.category_all, all.size))
         val rank = order.withIndex().associate { (i, n) -> n to i }
-        counts.keys.sortedWith(compareBy<String> { rank[it] ?: Int.MAX_VALUE }.thenBy { it.lowercase() })
+        counts.keys.sortedWith(compareBy<String> { rank[it] ?: Int.MAX_VALUE }.thenBy(com.gregzero.markgo.core.FrenchOrder) { it })
             .forEach { add(it to "$it (${counts[it]})") }
     }
     Dropdown(null, selected, options, onSelect, modifier, compact = true)
@@ -223,7 +223,7 @@ internal fun BrowseDialog(
     var added by rememberSaveable { mutableIntStateOf(0) }
     var open by rememberSaveable { mutableStateOf(setOf<String>()) }
     var viewing by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val all = snapshot.activeProducts().sortedBy { it.name.lowercase() }
+    val all = snapshot.activeProducts().sortedWith(com.gregzero.markgo.core.FrenchOrder.by { it.name })
     if (category != null && all.none { it.aisle == category }) category = null
     // Les rayons repliables montrent tous les rayons : le filtre par puce n'y sert pas.
     val chosen = if (layout == BrowseLayout.SECTIONS) null else category

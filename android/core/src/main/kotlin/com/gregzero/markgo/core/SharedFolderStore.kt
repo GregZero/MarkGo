@@ -63,11 +63,15 @@ internal fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitiv
  * autres partagent apparaît dans `cards/` et `lists/` avec un champ `from`, jamais écrit. [sync], à appeler avant chaque
  * lecture, recopie mes cartes et listes partagées vers les partages et rapporte chez moi les changements des autres.
  */
-class SharedFolderStore(val personal: FolderStore, mounted: Map<String, FolderStore> = emptyMap()) : FolderStore {
+class SharedFolderStore(
+    val personal: FolderStore,
+    mounted: Map<String, FolderStore> = emptyMap(),
+    /** Nom d'un partage à montrer tant que son dossier est illisible. */
+    names: Map<String, String> = emptyMap(),
+) : FolderStore {
 
-    private class Share(val key: String, val store: FolderStore) {
+    private class Share(val key: String, val store: FolderStore, var name: String) {
         var id: String? = null
-        var name: String = ""
         var color: String? = null
         var readOnly = false
         var error: String? = null
@@ -88,7 +92,7 @@ class SharedFolderStore(val personal: FolderStore, mounted: Map<String, FolderSt
 
     private class Content(val cards: Map<String, JsonObject>, val lists: Map<String, JsonObject>)
 
-    private val shares = mounted.map { (key, store) -> Share(key, store) }
+    private val shares = mounted.map { (key, store) -> Share(key, store, names[key] ?: "Partage") }
     private var me: JsonObject? = null
     private val myId: String? get() = me?.text("id")
 
@@ -327,6 +331,8 @@ class SharedFolderStore(val personal: FolderStore, mounted: Map<String, FolderSt
                 share.error = null
                 try {
                     content[share] = openShare(share, profile)
+                } catch (_: SecurityException) {
+                    share.error = "Accès au dossier perdu : retirez ce partage, puis rejoignez-le de nouveau."
                 } catch (e: Exception) {
                     share.error = e.message ?: e.toString()
                 }
@@ -532,8 +538,9 @@ class SharedFolderStore(val personal: FolderStore, mounted: Map<String, FolderSt
         if (demo) it["demo"] = JsonPrimitive(true) else it.remove("demo")
     }
 
-    /** Ajoute un partage à ceux que j'ai rejoints. */
-    fun join(id: String, name: String) = editProfile { p ->
+    /** Ajoute un partage à ceux que j'ai rejoints ; un profil de démonstration devient définitif, sauf pour le partage de [demo]. */
+    fun join(id: String, name: String, demo: Boolean = false) = editProfile { p ->
+        if (!demo) p.remove("demo")
         val others = (p["shares"] as? JsonArray).orEmpty().filter { (it as? JsonObject)?.text("id") != id }
         p["shares"] = JsonArray(others + JsonObject(mapOf("id" to JsonPrimitive(id), "name" to JsonPrimitive(name))))
     }

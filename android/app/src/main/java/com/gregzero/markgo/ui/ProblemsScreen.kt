@@ -156,7 +156,7 @@ private fun ConflictCard(
     ToolCard {
         Column(Modifier.padding(12.dp)) {
             Text(title(snapshot, d), style = MaterialTheme.typography.titleMedium)
-            Text(conflict.originalPath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(conflict.share?.let { key -> stringResource(R.string.share_conflict_path, snapshot.sharing.shares.firstOrNull { it.key == key }?.name ?: "?", conflict.originalPath) } ?: conflict.originalPath, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (d == null) {
                 Text(stringResource(R.string.problems_loading), modifier = Modifier.padding(top = 8.dp))
                 return@Column

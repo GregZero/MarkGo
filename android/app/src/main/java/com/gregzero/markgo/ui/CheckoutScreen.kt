@@ -240,7 +240,7 @@ internal fun LazyListScope.checkoutHistory(
     }
     val groups = if (byStore) {
         all.groupBy { snapshot.store(it.storeId)?.name.orEmpty() }.toList()
-            .sortedWith(compareBy<Pair<String, List<Checkout>>> { it.first.isEmpty() }.thenBy { it.first.lowercase() })
+            .sortedWith(compareBy<Pair<String, List<Checkout>>> { it.first.isEmpty() }.thenBy(com.gregzero.markgo.core.FrenchOrder) { it.first })
             .map { (name, g) -> title(name.ifEmpty { noStore }, g) to g.map(::entry) }
     } else {
         all.groupBy { MONTH_FORMAT.format(it.at.atZone(ZoneId.systemDefault())).replaceFirstChar { c -> c.uppercase() } }.toList()
