@@ -1,6 +1,6 @@
 # Format des données MarkGo
 
-Version du schéma : **1**
+Version du schéma : **2**
 
 Ce document est le contrat entre l'application Android et la page web. Toute modification du format doit mettre à jour ce fichier, les exemples de `samples/` et les deux implémentations.
 
@@ -29,6 +29,8 @@ Les mots **doit**, **ne doit pas** et **peut** ont leur sens habituel de spécif
 ├── categories/<id>.json           # type de magasin ou rayon : nom, ordre, liens (depuis 0.6.11)
 ├── checkouts/<id>.json            # passage en caisse : courses faites (depuis 0.6.15)
 ├── checkouts/<id>.ticket.jpg      # sa photo de ticket
+├── me.json                        # mon pseudo et mes partages (§ 13.1, depuis 0.8.0)
+├── received/<id>.json             # mes préférences pour une carte ou une liste reçue (§ 13.7)
 └── history/<deviceId>.jsonl       # événements d'un appareil (achats, ouvertures de cartes), ajout seul
 ```
 
@@ -45,6 +47,7 @@ Les mots **doit**, **ne doit pas** et **peut** ont leur sens habituel de spécif
 { "schemaVersion": 2 }
 ```
 
+- Un dossier dont `markgo.json` porte `"kind": "share"` est un **partage** (§ 13.2), pas un dossier personnel : l'application refuse de l'ouvrir comme dossier principal.
 - Si le dossier choisi est vide, l'application crée `markgo.json` avec la version qu'elle gère.
 - Si le dossier n'est pas vide et ne contient pas `markgo.json`, l'application demande confirmation avant de l'initialiser.
 - Si `schemaVersion` est **supérieure** à celle que l'application gère, l'application passe en **lecture seule** et prévient l'utilisateur qu'une mise à jour est nécessaire. Elle n'écrit plus aucun fichier.
@@ -393,6 +396,8 @@ Les suggestions sont recalculées à chaque chargement à partir de tous les fic
 
 Le dossier `samples/` est un dossier MarkGo complet et valide, utilisé par les tests des deux côtés. `samples/expected.json` donne les résultats attendus de leur lecture. Voir `samples/README.md`.
 
+Le dossier `samples-share/` fait de même pour les partages : `mine/` (dossier personnel) et `share/` (partage) avant rapprochement, `expected/` après. Les deux plateformes doivent écrire exactement ces fichiers.
+
 ## 11. Migrations
 
 ### 11.1 Schéma 1 vers 2 (MarkGo 0.4.5)
@@ -420,3 +425,93 @@ Menu ⋮ → Données → Importer un zip MarkGo. Le zip doit contenir un `markg
 - **Remplacer** : chaque fiche du zip est écrite avec un `updatedAt` neuf (pour l'emporter sur les autres appareils) ; chaque fiche active du dossier absente du zip reçoit `deletedAt` et part à la corbeille.
 
 Dans les deux cas : une photo (`<dossier>/<id>.<emplacement>.jpg`) est écrite si elle manque ou si sa fiche vient d'être écrite depuis le zip ; les journaux `history/*.jsonl` sont réunis (les événements dont l'`id` manque sont ajoutés à la fin) ; un autre fichier n'est écrit que s'il manque ; `markgo.json` du dossier est gardé ; les fichiers `*.tmp` et les copies de conflit Syncthing du zip sont ignorés. Le zip peut être stocké ou compressé (deflate).
+
+## 13. Partages (depuis 0.8.0)
+
+Chacun garde son dossier MarkGo **privé**. Un **partage** est un autre dossier, synchronisé avec d'autres personnes par le moyen de leur choix, où l'application dépose une **copie** des cartes et des listes partagées. L'application présente le dossier personnel et les partages ouverts comme un seul ; aucun fichier du dossier personnel n'est lu par les autres.
+
+Tous ceux qui ont accès au dossier d'un partage voient tout ce qu'il contient. Le droit « lecture seule » est respecté par MarkGo, mais ne protège pas contre une modification des fichiers à la main ; une copie modifiée sans droit est réécrite par la personne qui partage.
+
+Le schéma reste en version 2 : ces fichiers et ces champs s'ajoutent, une version plus ancienne les ignore et les conserve.
+
+### 13.1 Profil (`me.json`, dossier personnel)
+
+| Champ | Type | Obligatoire | Description |
+|---|---|---|---|
+| `id` | UUID | oui | Identifiant de la personne, le même sur tous ses appareils |
+| `name` | texte | oui | Pseudo vu par les autres |
+| `color` | `#RRGGBB` | non | Couleur de sa pastille |
+| `shares` | liste de `{ id, name }` | non | Partages rejoints |
+
+S'y ajoutent `createdAt`, `updatedAt` et `demo` (§ 3.1). L'emplacement du dossier d'un partage est propre à chaque appareil et n'est jamais écrit ici. Un partage ouvert sur un appareil mais absent de `shares` a été quitté (ou jamais rejoint) : rien n'y est lu ni écrit.
+
+### 13.2 Dossier d'un partage
+
+```
+<dossier-du-partage>/
+├── markgo.json                    # { "schemaVersion": 2, "kind": "share", "id", "name", "color"?, "createdAt" }
+├── members/<personId>.json        # une personne : id, name, color?, leftAt? si elle a quitté le partage
+├── cards/<id>.json                # copie d'une carte, et ses photos
+├── lists/<listId>/…               # copie d'une liste et de ses articles
+├── products/<id>.json             # articles du catalogue cités par ces listes (§ 13.4)
+└── stores/<id>.json               # enseignes citées par ces cartes
+```
+
+- Un partage se crée dans un dossier **vide**. Chaque personne n'écrit que son propre fichier dans `members/`.
+- Une version de schéma plus récente met ce partage seul en lecture seule (§ 2.2).
+
+### 13.3 Copies
+
+Dans le dossier personnel, une carte ou une `_list.json` partagée porte `shares`, une liste de `{ "id": <partage>, "right": "read" | "edit" }`. Sa copie dans le partage a le même `id` et tous ses champs (y compris inconnus) sauf `shares` et `favorite`, plus :
+
+| Champ | Type | Description |
+|---|---|---|
+| `sharedBy` | UUID | Personne qui partage : seule propriétaire de la fiche |
+| `right` | `read` ou `edit` | Droit des autres personnes |
+| `publishedAt` | horodatage | `updatedAt` de l'original au moment du dépôt |
+
+Les articles d'une liste ne portent que `publishedAt`. Une copie dont `updatedAt` diffère de `publishedAt` a été modifiée ou ajoutée par quelqu'un d'autre.
+
+**Rapprochement**, à chaque ouverture ou relecture, par la personne qui partage :
+
+1. une copie modifiée par un autre, avec le droit `edit` et un `updatedAt` plus récent que l'original, est rapportée dans le dossier personnel (`shares` et `favorite` de l'original sont gardés) ;
+2. une copie absente, plus ancienne que l'original, ou modifiée sans le droit `edit`, est réécrite depuis l'original ; un article ajouté sans ce droit est effacé.
+
+Les listes sont rapprochées **article par article** : deux personnes qui modifient des articles différents ne se gênent pas. Les articles sont déposés avant `_list.json`, pour qu'une liste n'apparaisse que remplie. Un rapprochement sans changement n'écrit aucun fichier.
+
+Les **photos** suivent leur fiche. Comme elles peuvent arriver après elle, elles sont encore comparées pendant une heure après sa dernière modification.
+
+Celui qui reçoit lit et modifie directement la copie du partage ; elle n'est pas recopiée dans son dossier. Une fiche reçue par deux partages est prise là où il a le plus de droits. Les champs `from` et `foreign` que l'application ajoute en mémoire à une fiche reçue ne sont jamais écrits.
+
+Les conflits Syncthing d'un partage (§ 6.3) sont signalés avec ceux du dossier personnel.
+
+### 13.4 Articles et enseignes cités
+
+Un article cité par une liste partagée, ou l'enseigne d'une carte partagée, est déposé dans le partage avec `sharedBy`, `publishedAt`, ses photos et ces seuls champs :
+
+- article : `id`, `name`, `brand`, `barcode`, `category`, `defaultUnit`, `color`, `textColor`, `bgColor`, `createdAt`, `updatedAt`, `demo` ;
+- enseigne : `id`, `name`, `color`, `textColor`, `bgColor`, `iconText`, `type`, `createdAt`, `updatedAt`, `demo`.
+
+Seule la personne qui l'a déposé le met à jour. Chez les autres, il sert à afficher la liste ou la carte sans entrer dans leurs onglets Articles et Enseignes, jusqu'à ce qu'ils l'enregistrent : il est alors copié dans leur dossier avec le même `id`.
+
+### 13.5 Arrêter ou quitter un partage
+
+- Fiche mise à la corbeille, ou droit repassé à « Non » : la copie est remplacée par une marque `{ id, name, createdAt, updatedAt, deletedAt, sharedBy, publishedAt }`, sans contenu ; ses photos et les articles de la liste sont effacés du partage. Les derniers changements des autres sont d'abord rapportés s'ils avaient le droit `edit`.
+- Quitter un partage : ses fiches n'y sont plus partagées, `members/<id>.json` reçoit `leftAt`, et le partage est retiré de `me.json`.
+
+### 13.6 Qui a fait quoi
+
+Dans une liste partagée, un article porte des identifiants de personnes :
+
+| Champ | Description |
+|---|---|
+| `addedBy` | A ajouté l'article |
+| `checkedBy` | L'a mis dans le panier ; retiré quand l'article est décoché |
+| `boughtBy`, `boughtAt` | L'a payé, et quand ; écrits et retirés avec `checkoutId` |
+| `updatedBy` | Dernière modification (aussi sur `_list.json` et sur une carte partagée) |
+
+Le passage en caisse (`checkouts/`) reste dans le dossier de celui qui paie : les autres voient les articles achetés, par qui et quand, **jamais le montant ni le ticket**. Un article avec `boughtBy` est donc payé même si son `checkoutId` est introuvable. Quand le passage en caisse est mis à la corbeille, celui qui a payé libère ses articles pour tous.
+
+### 13.7 Préférences sur une fiche reçue (`received/<id>.json`, dossier personnel)
+
+`{ id, favorite?, hidden?, createdAt, updatedAt }` : favorite ou masquée pour moi seul, sans effet chez les autres. « Garder une copie chez moi » crée une nouvelle carte ou liste, avec un autre `id`, sans lien avec l'original.
