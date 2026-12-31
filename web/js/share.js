@@ -310,10 +310,8 @@
       Object.assign(share, { id: status.id, name: status.name, color: status.color, readOnly: status.readOnly });
       share.members = await readAll(share.folder, "members");
       const member = share.members.get(me.id);
-      if (member && member.leftAt && !(me.shares || []).some((s) => s.id === share.id)) {
-        share.left = true;
-        throw new Error("Vous avez quitté ce partage.");
-      }
+      share.left = !(me.shares || []).some((s) => s.id === share.id);
+      if (share.left) throw new Error("Vous ne faites plus partie de ce partage.");
       if (!share.readOnly && (!member || member.leftAt || member.name !== me.name || member.color !== me.color)) {
         const t = now();
         const written = { id: me.id, name: me.name, ...(me.color ? { color: me.color } : {}), ...(me.demo ? { demo: true } : {}), createdAt: (member && member.createdAt) || t, updatedAt: t };
@@ -357,7 +355,12 @@
         }
         for (const [id, r] of nextReceived) {
           r.share.received++;
-          if (r.dir !== "lists" || r.right !== "edit") continue;
+          if (r.right !== "edit") continue;
+          if (r.dir === "cards") {
+            const card = await r.share.folder.json(`cards/${id}.json`);
+            if (card.storeId) linked(r.share, "stores", card.storeId);
+            continue;
+          }
           for (const item of await ids(r.share.folder, `lists/${id}`)) {
             const path = `lists/${id}/${item}.json`;
             const obj = await releaseUnpaid(r.share.folder, path, await r.share.folder.json(path), voided);
@@ -374,7 +377,6 @@
       }
       received = nextReceived;
       foreign = nextForeign;
-      shares.filter((s) => s.left).forEach((s) => s.folder.forget());
     }
 
     const visible = (r) => r && !r.state.hidden;

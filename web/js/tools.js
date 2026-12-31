@@ -355,7 +355,9 @@
 
   /** Données de démonstration, identiques à celles de l'application Android (DemoData.kt). */
   /** `deviceId` : journal où écrire les achats de démonstration (aucun s'il est absent). */
-  async function addDemoData(folder, deviceId) {
+  /** `shareId` : partage de démonstration où déposer deux cartes et la liste de la semaine (0.8.0). Renvoie l'id de cette liste. */
+  async function addDemoData(folder, deviceId, shareId = null) {
+    const shares = (right) => (shareId ? [{ id: shareId, right }] : undefined);
     // Types de magasin et rayons (0.6.11) : ordre du parcours en magasin, rayons liés aux types où on les trouve.
     const category = (kind, name, order, ...storeTypes) =>
       core.saveCategory(folder, core.create({ kind, name, order, storeTypes: storeTypes.length ? storeTypes : null, demo: true }));
@@ -388,6 +390,7 @@
       color: "#7B1FA2",
       notes: "Prêt de 10 documents",
       type: "Culture", // carte sans magasin : son propre type (0.6.11)
+      shares: shares("read"),
     });
     // Conflit Syncthing simulé (0.6.0) : la même carte modifiée sur un « autre appareil », pour essayer l'écran
     // « Problèmes du dossier ». Copie plus ancienne d'une heure : la version d'origine reste affichée.
@@ -400,7 +403,7 @@
     // Contour blanc sur fond vert (0.6.10).
     const pharmacy = await card({ name: "Pharmacie des Halles", barcode: { value: ean("9638507"), format: "EAN_8" }, color: "#FFFFFF", bgColor: "#388E3C", type: "Santé" });
     // Deuxième favorite (0.7.0) : montre la pile des favorites du style Portefeuille.
-    const bakeryCard = await card({ name: "Boulangerie Martin", storeId: bakery.id, cardNumber: "0815", color: "#F57C00", favorite: true, notes: "10 tampons = 1 baguette" });
+    const bakeryCard = await card({ name: "Boulangerie Martin", storeId: bakery.id, cardNumber: "0815", color: "#F57C00", favorite: true, notes: "10 tampons = 1 baguette", shares: shares("read") });
 
     // Articles, listes et historique (0.5.0, complétés en 0.5.1) : tous les modules ont des exemples.
     const product = (name, fields) => core.save(folder, "products", core.create({ name, ...fields, demo: true }));
@@ -426,7 +429,7 @@
       }
       return l;
     }
-    const weekly = await list({ name: "Courses de la semaine", color: "#2E7D32", iconText: "7j" }, nowMs, [
+    const weekly = await list({ name: "Courses de la semaine", color: "#2E7D32", iconText: "7j", shares: shares("edit") }, nowMs, [
       { productId: milk.id, quantity: 2 },
       { productId: apples.id, quantity: 1.5, unit: "kg" },
       { productId: pasta.id, checked: true, checkedAt: iso(nowMs) },
@@ -472,21 +475,59 @@
       await opened(pharmacy, 2);
       await opened(library, 480);
     }
+    return weekly.id;
+  }
+
+  /**
+   * Partage de démonstration (0.8.0), identique à celui de l'application Android : Léa et Tom, une carte et une liste
+   * qu'ils partagent, un article ajouté par Léa à ma liste `weeklyId`. `folder` : dossier du partage, déjà créé.
+   */
+  async function fillDemoShare(folder, weeklyId) {
+    const at = (minutesAgo) => new Date(Date.now() - minutesAgo * 60000).toISOString();
+    const put = async (path, obj) => (await folder.writeText(path, core.encode(core.clean(obj))), obj);
+    const stamp = (minutesAgo) => {
+      const t = at(minutesAgo);
+      return { demo: true, createdAt: t, updatedAt: t };
+    };
+    const member = async (name, color) => {
+      const id = core.create({}).id;
+      return (await put(`members/${id}.json`, { id, name, color, ...stamp(3000) })).id;
+    };
+    const lea = await member("Léa", "#C2185B");
+    const tom = await member("Tom", "#0097A7");
+    const published = (dir, fields, minutesAgo) => {
+      const id = core.create({}).id;
+      const obj = { id, ...fields, sharedBy: lea, ...stamp(minutesAgo) };
+      return put(dir === "lists" ? `lists/${id}/_list.json` : `${dir}/${id}.json`, { ...obj, publishedAt: obj.updatedAt });
+    };
+    await published("cards", { name: "Piscine municipale", barcode: { value: ean("200987654321"), format: "EAN_13" }, cardNumber: "2009 8765 4321", color: "#0288D1", type: "Sport", notes: "Bonnet obligatoire", right: "read" }, 120);
+    const chocolate = await published("products", { name: "Chocolat pâtissier", category: "Épicerie" }, 200);
+    const lemonade = await published("products", { name: "Limonade", brand: "Bulle", category: "Boissons" }, 200);
+    const list = await published("lists", { name: "Anniversaire de Tom", color: "#C2185B", iconText: "Fête", right: "edit" }, 90);
+    const item = (listId, fields, minutesAgo) => {
+      const id = core.create({}).id;
+      return put(`lists/${listId}/${id}.json`, { id, addedBy: lea, ...fields, ...stamp(minutesAgo) });
+    };
+    await item(list.id, { productId: chocolate.id, quantity: 2 }, 89);
+    await item(list.id, { productId: lemonade.id, quantity: 3, checked: true, checkedBy: tom, checkedAt: at(40) }, 88);
+    await item(list.id, { name: "Bougies", addedBy: tom }, 87);
+    await item(list.id, { name: "Ballons", checked: true, checkedBy: lea, checkedAt: at(30), checkoutId: core.create({}).id, boughtBy: lea, boughtAt: at(30) }, 86);
+    await item(weeklyId, { name: "Tomates grappe", quantity: 6 }, 0);
   }
 
   function hasDemoData(snapshot) {
     return (
-      ["cards", "stores", "products", "categories", "checkouts"].some((dir) => core.active(snapshot[dir] || new Map()).some((o) => o.demo)) ||
-      core.activeLists(snapshot).concat(core.archivedLists(snapshot)).some((l) => l.demo) ||
+      ["cards", "stores", "products", "categories", "checkouts"].some((dir) => core.active(snapshot[dir] || new Map()).some((o) => o.demo && !o.from)) ||
+      core.activeLists(snapshot).concat(core.archivedLists(snapshot)).some((l) => l.demo && !l.from) ||
       snapshot.conflicts.some((c) => core.conflictOrigin(c).device === DEMO_DEVICE)
     );
   }
 
   async function removeDemoData(folder, snapshot, deviceId) {
     for (const dir of ["cards", "stores", "products", "categories", "checkouts"]) {
-      for (const o of core.active(snapshot[dir] || new Map()).filter((o) => o.demo)) await core.remove(folder, dir, o);
+      for (const o of core.active(snapshot[dir] || new Map()).filter((o) => o.demo && !o.from)) await core.remove(folder, dir, o);
     }
-    for (const l of core.activeLists(snapshot).concat(core.archivedLists(snapshot)).filter((l) => l.demo)) {
+    for (const l of core.activeLists(snapshot).concat(core.archivedLists(snapshot)).filter((l) => l.demo && !l.from)) {
       await core.saveList(folder, { ...l, deletedAt: core.now() });
     }
     for (const c of snapshot.conflicts) {
@@ -565,7 +606,7 @@
     return lookupOpenFactsBase(OPEN_FACTS[0].host, value, fetchFn);
   }
 
-  const api = { lookupOpenFacts, lookupFacts, OPEN_FACTS, parseCsv, acceptsLoyaltyCard, parseLoyaltyCard, importLoyaltyCard, argbToHex, ean, addDemoData, hasDemoData, removeDemoData };
+  const api = { lookupOpenFacts, lookupFacts, OPEN_FACTS, parseCsv, acceptsLoyaltyCard, parseLoyaltyCard, importLoyaltyCard, argbToHex, ean, addDemoData, fillDemoShare, hasDemoData, removeDemoData };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.MarkGoTools = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

@@ -9,11 +9,14 @@
   const VERSION = "0.7.4";
 
   const core = window.MarkGoCore;
+  const share = window.MarkGoShare;
   const tools = window.MarkGoTools;
   const fsa = window.MarkGoFolder;
   const $ = (id) => document.getElementById(id);
 
-  let folder = null; // adaptateur du dossier courant
+  let folder = null; // dossier personnel et partages ouverts, réunis (share.js)
+  let personal = null; // adaptateur du dossier personnel
+  let closedShares = []; // partages mémorisés dont le navigateur redemande l'accès : [{ key, handle }]
   let snapshot = null;
   let history = { purchases: [], cancelled: new Set(), opens: new Map() };
   let openListId = null; // liste affichée dans l'onglet Listes, sinon la vue d'ensemble
@@ -195,6 +198,10 @@
     camera: "M12,8.8a4.2,4.2 0 1,0 0,8.4a4.2,4.2 0 1,0 0,-8.4zM12,15.2a2.2,2.2 0 1,1 0,-4.4a2.2,2.2 0 1,1 0,4.4zM9,2L7.17,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2h-3.17L15,2H9zM20,18H4V6h4.05l1.83,-2h4.24l1.83,2H20v12z",
     edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
     tag: "M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58s1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41s-.23-1.06-.59-1.42zM13 20.01 4 11V4h7v-.01l9 9-7 7.02zM6.5 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z",
+    // Partages (0.8.0), en traits comme sur la maquette.
+    lock: [["M6,11h12v9H6zM8.5,11V7.5a3.5,3.5 0 0 1 7,0V11", 1.9]],
+    people: [["M9,4.5a3.4,3.4 0 1 0 0,6.8a3.4,3.4 0 1 0 0,-6.8zM2.5,19.5c0,-3.6 2.8,-5.8 6.5,-5.8s6.5,2.2 6.5,5.8M15.5,5a3.2,3.2 0 0 1 0,6M17.5,14.2c2.5,0.6 4,2.5 4,5.3", 1.9]],
+    folder: [["M3,5.5h6l2,2.5h10v11H3z", 1.9]],
     more: "M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
     plus: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
     save: "M17 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-4-4zm-5 16a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm3-10H5V5h10v4z",
@@ -836,6 +843,10 @@
         `« ${adapter.name} » n'est pas un dossier MarkGo (markgo.json absent). Choisissez le dossier synchronisé avec votre téléphone, ou un dossier vide pour commencer.`,
       );
     }
+    if (status.kind === "share") {
+      show("start");
+      return startError(`« ${status.name} » est un partage. Ouvrez d'abord votre dossier personnel, puis rejoignez ce partage dans ⋮ → Partages.`);
+    }
     if (status.kind === "invalid") {
       show("start");
       return startError(status.message);
@@ -844,10 +855,11 @@
       const moved = await core.migrate(adapter);
       if (moved) toast(`${plural(moved, "photo rangée à côté de sa fiche", "photos rangées à côté de leur fiche")} (nouveau format du dossier).`);
     }
-    folder = adapter;
+    personal = adapter;
     readOnly = status.readOnly;
+    await mountShares();
     document.body.classList.toggle("readonly", readOnly);
-    $("folder-name").textContent = adapter.name;
+    $("folder-name").textContent = folderLabel();
     // Lancement rapide (0.6.19) : sur Chrome Android, lire tout le dossier prend une vingtaine de secondes. La copie
     // locale du dernier chargement s'affiche tout de suite, puis le dossier est relu en arrière-plan et la remplace.
     const cached = await fsa.savedCache();
@@ -884,7 +896,7 @@
       loadingProgress(texts.size);
       return text;
     };
-    rec.cache = () => ({ name: adapter.name, lists, texts });
+    rec.cache = () => ({ name: adapter.name, lists, texts, sharing: adapter.sharing });
     return rec;
   }
 
@@ -897,7 +909,7 @@
     const empty = $("content").hidden;
     $("loading").hidden = !on || !empty;
     $("loading").classList.toggle("full", on && empty);
-    if (folder) $("folder-name").textContent = on && !empty ? `${folder.name} · mise à jour…` : folder.name;
+    if (folder) $("folder-name").textContent = on && !empty ? `${folderLabel()} · mise à jour…` : folderLabel();
     if (on) loadingProgress(0);
   }
   function loadingProgress(n) {
@@ -910,6 +922,7 @@
     const real = folder;
     return {
       name: cache.name,
+      sharing: cache.sharing,
       list: async (dir) => cache.lists.get(dir) || [],
       readText: async (path) => (cache.texts.has(path) ? cache.texts.get(path) : null),
       readBytes: (path) => real.readBytes(path),
@@ -927,9 +940,12 @@
       try {
         do {
           refreshAgain = false;
+          // Partages (0.8.0) : copies et changements des autres, avant la lecture.
+          await folder.sync().catch((e) => toast(`Partages : ${friendlyError(e)}`, true));
           // Fiches et journaux lus en même temps (0.6.18).
           const rec = recordingFolder(folder);
           [snapshot, history] = await Promise.all([core.load(rec), core.loadHistory(rec)]);
+          folder.forget();
           orderCategories();
           fsa.saveCache(rec.cache()).catch((e) => console.warn("Copie locale non enregistrée", e));
           await prunePhotoUrls();
@@ -971,6 +987,7 @@
 
   function render() {
     renderBanners();
+    if (folder) $("folder-name").textContent = folderLabel();
     renderCards();
     renderStores();
     renderProducts();
@@ -1000,6 +1017,9 @@
           open(),
         ),
       );
+    }
+    if (closedShares.length) {
+      box.append(el("div", { class: "banner" }, `${plural(closedShares.length, "partage fermé", "partages fermés")} : le navigateur redemande l'accès à chaque visite.`, el("button", { type: "button", onclick: reopenShares }, "Rouvrir")));
     }
     if (snapshot.problems.length) {
       box.append(
@@ -1102,6 +1122,7 @@
       el("span", { class: "nm" }, e.title),
       e.sub && el("span", { class: "sub" }, e.sub),
       e.star && el("span", { class: "star", title: "Favori" }, "★"),
+      avatars(e.obj),
     );
     node.style.background = background || "var(--sig)";
     node.style.color = ink || "var(--sig-ink)";
@@ -1128,7 +1149,7 @@
       const tile = el(
         "button",
         { type: "button", class: "row tile", onclick: e.onclick },
-        icon(e.kind, e.obj, h),
+        badged(icon(e.kind, e.obj, h), e.obj),
         el(
           "div",
           { class: "info" },
@@ -1147,7 +1168,9 @@
     const tile = (e) => {
       if (scope === "cards" && isWallet() && !isPrecision()) return withGestures(plasticCard(e), e);
       const im = el("div", { class: "im" + (e.wide ? " wide" : "") }, icon(e.kind, e.obj, 56));
-      if (e.photo) photoUrl(e.photo).then((url) => url && im.replaceChildren(el("img", { src: url, alt: "" })));
+      if (e.photo) photoUrl(e.photo).then((url) => url && im.replaceChildren(el("img", { src: url, alt: "" }), ...[avatars(e.obj)].filter(Boolean)));
+      const who = avatars(e.obj);
+      if (who) im.append(who);
       const node = el(
         "button",
         { type: "button", class: "browse-tile", onclick: e.onclick },
@@ -1306,7 +1329,7 @@
         photo: core.photo(snapshot, "cards", card.id, "front") || core.photo(snapshot, "cards", card.id, "icon"),
         wide: true,
         onclick: () => openCard(card.id),
-        onhold: readOnly ? null : () => editCard(card),
+        onhold: readOnly || !core.canEdit(card) ? null : () => editCard(card),
       };
     };
     const byName = (a, b) => a.name.localeCompare(b.name, "fr");
@@ -1392,7 +1415,8 @@
     });
     fill(
       detail,
-      detailBand(icon("card", card, 40), card.name, editButton(() => ($("card-dialog").close(), editCard(card, () => openCard(card.id))))),
+      detailBand(badged(icon("card", card, 40), card), card.name, core.canEdit(card) ? editButton(() => ($("card-dialog").close(), editCard(card, () => openCard(card.id)))) : lockMark()),
+      sharedBy(card),
       isWallet()
         ? cardTicket(card)
         : [
@@ -1403,6 +1427,8 @@
       fields(
         isWallet() && field("Enseigne", store && store.name),
         isWallet() && field("Type", core.cardType(snapshot, card)),
+        field("Partage", card.from ? shareNames(card) : null),
+        field("Partagée avec", card.from ? null : shareNames(card)),
         field("Numéro de carte", card.cardNumber),
         site && field("Site web", el("a", { href: site, target: "_blank", rel: "noopener" }, url)),
         field("Notes", card.notes),
@@ -1422,8 +1448,9 @@
           },
           card.favorite ? "★ Retirer des favoris" : "☆ Ajouter aux favoris",
         ),
-        deleteBtn,
+        !card.from && deleteBtn,
       ),
+      receivedActions("cards", card, () => $("card-dialog").close()),
       floatingBack(() => $("card-dialog").close()),
     );
     $("card-dialog").showModal();
@@ -1469,6 +1496,9 @@
 
   function storeOptions(selectedId) {
     const stores = core.active(snapshot.stores).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    // Enseigne d'une carte reçue, absente de mon dossier (0.8.0) : proposée aussi, pour ne pas la perdre.
+    const current = core.ref(snapshot.stores, selectedId);
+    if (current && current.foreign) stores.push(current);
     return [
       el("option", { value: "" }, "Aucune enseigne"),
       ...stores.map((s) => el("option", { value: s.id, selected: s.id === selectedId }, s.name)),
@@ -1877,6 +1907,7 @@
       newStore,
       typeField,
       typeInfo,
+      shareField(draft, "card"),
       el(
         "div",
         { class: "two" },
@@ -1933,6 +1964,7 @@
           bgColor: draft.bgColor || null,
           iconText: value("iconText"),
           favorite: f.get("favorite") === "on",
+          shares: draft.shares || null,
           type: storeId ? draft.type || null : typeField.read(f),
           // Seule l'adresse du site est gérée ; un ancien identifiant ou des notes de compte restent dans le fichier.
           account: { ...(draft.account || {}), url: value("url") },
@@ -2164,7 +2196,7 @@
         detailBand(
           photo ? el("button", { type: "button", class: "thumb", title: "Afficher la photo", onclick: () => viewPhoto(photo, p.name) }, icon("product", p, 40)) : icon("product", p, 40),
           p.name,
-          !readOnly && editButton(() => (close(), editProduct(p, null, null, () => openProduct(id)))),
+          !readOnly && !p.foreign && editButton(() => (close(), editProduct(p, null, null, () => openProduct(id)))),
         ),
         !isWallet() && p.brand && el("div", { class: "sub" }, p.brand),
         // Portefeuille : la photo à gauche, marque et rayon à droite.
@@ -2195,7 +2227,14 @@
             }),
           ),
         ],
-        !readOnly && el("div", { class: "dialog-actions" }, el("button", { type: "button", class: "primary", onclick: () => addToListDialog(p) }, "Ajouter à une liste")),
+        !readOnly &&
+          el(
+            "div",
+            { class: "dialog-actions" },
+            // Article d'un partage (0.8.0) : absent de mon catalogue tant que je ne l'y ajoute pas.
+            p.foreign && el("button", { type: "button", onclick: async () => (await write(() => core.save(folder, "products", p)), close(), toast(`« ${p.name} » ajouté à vos articles.`)) }, "Ajouter à mes articles"),
+            el("button", { type: "button", class: "primary", onclick: () => addToListDialog(p) }, "Ajouter à une liste"),
+          ),
         floatingBack(),
       ),
     );
@@ -2663,7 +2702,7 @@
    */
   function addToListDialog(product, add = null) {
     const last = lastListId();
-    const lists = core.activeLists(snapshot).sort((a, b) => (b.id === last) - (a.id === last) || a.name.localeCompare(b.name, "fr"));
+    const lists = core.activeLists(snapshot).filter(core.canEdit).sort((a, b) => (b.id === last) - (a.id === last) || a.name.localeCompare(b.name, "fr"));
     const box = el(
       "div",
       { class: "editor" },
@@ -2877,7 +2916,7 @@
   function listSubtitle(meta) {
     const items = core.listItems(snapshot, meta.id);
     const done = items.filter((i) => i.checked).length;
-    return [meta.demo && "Démo", `${done} / ${items.length} pris`].filter(Boolean).join(" · ");
+    return [meta.demo && "Démo", `${done} / ${items.length} pris`, meta.from ? `de ${core.person(snapshot, meta.from.by).name}` : shareNames(meta)].filter(Boolean).join(" · ");
   }
 
   /** Part des articles cochés d'une liste, de 0 à 1. */
@@ -2929,7 +2968,7 @@
       sub: entrySub("lists", meta, listSubtitle(meta)),
       progress: isWallet() && tabInfo("lists") ? listProgress(meta.id) : null,
       onclick: () => openList(meta.id),
-      onhold: readOnly ? null : () => editList(meta),
+      onhold: readOnly || !core.canEdit(meta) ? null : () => editList(meta),
     });
     const current = el("div");
     if (lists.length) renderEntries(current, "lists", [["", lists.map(entry)]], { unit: ["liste", "listes"] });
@@ -2945,6 +2984,7 @@
   /** Vue d'une liste : articles à prendre groupés par rayon, puis le panier ; ajout, suggestions, actions. */
   function renderList(listId) {
     const meta = snapshot.lists.get(listId).list;
+    const locked = readOnly || !core.canEdit(meta); // liste reçue en lecture seule (0.8.0)
     const allItems = core.listItems(snapshot, listId);
     const st = searches.items;
     const q = st.q.trim().toLocaleLowerCase("fr");
@@ -2954,7 +2994,7 @@
     });
     const todo = items.filter((i) => !i.checked);
     // Mode En course (0.6.20, demande de Greg) : écran simplifié, grosses cases, seul l'ajout rapide.
-    const shopping = !meta.archived && shoppingLists().includes(listId);
+    const shopping = !meta.archived && !locked && shoppingLists().includes(listId);
     // Panier : cochés pas encore payés ; déjà payés : passés en caisse, restés cochés dans la liste (0.6.16).
     const basket = items.filter((i) => i.checked && !core.isPaid(snapshot, i));
     const paid = items.filter((i) => core.isPaid(snapshot, i));
@@ -2983,7 +3023,7 @@
         shopping && el("label", { class: "check-hit" }, el("input", {
           type: "checkbox",
           checked: item.checked === true,
-          disabled: readOnly,
+          disabled: locked,
           "aria-label": "Pris",
           onchange: async (e) => {
             const checked = e.target.checked;
@@ -2996,14 +3036,14 @@
           },
         })),
         // En préparation, un petit crayon gris à la place de la case (0.7.2, demande de Greg).
-        !shopping && !meta.archived && el("span", { class: "prep-mark", "aria-hidden": "true" }, svgIcon("edit", 18)),
+        !shopping && !meta.archived && !locked && el("span", { class: "prep-mark", "aria-hidden": "true" }, svgIcon("edit", 18)),
         product && core.photo(snapshot, "products", product.id, "photo")
           ? el(
               "button",
               { type: "button", class: "thumb", title: "Afficher la photo", onclick: () => viewPhoto(core.photo(snapshot, "products", product.id, "photo"), product.name) },
-              icon("product", product, 36),
+              badged(icon("product", product, 36), null, addedBy(meta, item)),
             )
-          : null,
+          : addedBy(meta, item) && el("span", { class: "added-by" }, avatars(null, addedBy(meta, item))),
         el(
           "button",
           {
@@ -3011,7 +3051,7 @@
             class: "item-label",
             // En course, seule la case coche (0.6.23, demande de Greg) : un clic sur le titre ne fait rien. En préparation, il
             // ouvre l'article.
-            onclick: () => !readOnly && !shopping && editItem(listId, item),
+            onclick: () => !locked && !shopping && editItem(listId, item),
           },
           el("span", { class: "label" }, core.itemName(snapshot, item)),
           // Portefeuille : détails sous le nom ; en course, la quantité à droite, bien visible.
@@ -3022,23 +3062,29 @@
                 quantity(item) && el("span", { class: "qty" }, quantity(item)),
                 item.notes && el("span", { class: "qty" }, `(${item.notes})`),
               ],
+          itemAuthor(meta, item) && el("span", { class: "qty who" }, itemAuthor(meta, item)),
         ),
         isWallet() && shopping && quantity(item) && el("span", { class: "amount" }, quantity(item)),
         paidLink(item),
       );
       // Appui long (ou clic droit) : la petite fenêtre de l'article, aussi en course (0.6.22, demande de Greg).
-      if (!readOnly) gestures(li.querySelector(".item-label"), { onhold: () => editItem(listId, item), fillNode: li, double: shopping });
+      if (!locked) gestures(li.querySelector(".item-label"), { onhold: () => editItem(listId, item), fillNode: li, double: shopping });
       return li;
     };
     // « Payé le 19 déc. · Magasin › » : ouvre le passage en caisse (0.6.16, demande de Greg).
     const paidLink = (item) => {
       if (!core.isPaid(snapshot, item)) return null;
       const c = snapshot.checkouts.get(item.checkoutId);
+      // Acheté par quelqu'un d'autre (0.8.0) : son passage en caisse reste dans son dossier.
+      if (!c || !isMe(item.boughtBy)) {
+        const at = new Date(item.boughtAt).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+        return el("span", { class: "paid-link who" }, `Acheté le ${at} par ${core.person(snapshot, item.boughtBy).name}`);
+      }
       const st = core.ref(snapshot.stores, c.storeId);
       const day = new Date(c.at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
       return el("button", { type: "button", class: "paid-link", onclick: () => openCheckout(c.id) }, [`Acheté le ${day} à ${checkoutTime(c)}`, st && st.name].filter(Boolean).join(" · ") + " ›");
     };
-    const suggestions = readOnly || meta.archived || shopping ? [] : core.suggestions(snapshot, history, Date.now(), listId).slice(0, 8);
+    const suggestions = locked || meta.archived || shopping ? [] : core.suggestions(snapshot, history, Date.now(), listId).slice(0, 8);
     const card = listCard(meta);
     const panel = searchPanel("items", () => renderLists());
     panel.hidden = !st.open;
@@ -3052,9 +3098,16 @@
       el(
         "div",
         { class: "menu-items" },
-        el("button", { type: "button", onclick: () => editList(meta) }, "Modifier la liste"),
-        el("button", { type: "button", onclick: () => copyList(meta) }, "Refaire cette liste"),
-        el("button", { type: "button", onclick: () => write(() => core.saveList(folder, { ...meta, archived: !meta.archived })) }, meta.archived ? "Désarchiver" : "Archiver"),
+        core.canEdit(meta) && el("button", { type: "button", onclick: () => editList(meta) }, "Modifier la liste"),
+        meta.from
+          ? [
+              el("button", { type: "button", onclick: () => keepReceived("lists", meta) }, "Garder une copie chez moi"),
+              el("button", { type: "button", onclick: () => ((openListId = null), hideReceived("lists", meta)) }, "Masquer cette liste"),
+            ]
+          : [
+              el("button", { type: "button", onclick: () => copyList(meta) }, "Refaire cette liste"),
+              el("button", { type: "button", onclick: () => write(() => core.saveList(folder, { ...meta, archived: !meta.archived })) }, meta.archived ? "Désarchiver" : "Archiver"),
+            ],
       ),
     );
     for (const b of options.querySelectorAll(".menu-items button")) b.addEventListener("click", () => options.removeAttribute("open"));
@@ -3062,8 +3115,9 @@
     // magasin] [mode] [loupe] [⋮] ; le retour flotte en bas à gauche.
     fill(
       $("list-bar"),
-      icon("list", meta, 40),
+      badged(icon("list", meta, 40), meta),
       el("h2", {}, meta.name),
+      !core.canEdit(meta) && lockMark(),
       card &&
         el(
           "button",
@@ -3081,7 +3135,7 @@
           icon("card", card, 30),
         ),
       // Préparation / En course : un caddie discret à côté de la loupe (0.6.22, demande de Greg) ; coché = En course.
-      !meta.archived &&
+      !meta.archived && !locked &&
         el(
           "button",
           {
@@ -3104,10 +3158,10 @@
         panel,
         isWallet()
           ? [
-              el("div", { class: "list-state" }, el("span", {}, [store && store.name, meta.archived && "Archivée"].filter(Boolean).join(" · ")), el("b", {}, `${allItems.filter((i) => i.checked).length} / ${allItems.length} pris`)),
+              el("div", { class: "list-state" }, el("span", {}, [shareLine(meta), store && store.name, meta.archived && "Archivée"].filter(Boolean).join(" · ")), el("b", {}, `${allItems.filter((i) => i.checked).length} / ${allItems.length} pris`)),
               shopping && progressBar(listProgress(listId)),
             ]
-          : el("div", { class: "sub" }, [store && store.name, meta.archived && "Archivée", `${allItems.filter((i) => i.checked).length} / ${allItems.length} pris`].filter(Boolean).join(" · ")),
+          : el("div", { class: "sub" }, [shareLine(meta), store && store.name, meta.archived && "Archivée", `${allItems.filter((i) => i.checked).length} / ${allItems.length} pris`].filter(Boolean).join(" · ")),
         suggestions.length > 0 &&
           el(
             "div",
@@ -3117,7 +3171,7 @@
               el("button", { type: "button", class: "chip", title: `Acheté tous les ${Math.round(sug.interval)} jours environ`, onclick: () => write(() => addItem(listId, sug.product, null)) }, `+ ${sug.product.name}`),
             ),
           ),
-        !allItems.length && el("p", { class: "empty" }, "Liste vide. Ajoutez des articles avec le bouton +."),
+        !allItems.length && el("p", { class: "empty" }, locked ? "Liste vide." : "Liste vide. Ajoutez des articles avec le bouton +."),
         allItems.length > 0 && !items.length && el("p", { class: "empty" }, "Aucun article ne correspond."),
         [...groups].map(([c, group]) => [el("h3", { class: "group" }, c), el("ul", { class: "items" }, group.map(row))]),
         basket.length > 0 && [isWallet() ? groupTitle("Dans le panier", String(basketCount)) : el("h3", { class: "group" }, `Dans le panier (${basketCount})`), el("ul", { class: "items basket" }, basket.map(row))],
@@ -3125,7 +3179,7 @@
         floatingBack(() => ((openListId = null), renderLists())),
         // Boutons flottants en bas à droite (le scan reste sur Android) : + pour parcourir le catalogue en préparation,
         // et « Ajout rapide », bien visible, dans les deux modes (0.6.20, demande de Greg).
-        !readOnly &&
+        !locked &&
           !meta.archived &&
           el(
             "div",
@@ -3649,10 +3703,11 @@
       input("Nom de la liste", "name", list ? list.name : "", { required: true, autofocus: true }),
       // Comme une carte ou un article, en plus simple et sans photo ; plus d'enseigne (0.7.3, demande de Greg).
       ...iconColors("list", draft, form, null, { photo: false }),
+      shareField(draft, "list"),
       el(
         "div",
         { class: "dialog-actions" },
-        !isNew &&
+        !isNew && !list.from &&
           deleteButton(async () => {
             openListId = null;
             await write(() => core.saveList(folder, { ...list, deletedAt: core.now() }));
@@ -3667,7 +3722,7 @@
       if (!value("name")) return;
       $("edit-dialog").close();
       await write(async () => {
-        const fields = { name: value("name"), color: draft.color || null, textColor: draft.textColor || null, bgColor: draft.bgColor || null, iconText: value("iconText") };
+        const fields = { name: value("name"), color: draft.color || null, textColor: draft.textColor || null, bgColor: draft.bgColor || null, iconText: value("iconText"), shares: draft.shares || null };
         const saved = await core.saveList(folder, isNew ? core.create(fields) : { ...list, ...fields });
         // Modifiée par un appui long dans l'onglet (0.6.23) : on reste sur les listes.
         if (isNew || openListId) openListId = saved.id;
@@ -3805,8 +3860,8 @@
   }
 
   function conflictCard(conflict) {
-    const box = el("div", { class: "problem" }, el("strong", {}, "…"), el("div", { class: "path" }, conflict.original));
-    core.conflictDetail(folder, conflict).then((d) => {
+    const box = el("div", { class: "problem" }, el("strong", {}, "…"), el("div", { class: "path" }, conflict.share ? `Partage ${(snapshot.sharing.shares.find((s) => s.key === conflict.share) || {}).name || "?"} · ${conflict.original}` : conflict.original));
+    core.conflictDetail(conflictFolder(conflict), conflict).then((d) => {
       const raw = d.original || d.copy;
       const product = raw && core.ref(snapshot.products, raw.productId);
       box.firstChild.textContent = (raw && raw.name) || (d.copy && d.copy.name) || (product && product.name) || conflict.original.split("/").pop();
@@ -3832,7 +3887,7 @@
                         type: "button",
                         class: "primary",
                         onclick: async () => {
-                          if (await write(() => core.resolveConflict(folder, conflict, keepCopy))) {
+                          if (await write(() => core.resolveConflict(conflictFolder(conflict), conflict, keepCopy))) {
                             toast("Version gardée ; la copie de conflit est effacée.");
                           }
                           openProblems();
@@ -3926,6 +3981,382 @@
     );
     $("edit-dialog").replaceChildren(box);
     if (!$("edit-dialog").open) $("edit-dialog").showModal();
+  }
+
+  // --- Partages (0.8.0, DATA_FORMAT.md § 13) ---
+
+  const RIGHTS = { "": "Non", read: "Lecture seule", edit: "Modification" };
+  const isMe = (id) => !id || (!!snapshot.sharing && !!snapshot.sharing.me && snapshot.sharing.me.id === id);
+  const openedShares = () => (snapshot.sharing ? snapshot.sharing.shares.filter((s) => !s.error) : []);
+
+  /** Les autres personnes d'un partage, par nom. */
+  const shareMembers = (s) => core.sharedWith(snapshot, { shares: [{ id: s.id }] });
+
+  /** « MarkGo + 2 partages » : nom du dossier affiché en haut. */
+  function folderLabel() {
+    const n = folder.sharing.shares.length;
+    return n ? `${folder.name} + ${plural(n, "partage", "partages")}` : folder.name;
+  }
+
+  /** Pastille d'une personne : pleine si ça vient d'elle, en contour si je partage avec elle. */
+  function avatar(p, full, big) {
+    const node = el("span", { class: "av" + (full ? "" : " o") + (big ? " big" : ""), title: p.name }, core.iconLabel(p.name, null));
+    const c = color(p.color) || "#455A64";
+    node.style.setProperty("--p", c);
+    node.style.setProperty("--on", core.contrastColor(c));
+    return node;
+  }
+
+  /** Deux pastilles au plus, puis « +n » ; `from` : la personne dont ça vient, sinon celles avec qui je partage `obj`. Null sans partage. */
+  function avatars(obj, from = null) {
+    const by = from || (obj && obj.from && obj.from.by);
+    const people = by ? [core.person(snapshot, by)] : obj && obj.shares ? core.sharedWith(snapshot, obj) : [];
+    if (!people.length) return null;
+    const rest = people.length > 2 ? el("span", { class: "av o more" }, `+${people.length - 1}`) : null;
+    return el("span", { class: "avs", title: by ? `Vient de ${people[0].name}` : `Partagé avec ${people.map((p) => p.name).join(", ")}` }, (rest ? people.slice(0, 1) : people).map((p) => avatar(p, !!by)), rest);
+  }
+
+  /** Icône avec ses pastilles en bas à droite. */
+  function badged(node, obj, from = null) {
+    const who = avatars(obj, from);
+    return who ? el("span", { class: "badged" }, node, who) : node;
+  }
+
+  const lockMark = () => el("span", { class: "lock-mark", role: "img", "aria-label": "Lecture seule", title: "Lecture seule" }, svgIcon("lock", 24));
+
+  /** Noms des partages d'une fiche, « Maison, Courses avec Nadia ». */
+  function shareNames(obj) {
+    const ids = obj.from ? [obj.from.share] : (obj.shares || []).map((s) => s.id);
+    return openedShares().filter((s) => ids.includes(s.id)).map((s) => s.name).join(", ") || null;
+  }
+
+  /** « Partagée avec Léa et Tom », « Partagée par Léa, lecture seule » ; null sans partage. */
+  function shareLine(obj) {
+    if (obj.from) return `Partagée par ${core.person(snapshot, obj.from.by).name}${core.canEdit(obj) ? "" : ", lecture seule"}`;
+    const names = core.sharedWith(snapshot, obj).map((p) => p.name);
+    if (!names.length) return null;
+    return `Partagée avec ${names.length > 1 ? `${names.slice(0, -1).join(", ")} et ${names[names.length - 1]}` : names[0]}`;
+  }
+
+  /** En-tête d'une fiche reçue : qui la partage, avec quel droit, et quand elle a changé. */
+  function sharedBy(obj) {
+    if (!obj.from) return null;
+    const p = core.person(snapshot, obj.from.by);
+    return el("div", { class: "shared-by" }, avatar(p, true, true), el("div", {}, el("strong", {}, `Partagée par ${p.name}`), el("div", { class: "sub" }, `${RIGHTS[obj.from.right]}, à jour ${core.ago(Date.parse(obj.updatedAt))}`)));
+  }
+
+  /** Personne qui a ajouté un article à la liste, si ce n'est ni moi ni celui qui la partage. */
+  const addedBy = (meta, item) => (isMe(item.addedBy) || (meta.from && meta.from.by === item.addedBy) ? null : item.addedBy);
+  /** « ajouté par Léa » tant que l'article est à prendre, « coché par Léa » dans le panier. */
+  function itemAuthor(meta, item) {
+    if (core.isPaid(snapshot, item)) return null;
+    if (item.checked) return isMe(item.checkedBy) ? null : `coché par ${core.person(snapshot, item.checkedBy).name}`;
+    return addedBy(meta, item) && `ajouté par ${core.person(snapshot, item.addedBy).name}`;
+  }
+
+  async function keepReceived(dir, obj) {
+    let copy = null;
+    if (!(await write(async () => (copy = await core.keepCopy(folder, snapshot, dir, obj.id))))) return;
+    toast(`Copie de « ${obj.name} » gardée dans votre dossier.`);
+    if (dir === "lists") openList(copy.id);
+  }
+  async function hideReceived(dir, obj) {
+    const set = (hidden) => write(() => folder.saveReceived(obj.id, { hidden }));
+    if (await set(true)) toast(`« ${obj.name} » masquée. Elle reste dans ⋮ → Partages.`, false, { label: "Annuler", run: () => set(false) });
+  }
+  function receivedActions(dir, obj, close) {
+    if (!obj.from || readOnly) return null;
+    return el(
+      "div",
+      { class: "received-actions" },
+      el("button", { type: "button", onclick: () => (close(), keepReceived(dir, obj)) }, "Garder une copie chez moi"),
+      el("button", { type: "button", onclick: () => (close(), hideReceived(dir, obj)) }, dir === "cards" ? "Masquer cette carte" : "Masquer cette liste"),
+    );
+  }
+
+  /** « Partager avec », dans la modification d'une carte ou d'une liste : un droit par partage, posé dans `draft.shares`. */
+  function shareField(draft, kind) {
+    if (draft.from || readOnly) return null;
+    const box = el("div", { class: "share-field" });
+    const paint = () => {
+      const rows = openedShares().filter((s) => !s.readOnly);
+      const chosen = (id) => ((draft.shares || []).find((x) => x.id === id) || { right: "" }).right;
+      const row = (s) => {
+        const others = shareMembers(s);
+        const select = el("select", { "aria-label": `Droit pour ${s.name}` }, Object.entries(RIGHTS).map(([v, label]) => el("option", { value: v, selected: v === chosen(s.id) }, label)));
+        select.classList.toggle("on", !!chosen(s.id));
+        select.addEventListener("change", () => {
+          // Un partage fermé sur cet appareil garde son droit.
+          const shares = (draft.shares || []).filter((x) => x.id !== s.id).concat(select.value ? { id: s.id, right: select.value } : []);
+          draft.shares = shares.length ? shares : undefined;
+          paint();
+        });
+        return el(
+          "div",
+          { class: "row tile" },
+          el("span", { class: "avs static" }, others.length ? others.slice(0, 2).map((p) => avatar(p, true)) : svgIcon("folder", 24)),
+          el("div", { class: "info" }, el("div", { class: "name" }, s.name), el("div", { class: "sub" }, others.map((p) => p.name).join(", ") || "Personne d'autre pour l'instant")),
+          select,
+        );
+      };
+      const right = (draft.shares || []).some((x) => x.right === "edit") ? "edit" : (draft.shares || []).length ? "read" : null;
+      const read = kind === "card" ? "Lecture seule : les autres peuvent la présenter en caisse, vous seul pouvez la modifier." : "Lecture seule : les autres voient la liste, vous seul pouvez la modifier et cocher.";
+      const edit = kind === "card" ? "Modification : les autres peuvent aussi la modifier." : "Modification : les autres peuvent ajouter, cocher et acheter des articles.";
+      fill(
+        box,
+        el("h3", {}, "Partager avec"),
+        rows.length > 0 && el("div", { class: "rows" }, rows.map(row)),
+        el("p", { class: "hint" }, right === "edit" ? edit : right === "read" ? read : rows.length ? "Personne d'autre ne la voit." : "Créez un partage pour la montrer à d'autres personnes."),
+        el("button", { type: "button", class: "wide", onclick: async () => (await addShare(true)) && paint() }, svgIcon("plus", 18), " Nouveau partage"),
+      );
+    };
+    paint();
+    return box;
+  }
+
+  // Ouverture des partages mémorisés dans ce navigateur
+
+  let mountedShares = []; // [{ key, handle }]
+  function mount() {
+    folder = share.mount(personal, readOnly ? [] : mountedShares.map(({ key, handle }) => ({ key, folder: fsa.adapter(handle) })));
+  }
+  async function mountShares() {
+    mountedShares = [];
+    closedShares = [];
+    for (const s of await fsa.savedShares()) ((await fsa.isGranted(s.handle).catch(() => false)) ? mountedShares : closedShares).push(s);
+    mount();
+  }
+  async function reopenShares() {
+    for (const s of [...closedShares]) {
+      if (!(await fsa.reopen(s.handle).catch(() => false))) continue;
+      closedShares = closedShares.filter((x) => x !== s);
+      mountedShares.push(s);
+    }
+    mount();
+    await refresh();
+  }
+  async function saveMounted() {
+    await fsa.saveShares([...mountedShares, ...closedShares]);
+    mount();
+  }
+  const conflictFolder = (conflict) => (conflict.share ? folder.shareFolder(conflict.share) : folder);
+
+  /** Petite fenêtre avec un formulaire ; renvoie ce que `read` en tire, ou null si l'on annule. */
+  function askForm(title, okLabel, children, read) {
+    return new Promise((resolve) => {
+      const dialog = $("share-form-dialog");
+      let answer = null;
+      const form = el(
+        "form",
+        { method: "dialog", class: "editor" },
+        el("h2", {}, title),
+        children,
+        el("div", { class: "dialog-actions" }, el("button", { type: "button", onclick: () => dialog.close() }, "Annuler"), el("button", { type: "submit", class: "primary" }, okLabel)),
+      );
+      form.addEventListener("submit", (e) => (e.preventDefault(), (answer = read(new FormData(form))), dialog.close()));
+      dialog.onclose = () => resolve(answer);
+      dialog.replaceChildren(form);
+      dialog.showModal();
+    });
+  }
+  const formText = (f, name) => (f.get(name) || "").toString().trim();
+
+  /** Pseudo et couleur, demandés une fois puis modifiables dans ⋮ → Partages. Renvoie true s'ils sont enregistrés. */
+  async function editProfile() {
+    const me = folder.sharing.me;
+    let picked = (me && me.color) || "#1976D2";
+    const fields = await askForm(
+      "Votre pseudo",
+      "Enregistrer",
+      [
+        input("Pseudo", "name", me ? me.name : "", { required: true, autofocus: true, maxlength: 20 }),
+        el("div", { class: "input" }, el("span", {}, "Couleur"), colorPicker(picked, (c) => (picked = c || "#1976D2"))),
+        el("p", { class: "hint" }, "Vu par les personnes de vos partages. Il suit votre dossier sur tous vos appareils."),
+      ],
+      (f) => ({ name: formText(f, "name"), color: picked }),
+    );
+    return !!fields && !!fields.name && write(() => share.saveProfile(folder, fields));
+  }
+
+  /** Crée un partage dans un dossier vide, ou en rejoint un déjà synchronisé. Renvoie true s'il est ouvert. */
+  async function addShare(create) {
+    if (!folder.sharing.me && !(await editProfile())) return false;
+    const answer = await askForm(
+      create ? "Créer un partage" : "Rejoindre un partage",
+      "Choisir le dossier",
+      [
+        create && input("Nom du partage", "name", "", { required: true, autofocus: true, maxlength: 40, placeholder: "Maison, Courses avec Nadia…" }),
+        el(
+          "p",
+          { class: "hint" },
+          create
+            ? "Choisissez un dossier vide, hors de votre dossier MarkGo. Synchronisez-le ensuite avec les autres personnes, avec Syncthing par exemple : elles le rejoindront dans leur MarkGo."
+            : "Choisissez le dossier que l'autre personne synchronise avec vous, une fois ses fichiers arrivés sur cet ordinateur.",
+        ),
+      ],
+      (f) => ({ name: formText(f, "name") }),
+    );
+    if (!answer) return false;
+    let handle;
+    try {
+      handle = await fsa.pickShare();
+    } catch (e) {
+      if (e.name !== "AbortError") toast(friendlyError(e), true);
+      return false;
+    }
+    return joinShare(handle, create ? answer.name : null);
+  }
+
+  /** Ouvre le dossier `handle` comme partage ; `name` : le créer s'il est vide. */
+  async function joinShare(handle, name, key = crypto.randomUUID()) {
+    const adapter = fsa.adapter(handle);
+    const status = await share.shareStatus(adapter);
+    if (status.kind === "personal") return toast("Ce dossier est un dossier MarkGo personnel : choisissez-en un autre pour le partage.", true), false;
+    if (status.kind === "other") return toast("Ce dossier contient déjà d'autres fichiers : choisissez un dossier vide.", true), false;
+    if (status.kind === "empty" && !name) return toast("Ce dossier est vide : attendez que ses fichiers soient synchronisés, ou créez un nouveau partage.", true), false;
+    if (status.kind === "share" && folder.sharing.shares.some((s) => s.id === status.id && !s.error)) return toast(`Le partage « ${status.name} » est déjà ouvert.`, true), false;
+    const ok = await write(async () => {
+      const { id, name: shown } = status.kind === "empty" ? await share.createShare(adapter, name) : status;
+      const joined = (folder.sharing.me.shares || []).filter((s) => s.id !== id);
+      const demo = key === DEMO_KEY && folder.sharing.me.demo; // rejoindre un vrai partage rend le profil définitif
+      await share.saveProfile(folder, { shares: [...joined, { id, name: shown }], ...(demo ? { demo } : {}) });
+      // Dossier rouvert d'un partage perdu : remplace l'ancien.
+      const old = folder.sharing.shares.filter((s) => s.id === id).map((s) => s.key);
+      mountedShares = [...mountedShares.filter((s) => !old.includes(s.key)), { key, handle }];
+      await saveMounted();
+    });
+    if (ok && key !== DEMO_KEY) toast(status.kind === "empty" ? `Partage « ${name} » créé. Synchronisez son dossier avec les autres personnes.` : `Partage « ${status.name} » rejoint.`);
+    return ok;
+  }
+
+  const forgetShare = (key) => ((mountedShares = mountedShares.filter((s) => s.key !== key)), (closedShares = closedShares.filter((s) => s.key !== key)), saveMounted());
+
+  async function quitShare(s) {
+    if (!(await askConfirm(`Quitter « ${s.name} » ?`, "Ce que vous y partagez disparaît chez les autres, et vous ne voyez plus ce qu'ils y partagent. Vos cartes et vos listes restent dans votre dossier.", "Quitter"))) return;
+    await write(async () => {
+      await share.leaveShare(folder, s.id);
+      await forgetShare(s.key);
+    });
+    openShares();
+  }
+
+  async function renameShare(s) {
+    const name = await askForm("Renommer le partage", "Renommer", [input("Nom du partage", "name", s.name, { required: true, autofocus: true, maxlength: 40 }), el("p", { class: "hint" }, "Le nouveau nom est vu par toutes les personnes du partage.")], (f) => formText(f, "name"));
+    if (!name) return;
+    await write(() => share.renameShare(folder.shareFolder(s.key), name));
+    openShares();
+  }
+
+  /** ⋮ → Partages : mon pseudo, mon dossier, les partages ouverts, ce que j'ai masqué. */
+  function openShares() {
+    const { me, shares, hidden } = folder.sharing;
+    const dialog = $("shares-dialog");
+    const again = (action) => async () => (await action(), openShares());
+    const place = (title, lines, ...after) => el("div", { class: "row tile" }, el("span", { class: "folder-mark" }, svgIcon("folder", 24)), el("div", { class: "info" }, el("div", { class: "name" }, title), lines.filter(Boolean).map((l) => el("div", { class: "sub" }, l))), after);
+    const row = (s) => {
+      if (s.error)
+        return place(s.name, [s.error], el(
+          "div",
+          { class: "title-actions" },
+          s.left && el("button", { type: "button", onclick: again(async () => joinShare(mountedShares.find((x) => x.key === s.key).handle, null, s.key)) }, "Rejoindre"),
+          el("button", { type: "button", onclick: again(async () => (await forgetShare(s.key), refresh())) }, "Retirer"),
+        ));
+      const others = shareMembers(s).map((p) => p.name).join(", ");
+      const counts = [s.sent && plural(s.sent, "partagé", "partagés"), s.received && plural(s.received, "reçu", "reçus")].filter(Boolean).join(", ") || "Rien de partagé";
+      const options = el(
+        "details",
+        { class: "menu" },
+        el("summary", { "aria-label": `Options de ${s.name}` }, svgIcon("more")),
+        el("div", { class: "menu-items" }, !s.readOnly && el("button", { type: "button", onclick: () => renameShare(s) }, "Renommer"), el("button", { type: "button", onclick: () => quitShare(s) }, "Quitter ce partage")),
+      );
+      return place(s.name, [others || "Personne d'autre pour l'instant", s.readOnly ? "Créé par une version plus récente de MarkGo : lecture seule" : counts], !readOnly && options);
+    };
+    fill(
+      dialog,
+      el(
+        "div",
+        { class: "editor shares" },
+        dialogTitle("Partages"),
+        el("h3", { class: "group" }, "Moi"),
+        el(
+          "div",
+          { class: "rows" },
+          el(
+            "button",
+            { type: "button", class: "row tile", disabled: readOnly, onclick: again(editProfile) },
+            me ? avatar(me, true, true) : el("span", { class: "folder-mark" }, svgIcon("people", 24)),
+            el("div", { class: "info" }, el("div", { class: "name" }, me ? me.name : "Choisir un pseudo"), el("div", { class: "sub" }, "Pseudo et couleur vus par les autres")),
+          ),
+        ),
+        el("h3", { class: "group" }, "Mon dossier"),
+        el("div", { class: "rows" }, place(folder.name, ["Privé, jamais visible des autres"])),
+        el("h3", { class: "group" }, "Partages"),
+        shares.length + closedShares.length > 0 &&
+          el(
+            "div",
+            { class: "rows" },
+            shares.map(row),
+            closedShares.map((s) => place(s.handle.name, ["Fermé : le navigateur redemande l'accès"], el("button", { type: "button", onclick: again(reopenShares) }, "Rouvrir"))),
+          ),
+        !readOnly && [
+          el("button", { type: "button", class: "wide primary", onclick: again(() => addShare(true)) }, svgIcon("plus", 18), " Créer un partage"),
+          el("button", { type: "button", class: "wide", onclick: again(() => addShare(false)) }, svgIcon("people", 20), " Rejoindre un partage"),
+        ],
+        el("p", { class: "hint" }, "Un partage est un dossier que vous synchronisez avec d'autres personnes. Tous ceux qui y ont accès voient tout ce qui s'y trouve."),
+        hidden.length > 0 && [
+          el("h3", { class: "group" }, `Masqués (${hidden.length})`),
+          el(
+            "div",
+            { class: "rows" },
+            hidden.map((h) =>
+              el(
+                "div",
+                { class: "row tile" },
+                icon(h.dir === "cards" ? "card" : "list", { name: h.name }, 32),
+                el("div", { class: "info" }, el("div", { class: "name" }, h.name), el("div", { class: "sub" }, `de ${core.person(snapshot, h.by).name}`)),
+                el("button", { type: "button", onclick: again(() => write(() => folder.saveReceived(h.id, { hidden: false }))) }, "Afficher"),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!dialog.open) dialog.showModal();
+  }
+
+  // Données de démonstration : un partage fictif gardé dans le navigateur, avec deux personnes
+
+  const DEMO_KEY = "demo";
+  async function addDemo() {
+    let handle = null;
+    try {
+      await fsa.removeDemoShare();
+      handle = await fsa.demoShare();
+    } catch (e) {
+      console.warn("Partage de démonstration impossible ici", e); // page ouverte depuis le disque
+    }
+    await write(async () => {
+      if (!handle) return tools.addDemoData(folder, deviceId);
+      if (!folder.sharing.me) await share.saveProfile(folder, { name: "Moi", color: "#1976D2", demo: true });
+      const adapter = fsa.adapter(handle);
+      const name = "Maison (démo)";
+      const { id } = await share.createShare(adapter, name);
+      const weekly = await tools.addDemoData(folder, deviceId, id);
+      await tools.fillDemoShare(adapter, weekly);
+      await folder.sync(); // le profil vient d'être créé
+      await joinShare(handle, name, DEMO_KEY);
+    });
+  }
+  async function removeDemo() {
+    await write(async () => {
+      const demo = folder.sharing.shares.find((s) => s.key === DEMO_KEY);
+      if (demo && demo.id) await share.leaveShare(folder, demo.id);
+      if (demo) await forgetShare(DEMO_KEY);
+      await fsa.removeDemoShare().catch(() => {});
+      await tools.removeDemoData(folder, snapshot, deviceId);
+      const me = await folder.personal.readText("me.json");
+      if (me && JSON.parse(me).demo) await folder.personal.delete("me.json");
+    });
   }
 
   // --- Réglages de ce navigateur : taille de l'interface (0.7.0), taille des photos (0.6.5) ---
@@ -4350,7 +4781,7 @@
     const run = async (mode) => {
       $("edit-dialog").close();
       await write(async () => {
-        const res = await core.importZip(folder, new Uint8Array(await file.arrayBuffer()), mode);
+        const res = await core.importZip(folder.personal, new Uint8Array(await file.arrayBuffer()), mode);
         toast(
           mode === "replace"
             ? `Dossier remplacé par « ${file.name} » : ${plural(res.written, "fichier écrit", "fichiers écrits")}, ${plural(res.deleted, "fiche mise", "fiches mises")} à la corbeille.`
@@ -4403,6 +4834,9 @@
     let gained = 0;
     try {
       for (const path of [...snapshot.photos].sort()) {
+        // Photo d'une fiche reçue (0.8.0) : à celui qui la partage de la réduire.
+        const owner = path.split("/")[1].slice(0, 36);
+        if (["cards", "stores", "products"].some((dir) => ((o) => o && (o.from || o.foreign))(snapshot[dir].get(owner)))) continue;
         const blob = await folder.readBlob(path);
         if (!blob) continue;
         const bytes = await preparePhoto(blob, sideFor(path));
@@ -4425,7 +4859,7 @@
 
   async function exportZip() {
     try {
-      const { bytes, count } = await core.exportZip(folder);
+      const { bytes, count } = await core.exportZip(folder.personal);
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
       const a = el("a", { href: url, download: core.exportFileName() });
       document.body.append(a);
@@ -4467,8 +4901,9 @@
   $("menu-settings").addEventListener("click", openSettings);
   $("menu-tab-settings").addEventListener("click", openTabSettings);
   $("menu-shrink").addEventListener("click", shrinkPhotos);
-  $("menu-demo-add").addEventListener("click", () => write(() => tools.addDemoData(folder, deviceId)));
-  $("menu-demo-remove").addEventListener("click", () => write(() => tools.removeDemoData(folder, snapshot, deviceId)));
+  $("menu-demo-add").addEventListener("click", addDemo);
+  $("menu-demo-remove").addEventListener("click", removeDemo);
+  $("menu-shares").addEventListener("click", openShares);
   for (const item of document.querySelectorAll("#menu button")) {
     item.addEventListener("click", () => $("menu").removeAttribute("open"));
   }

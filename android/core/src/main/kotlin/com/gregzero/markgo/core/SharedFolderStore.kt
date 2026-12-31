@@ -21,7 +21,7 @@ data class ShareInfo(
     val readOnly: Boolean = false,
     /** Dossier inaccessible ou qui n'est plus un partage : message pour l'utilisateur. */
     val error: String? = null,
-    /** Partage quitté depuis un autre de mes appareils : à oublier ici. */
+    /** Partage que mon dossier ne connaît pas ou plus, quitté depuis un autre appareil : à rejoindre ou à oublier ici. */
     val left: Boolean = false,
     val members: List<String> = emptyList(),
     /** Cartes et listes que j'y partage, et que j'en reçois. */
@@ -301,10 +301,8 @@ class SharedFolderStore(val personal: FolderStore, mounted: Map<String, FolderSt
         val members = share.store.readAll(MEMBERS)
         share.members = members
         val member = members[myId]
-        if (member != null && member.has("leftAt") && me.shares().none { it.first == share.id }) {
-            share.left = true
-            throw java.io.IOException("Vous avez quitté ce partage.")
-        }
+        share.left = me.shares().none { it.first == share.id }
+        if (share.left) throw java.io.IOException("Vous ne faites plus partie de ce partage.")
         if (!share.readOnly && (member == null || member.has("leftAt") || member.text("name") != me.text("name") || member.text("color") != me.text("color"))) {
             val t = JsonPrimitive(Timestamps.format(Timestamps.now()))
             val written = LinkedHashMap<String, JsonElement>()
@@ -349,7 +347,11 @@ class SharedFolderStore(val personal: FolderStore, mounted: Map<String, FolderSt
             }
             for ((id, r) in nextReceived) {
                 r.share.received++
-                if (r.dir != LISTS || !r.canEdit) continue
+                if (!r.canEdit) continue
+                if (r.dir == CARDS) {
+                    r.share.store.json("$CARDS/$id.json")?.text("storeId")?.let { linked(r.share, STORES, it) }
+                    continue
+                }
                 for (item in r.share.store.ids("$LISTS/$id")) {
                     val path = "$LISTS/$id/$item.json"
                     val obj = releaseUnpaid(r.share.store, path, r.share.store.json(path), voided) ?: continue

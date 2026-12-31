@@ -173,5 +173,18 @@
     return (await handle.requestPermission(opts)) === "granted";
   }
 
-  root.MarkGoFolder = { supported, adapter, pick, reopen, savedHandle, saveCache, savedCache };
+  // --- Partages (§ 13, 0.8.0) : [{ key, handle }], propres à ce navigateur ---
+
+  const savedShares = async () => (await idb("readonly", (s) => s.get("shares")).catch(() => null)) || [];
+  const saveShares = (list) => idb("readwrite", (s) => s.put(list, "shares"));
+  /** Choisit le dossier d'un partage, sans remplacer le dossier personnel mémorisé. */
+  const pickShare = () => root.showDirectoryPicker({ id: "markgo-share", mode: "readwrite" });
+  /** Accès déjà accordé, sans rien demander. */
+  const isGranted = async (handle) => !handle.queryPermission || (await handle.queryPermission({ mode: "readwrite" })) === "granted";
+  /** Dossier du partage de démonstration, dans l'espace privé du navigateur : jamais sur le disque de l'utilisateur. */
+  const demoShare = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(DEMO_SHARE, { create: true });
+  const removeDemoShare = async () => (await navigator.storage.getDirectory()).removeEntry(DEMO_SHARE, { recursive: true }).catch(() => {});
+  const DEMO_SHARE = "markgo-demo-share";
+
+  root.MarkGoFolder = { savedShares, saveShares, pickShare, isGranted, demoShare, removeDemoShare, supported, adapter, pick, reopen, savedHandle, saveCache, savedCache };
 })(globalThis);
