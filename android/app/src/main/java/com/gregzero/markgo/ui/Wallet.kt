@@ -291,8 +291,6 @@ internal fun PlasticCard(
     modifier: Modifier,
     stacked: Boolean = false,
     mini: Boolean = false,
-    /** Le bas de la carte est caché par la suivante de la pile. */
-    covered: Boolean = false,
     click: @Composable Modifier.(Shape) -> Modifier,
 ) {
     val (fill, ink) = plastic.colors()
@@ -320,21 +318,20 @@ internal fun PlasticCard(
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = end).offset(y = if (stacked) 6.dp else 0.dp).alpha(0.2f),
             )
         }
-        Column(Modifier.padding(horizontal = if (stacked) 20.dp else if (mini) 18.dp else 14.dp, vertical = if (stacked) 18.dp else 14.dp).padding(end = if (star) 22.dp else 0.dp)) {
+        Column(Modifier.padding(horizontal = if (stacked) 20.dp else if (mini) 18.dp else 14.dp, vertical = if (stacked) 18.dp else 14.dp).padding(end = (if (star) 22.dp else 0.dp) + (plastic.badge?.let { if (it.people.size > 1) 36.dp else 24.dp } ?: 0.dp))) {
             Text(
-                // Une seule ligne quand la pastille occupe le bas d'une petite carte qui a un détail.
-                title, color = ink, maxLines = if (stacked || (plastic.badge != null && !subtitle.isNullOrEmpty())) 1 else 2, overflow = TextOverflow.Ellipsis,
-                style = type.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = if (stacked) 21.sp else if (mini) 19.sp else 17.sp, lineHeight = if (stacked) 25.sp else 20.sp),
+                title, color = ink, maxLines = if (stacked) 1 else 2, overflow = TextOverflow.Ellipsis,
+                style = type.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = if (stacked) 21.sp else if (mini) 19.sp else if ((plastic.badge?.people?.size ?: 0) > 1) 14.sp else 17.sp, lineHeight = if (stacked) 25.sp else 20.sp),
             )
             if (!subtitle.isNullOrEmpty()) {
                 Text(subtitle, color = ink.copy(alpha = 0.85f), style = type.bodySmall.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
             }
         }
-        // En bas à gauche ; en haut, à gauche de l'étoile, quand le bas est caché.
+        // En haut à droite, avant l'étoile (0.8.1, demande de Greg).
         plastic.badge?.let {
             Avatars(
                 it,
-                if (covered) Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = if (star) 46.dp else 16.dp) else Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 10.dp),
+                Modifier.align(Alignment.TopEnd).padding(top = if (stacked) 16.dp else 12.dp, end = if (stacked) (if (star) 44.dp else 16.dp) else if (star) 36.dp else 8.dp),
                 ring = Color.White.copy(alpha = 0.33f),
             )
         }

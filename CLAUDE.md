@@ -94,6 +94,7 @@ Bêta en 0.x. Chaque version : entrée dans `CHANGELOG.md` (en français), tag g
 | 0.7.3 | Retours sur la 0.7.2 : tris des catégories, icône et couleurs des listes, plus d'enseigne sur une liste, carte grisée « ? » en caisse |
 | 0.7.4 | Retours sur la 0.7.3 : tri des catégories dans une liste de choix, « À compléter » avec les A dans l'ordre alphabétique |
 | 0.8.0 | **Partages** (demande de Greg) : dossier personnel privé, plus un ou plusieurs dossiers partagés (DATA_FORMAT.md § 13) où sont copiées les cartes et listes choisies, en lecture seule ou en modification ; pseudo par dossier personnel, sans compte ; pastilles, qui a ajouté, coché ou acheté ; noms accentués bien classés sur Android |
+| 0.8.1 | Retours sur la 0.8.0 : une seule fenêtre « Partage et dossiers » (pseudo, dossier personnel, dossiers partagés, « Changer de dossier » pour chacun), un seul bouton pour ajouter un dossier partagé ; pastilles à droite, avant l'étoile, jamais sur les icônes |
 | 0.9.x | Retours d'usage, finitions |
 | 1.0.0 | Utilisation quotidienne sans souci |
 

@@ -540,17 +540,12 @@
     </plurals>
 
     <!-- Partages (0.8.0) -->
-    <string name="shares_menu">Partages…</string>
-    <string name="shares_title">Partages</string>
-    <string name="shares_me">Moi</string>
+    <string name="shares_menu">Partage et dossiers…</string>
+    <string name="shares_title">Partage et dossiers</string>
     <string name="shares_me_choose">Choisir un pseudo</string>
     <string name="shares_me_hint">Pseudo et couleur vus par les autres</string>
-    <string name="shares_mine">Mon dossier</string>
-    <string name="shares_mine_name">MarkGo</string>
     <string name="shares_mine_hint">Privé, jamais visible des autres</string>
-    <string name="shares_create">Créer un partage</string>
-    <string name="shares_join">Rejoindre un partage</string>
-    <string name="shares_help">Un partage est un dossier que vous synchronisez avec d\'autres personnes. Tous ceux qui y ont accès voient tout ce qui s\'y trouve.</string>
+    <string name="shares_help">Un dossier partagé reçoit une copie de ce que vous y partagez. Synchronisez-le avec les autres personnes, avec Syncthing par exemple : chacun ajoute ce même dossier dans son MarkGo et y apparaît avec son pseudo.</string>
     <string name="shares_hidden">Masqués (%1$d)</string>
     <string name="shares_show">Afficher</string>
     <string name="shares_alone">Personne d\'autre pour l\'instant</string>
@@ -564,27 +559,22 @@
         <item quantity="one">%d reçu</item>
         <item quantity="other">%d reçus</item>
     </plurals>
-    <string name="shares_rejoin">Rejoindre</string>
     <string name="shares_forget">Retirer</string>
     <string name="shares_rename">Renommer</string>
     <string name="shares_rename_title">Renommer le partage</string>
     <string name="shares_rename_hint">Le nouveau nom est vu par toutes les personnes du partage.</string>
     <string name="shares_leave">Quitter ce partage</string>
     <string name="shares_leave_title">Quitter « %1$s » ?</string>
-    <string name="shares_leave_text">Ce que vous y partagez disparaît chez les autres, et vous ne voyez plus ce qu\'ils y partagent. Vos cartes et vos listes restent dans votre dossier.</string>
+    <string name="shares_leave_text">Ce que vous y partagez disparaît chez les autres, et vous ne voyez plus ce qu\'ils y partagent. Vos cartes et vos listes restent dans votre dossier personnel.</string>
     <string name="shares_leave_ok">Quitter</string>
     <string name="share_options">Options de %1$s</string>
     <string name="share_name">Nom du partage</string>
     <string name="share_name_example">Maison, Courses avec Nadia…</string>
-    <string name="share_pick_folder">Choisir le dossier</string>
-    <string name="share_create_hint">Choisissez un dossier vide, hors de votre dossier MarkGo. Synchronisez-le ensuite avec les autres personnes, avec Syncthing par exemple : elles le rejoindront dans leur MarkGo.</string>
-    <string name="share_join_hint">Choisissez le dossier que l\'autre personne synchronise avec vous, une fois ses fichiers arrivés sur ce téléphone.</string>
     <string name="profile_title">Votre pseudo</string>
     <string name="profile_name">Pseudo</string>
     <string name="profile_color">Couleur</string>
     <string name="profile_hint">Vu par les personnes de vos partages. Il suit votre dossier sur tous vos appareils.</string>
     <string name="share_with">Partager avec</string>
-    <string name="share_new">Nouveau partage</string>
     <string name="share_right_none">Non</string>
     <string name="share_right_read">Lecture seule</string>
     <string name="share_right_edit">Modification</string>
@@ -593,7 +583,7 @@
     <string name="share_hint_list_read">Lecture seule : les autres voient la liste, vous seul pouvez la modifier et cocher.</string>
     <string name="share_hint_list_edit">Modification : les autres peuvent ajouter, cocher et acheter des articles.</string>
     <string name="share_hint_none">Personne d\'autre ne la voit.</string>
-    <string name="share_hint_no_share">Créez un partage pour la montrer à d\'autres personnes.</string>
+    <string name="share_hint_no_share">Ajoutez un dossier partagé pour la montrer à d\'autres personnes.</string>
     <string name="share_from">de %1$s</string>
     <string name="share_line_by">Partagée par %1$s</string>
     <string name="share_line_by_read">Partagée par %1$s, lecture seule</string>
@@ -606,7 +596,7 @@
     <string name="share_kept">Copie gardée dans votre dossier.</string>
     <string name="share_hide_card">Masquer cette carte</string>
     <string name="share_hide_list">Masquer cette liste</string>
-    <string name="share_hidden_done">Masquée. Elle reste dans ⋮ → Partages.</string>
+    <string name="share_hidden_done">Masquée. Elle reste dans ⋮ → Partage et dossiers.</string>
     <string name="share_adopt_product">Ajouter à mes articles</string>
     <string name="share_product_added">« %1$s » ajouté à vos articles.</string>
     <string name="share_added_by">ajouté par %1$s</string>
@@ -614,9 +604,25 @@
     <string name="list_bought_on_by">Acheté le %1$s par %2$s</string>
     <string name="list_bought_by">Acheté par %1$s</string>
     <string name="share_conflict_path">Partage %1$s · %2$s</string>
-    <string name="share_error_is_share">« %1$s » est un partage. Ouvrez d\'abord votre dossier personnel, puis rejoignez ce partage dans ⋮ → Partages.</string>
-    <string name="share_error_personal">Ce dossier est un dossier MarkGo personnel : choisissez-en un autre pour le partage.</string>
-    <string name="share_error_other">Ce dossier contient déjà d\'autres fichiers : choisissez un dossier vide.</string>
-    <string name="share_error_empty">Ce dossier est vide : attendez que ses fichiers soient synchronisés, ou créez un nouveau partage.</string>
-    <string name="share_error_open">Le partage « %1$s » est déjà ouvert.</string>
+    <string name="share_error_is_share">Ce dossier est un dossier partagé. Ouvrez d\'abord votre dossier personnel, puis ajoutez celui-ci dans ⋮ → Partage et dossiers.</string>
+    <string name="share_error_personal">C\'est un dossier MarkGo personnel : choisissez-en un autre pour le partage.</string>
+    <string name="share_error_other">Ce dossier contient déjà d\'autres fichiers : choisissez un dossier vide ou un dossier partagé MarkGo.</string>
+    <string name="share_error_open">Le dossier partagé « %1$s » est déjà ouvert.</string>
+
+    <!-- Partage et dossiers (0.8.1) -->
+    <string name="folder_personal">Dossier personnel</string>
+    <string name="shares_group">Dossiers partagés</string>
+    <string name="folder_at">Dossier « %1$s »</string>
+    <string name="share_add">Ajouter un dossier partagé</string>
+    <string name="share_choose">Choisir le dossier</string>
+    <string name="share_elsewhere">À choisir aussi sur cet appareil</string>
+    <string name="share_nobody">Personne d\'autre</string>
+    <string name="share_with_people">Avec %1$s</string>
+    <string name="share_changed">Dossier du partage changé.</string>
+    <string name="share_ready">« %1$s » est prêt. Synchronisez ce dossier avec les autres personnes.</string>
+    <string name="share_added">Dossier partagé « %1$s » ajouté.</string>
+    <string name="shares_help_more">Tous ceux qui y ont accès voient tout ce qui y est partagé. Pour montrer certaines choses à certaines personnes seulement, ajoutez un autre dossier partagé.</string>
+    <string name="share_prepare_title">Préparer ce dossier ?</string>
+    <string name="share_prepare_text">« %1$s » est vide : MarkGo va en faire un dossier partagé. Si une autre personne l\'a déjà préparé, attendez plutôt que ses fichiers y arrivent.</string>
+    <string name="share_prepare_ok">Préparer</string>
 </resources>

@@ -71,7 +71,7 @@ private fun MarkGoContent(vm: AppViewModel) {
                 FolderState.Loading -> Centered { CircularProgressIndicator() }
                 FolderState.None -> FolderScreen(null, pickFolder)
                 FolderState.PermissionLost -> FolderScreen(stringResource(R.string.folder_permission_lost), pickFolder)
-                is FolderState.IsShare -> FolderScreen(stringResource(R.string.share_error_is_share, folder.name), pickFolder)
+                is FolderState.IsShare -> FolderScreen(stringResource(R.string.share_error_is_share), pickFolder)
                 is FolderState.Invalid -> FolderScreen(stringResource(R.string.folder_invalid, folder.message), pickFolder)
                 FolderState.NeedsConfirmation -> {
                     FolderScreen(null, pickFolder)
@@ -87,7 +87,7 @@ private fun MarkGoContent(vm: AppViewModel) {
                         },
                     )
                 }
-                is FolderState.Ready -> ProvideSharing(vm, folder.snapshot, folder.readOnly) { ReadyContent(vm, state, folder, pickFolder) }
+                is FolderState.Ready -> ProvideSharing(vm, state, folder.snapshot, folder.readOnly) { ReadyContent(vm, state, folder, pickFolder) }
             }
             // Recadrage par-dessus l'écran en cours, qui garde sa saisie.
             state.crop?.let { CropScreen(it, vm::finishCrop) }
@@ -145,7 +145,6 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
                 onOpenStore = { vm.navigate(Screen.StoreDetail(it)) },
                 onAddStore = { vm.navigate(Screen.StoreEdit(null)) },
                 onRefresh = vm::reload,
-                onChangeFolder = pickFolder,
                 onAddDemo = vm::addDemoData,
                 onRemoveDemo = vm::removeDemoData,
                 onImportLoyalty = { importLauncher.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
@@ -268,8 +267,9 @@ private fun ReadyContent(vm: AppViewModel, state: UiState, folder: FolderState.R
         Screen.Shares -> SharesScreen(
             snapshot = snapshot,
             readOnly = folder.readOnly,
+            folderNames = state.folderNames,
             onBack = { vm.back() },
-            onRejoin = vm::rejoinShare,
+            onChangePersonal = pickFolder,
             onForget = vm::forgetShare,
             onRename = vm::renameShare,
             onLeave = vm::leaveShare,

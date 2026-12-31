@@ -4,6 +4,21 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.8.1] - 2026-12-31
+
+Partage plus simple, d'après les retours de Greg sur la 0.8.0 (Android et web).
+
+### Modifié
+- Menu ⋮ → « Partage et dossiers… » : une seule fenêtre pour votre pseudo, votre dossier personnel et vos dossiers partagés. « Changer de dossier » s'y trouve pour chacun et quitte le menu Données.
+- Un seul bouton « Ajouter un dossier partagé », sans nom à inventer ni choix entre créer et rejoindre : un dossier vide est préparé, un dossier déjà partagé est rejoint. Il prend le nom du dossier, que l'on peut changer ensuite.
+- Changer le dossier d'un partage garde ce que vous y partagez : vos cartes et vos listes suivent dans le nouveau dossier.
+- Pastilles des pseudos à droite de chaque ligne ou carte, juste avant l'étoile des favoris, et plus sur les icônes.
+- Fiche d'une carte : « Partagée avec » indique le droit donné à chaque partage.
+
+### Corrigé
+- Web : les QR codes, Data Matrix et Aztec s'affichent de nouveau ; depuis la 0.6.15, seule leur valeur était écrite.
+- Un partage dont le dossier est devenu inaccessible garde son nom, et on peut lui choisir un autre dossier.
+
 ## [0.8.0] - 2026-12-31
 
 Partager des cartes et des listes avec d'autres personnes, sans compte ni serveur (Android et web).

@@ -68,9 +68,7 @@ fun CardDetailScreen(
             DetailTopBar(
                 card.name,
                 icon = {
-                    BadgedIcon(badge(card.shares, card.from)) {
-                        EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, photo(PhotoSlot.ICON), loadPhoto, height = 40.dp, bgColor = card.bgColor)
-                    }
+                    EntityIcon(IconShape.Card, card.name, card.color, card.textColor, card.iconText, photo(PhotoSlot.ICON), loadPhoto, height = 40.dp, bgColor = card.bgColor)
                 },
                 actions = {
                     if (!card.canEdit) LockMark()
@@ -98,8 +96,8 @@ fun CardDetailScreen(
             verticalArrangement = Arrangement.spacedBy(edge),
         ) {
             SharedByHeader(card.from, card.updatedAt)
-            val shareNames = shareNames(card.shares, card.from)
-            val shareLabel = if (card.from != null) R.string.share_field_from else R.string.share_field_with
+            val shareState = shareState(card.shares)
+            val fromShare = card.from?.let { shareNames(null, it) }
             if (wallet) {
                 // Portefeuille (0.7.0) : un ticket aux couleurs de la carte, puis les informations dans un pavé.
                 CardTicket(Plastic(card.color, card.textColor, card.bgColor, card.name, card.iconText, null), card.favorite, card.barcode) { fullscreen = true }
@@ -107,7 +105,8 @@ fun CardDetailScreen(
                     listOfNotNull(
                         infoField(R.string.card_store, store?.name),
                         infoField(R.string.store_type, store?.type ?: card.type.takeIf { store == null }),
-                        infoField(shareLabel, shareNames),
+                        infoField(R.string.share_field_from, fromShare),
+                        infoField(R.string.share_field_with, shareState),
                         infoField(R.string.card_number, card.cardNumber),
                         infoField(R.string.card_url, link, openLink),
                         infoField(R.string.card_notes, card.notes),
@@ -115,7 +114,8 @@ fun CardDetailScreen(
                 )
             } else {
                 ClassicCardFields(card, store, link, openLink) { fullscreen = true }
-                Field(stringResource(shareLabel), shareNames)
+                Field(stringResource(R.string.share_field_from), fromShare)
+                Field(stringResource(R.string.share_field_with), shareState)
             }
 
             val photos = listOfNotNull(photo(PhotoSlot.FRONT), photo(PhotoSlot.BACK))

@@ -10,7 +10,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
 /** Personne d'un partage : pseudo et couleur (DATA_FORMAT.md § 13.1). */
-data class Person(val id: String, val name: String, val color: String? = null)
+data class Person(val id: String, val name: String, val color: String? = null, /** Profil créé pour la démonstration. */ val demo: Boolean = false)
 
 /** Partage ouvert sur cet appareil. [key] : adresse du dossier, propre à l'appareil. */
 data class ShareInfo(
@@ -66,8 +66,8 @@ internal fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitiv
 class SharedFolderStore(
     val personal: FolderStore,
     mounted: Map<String, FolderStore> = emptyMap(),
-    /** Nom d'un partage à montrer tant que son dossier est illisible. */
-    names: Map<String, String> = emptyMap(),
+    /** Id et nom d'un partage, vus la dernière fois : à montrer tant que son dossier est illisible. */
+    known: Map<String, Pair<String?, String>> = emptyMap(),
 ) : FolderStore {
 
     private class Share(val key: String, val store: FolderStore, var name: String) {
@@ -92,7 +92,7 @@ class SharedFolderStore(
 
     private class Content(val cards: Map<String, JsonObject>, val lists: Map<String, JsonObject>)
 
-    private val shares = mounted.map { (key, store) -> Share(key, store, names[key] ?: "Partage") }
+    private val shares = mounted.map { (key, store) -> Share(key, store, known[key]?.second ?: "Partage").apply { id = known[key]?.first } }
     private var me: JsonObject? = null
     private val myId: String? get() = me?.text("id")
 
@@ -297,7 +297,7 @@ class SharedFolderStore(
         share.sent = 0
         share.received = 0
         share.members = emptyMap()
-        val status = shareStatus(share.store) as? ShareStatus.Ready ?: throw java.io.IOException("Ce dossier n'est plus un partage MarkGo.")
+        val status = shareStatus(share.store) as? ShareStatus.Ready ?: throw java.io.IOException("Ce dossier n'est plus un dossier partagé MarkGo.")
         share.id = status.id
         share.name = status.name
         share.color = status.color
@@ -306,7 +306,7 @@ class SharedFolderStore(
         share.members = members
         val member = members[myId]
         share.left = me.shares().none { it.first == share.id }
-        if (share.left) throw java.io.IOException("Vous ne faites plus partie de ce partage.")
+        if (share.left) throw java.io.IOException("Vous avez quitté ce partage, ou changé son dossier, sur un autre appareil.")
         if (!share.readOnly && (member == null || member.has("leftAt") || member.text("name") != me.text("name") || member.text("color") != me.text("color"))) {
             val t = JsonPrimitive(Timestamps.format(Timestamps.now()))
             val written = LinkedHashMap<String, JsonElement>()
@@ -332,7 +332,7 @@ class SharedFolderStore(
                 try {
                     content[share] = openShare(share, profile)
                 } catch (_: SecurityException) {
-                    share.error = "Accès au dossier perdu : retirez ce partage, puis rejoignez-le de nouveau."
+                    share.error = "Accès au dossier perdu : choisissez-le de nouveau."
                 } catch (e: Exception) {
                     share.error = e.message ?: e.toString()
                 }
@@ -516,7 +516,7 @@ class SharedFolderStore(
     fun sharing(): Sharing {
         val people = LinkedHashMap<String, Person>()
         for (s in shares) for ((id, m) in s.members) people[id] = Person(id, m.text("name") ?: "?", m.text("color"))
-        val self = me?.let { Person(it.text("id") ?: return@let null, it.text("name") ?: "?", it.text("color")) }
+        val self = me?.let { Person(it.text("id") ?: return@let null, it.text("name") ?: "?", it.text("color"), it.flag("demo")) }
         if (self != null) people[self.id] = self
         return Sharing(
             me = self,
@@ -558,13 +558,17 @@ class SharedFolderStore(
         if (personal.json(ME)?.flag("demo") == true) personal.delete(ME)
     }
 
-    /** Quitte un partage (§ 13.5) : mes copies y disparaissent et je n'en suis plus membre. */
-    fun leave(shareId: String) {
+    /**
+     * Quitte un partage (§ 13.5) : mes copies y disparaissent et je n'en suis plus membre. Avec [to] (id, nom), change ce
+     * partage de dossier : mes cartes et mes listes gardent leur droit, dans le nouveau. Marche aussi si l'ancien est inaccessible.
+     */
+    fun leave(shareId: String, to: Pair<String, String>? = null) {
         fun drop(path: String) {
             val obj = personal.json(path) ?: return
             val shares = obj["shares"] as? JsonArray ?: return
-            val left = shares.filter { (it as? JsonObject)?.text("id") != shareId }
-            if (left.size == shares.size) return
+            val old = shares.firstOrNull { (it as? JsonObject)?.text("id") == shareId } as? JsonObject ?: return
+            val left = shares.filter { (it as? JsonObject)?.text("id") != shareId }.toMutableList()
+            if (to != null && left.none { (it as? JsonObject)?.text("id") == to.first }) left += JsonObject(old + ("id" to JsonPrimitive(to.first)))
             val out = LinkedHashMap<String, JsonElement>(obj - "shares")
             if (left.isNotEmpty()) out["shares"] = JsonArray(left)
             out["updatedAt"] = JsonPrimitive(Timestamps.format(Timestamps.now()))
@@ -583,6 +587,7 @@ class SharedFolderStore(
         editProfile { p ->
             p["shares"] = JsonArray((p["shares"] as? JsonArray).orEmpty().filter { (it as? JsonObject)?.text("id") != shareId })
         }
+        if (to != null) join(to.first, to.second, demo = me?.flag("demo") == true)
     }
 
     companion object {
@@ -633,6 +638,9 @@ class SharedFolderStore(
         private fun isForeign(copy: JsonObject) = copy.text("updatedAt") != copy.text("publishedAt")
         private fun isRecent(obj: JsonObject) = System.currentTimeMillis() - time(obj, "updatedAt") < PHOTO_DELAY_MS
 
+        /** Clé du partage de démonstration. */
+        const val DEMO_KEY = "demo"
+
         fun shareStatus(store: FolderStore): ShareStatus {
             val text = store.readText(MarkGoFolder.MARKGO_JSON)
                 ?: return if (store.list("").any { !it.name.startsWith(".") }) ShareStatus.Other else ShareStatus.Empty
@@ -644,8 +652,7 @@ class SharedFolderStore(
         }
 
         /** Écrit le `markgo.json` d'un nouveau partage dans un dossier vide (§ 13.2) ; renvoie son id. */
-        fun createShare(store: FolderStore, name: String, color: String? = null): String {
-            val id = newId()
+        fun createShare(store: FolderStore, name: String, color: String? = null, id: String = newId()): String {
             val meta = LinkedHashMap<String, JsonElement>()
             meta["schemaVersion"] = JsonPrimitive(SCHEMA_VERSION)
             meta["kind"] = JsonPrimitive("share")

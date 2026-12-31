@@ -189,6 +189,28 @@ test("garder une copie, masquer, quitter", async () => {
   assert.equal((await open(greg, maison)).folder.sharing.shares[0].left, true);
 });
 
+test("changer un partage de dossier garde ce qui est partagé", async () => {
+  const { greg, lea, maison, list, meta } = await twoPeople("edit");
+  let G = await open(greg, maison);
+  await tick();
+  const nouveau = memoryFolder();
+  const to = { id: (await share.createShare(nouveau, "Commun")).id, name: "Commun" };
+  await share.leaveShare(G.folder, meta.id, to);
+  assert.deepEqual(JSON.parse(await greg.readText(`lists/${list.id}/_list.json`)).shares, [{ id: to.id, right: "edit" }]);
+  assert.deepEqual(JSON.parse(await greg.readText("me.json")).shares, [to]);
+  assert.ok(!(await open(lea, maison)).snapshot.lists.has(list.id), "ancien dossier vidé");
+  G = await open(greg, nouveau);
+  assert.equal(G.folder.sharing.shares[0].error, null);
+  assert.equal(G.folder.sharing.shares[0].sent, 1);
+  assert.equal((await nouveau.list(`lists/${list.id}`)).length, 2);
+
+  // Ancien dossier inaccessible : le changement aboutit quand même.
+  const broken = { name: "Perdu", list: async () => { throw new Error("accès refusé"); }, readText: async () => { throw new Error("accès refusé"); } };
+  G = await open(greg, broken);
+  await share.leaveShare(G.folder, to.id, { id: meta.id, name: "Commun" });
+  assert.deepEqual(JSON.parse(await greg.readText(`lists/${list.id}/_list.json`)).shares.map((s) => s.id), [meta.id]);
+});
+
 test("dossier choisi comme partage", async () => {
   assert.equal((await share.shareStatus(memoryFolder())).kind, "empty");
   assert.equal((await share.shareStatus(memoryFolder({ "a.txt": "" }))).kind, "other");

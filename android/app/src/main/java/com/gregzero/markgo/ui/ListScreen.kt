@@ -214,7 +214,7 @@ fun ListScreen(
         topBar = {
             DetailTopBar(
                 list.name,
-                icon = { BadgedIcon(badge(list.shares, list.from)) { ListIcon(list) } },
+                icon = { ListIcon(list) },
                 // Barre du haut (0.6.16, demande de Greg) : [Passer en caisse (n)] [carte du magasin] [loupe] [⋮], le menu
                 // restant fixe et à droite comme sur les autres écrans.
                 actions = {
@@ -555,24 +555,17 @@ private fun ItemRow(
         },
         // Cases à cocher seulement en course (0.6.21, demande de Greg) ; en préparation, la liste à remplir.
         leadingContent = if (large) {
-            {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled, modifier = Modifier.scale(1.5f).padding(4.dp))
-                    by?.let { Avatar(it, full = true) }
-                }
-            }
+            { Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled, modifier = Modifier.scale(1.5f).padding(4.dp)) }
         } else if (preparing) {
+            { PrepMark() }
+        } else null,
+        trailingContent = if (by != null || (photo != null && product != null)) {
             {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PrepMark()
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     by?.let { Avatar(it, full = true) }
-                }
-            }
-        } else by?.let { { Avatar(it, full = true) } },
-        trailingContent = if (photo != null && product != null) {
-            {
-                Box(Modifier.clickable { onPhoto(photo to product.name) }.padding(4.dp)) {
-                    EntityIcon(IconShape.Product, product.name, product.color, product.textColor, null, photo, loadPhoto, height = 40.dp, bgColor = product.bgColor)
+                    if (photo != null && product != null) Box(Modifier.clickable { onPhoto(photo to product.name) }.padding(4.dp)) {
+                        EntityIcon(IconShape.Product, product.name, product.color, product.textColor, null, photo, loadPhoto, height = 40.dp, bgColor = product.bgColor)
+                    }
                 }
             }
         } else null,
@@ -651,7 +644,6 @@ private fun WalletItemRow(
         } else if (preparing) {
             PrepMark()
         }
-        addedBy(snapshot, owner, item)?.let { Avatar(it, full = true) }
         Column(Modifier.weight(1f).padding(start = if (large && photo != null) 4.dp else 0.dp)) {
             Text(
                 snapshot.itemName(item), style = type.bodyLarge.copy(fontWeight = nameWeight, fontSize = if (large && precision) 17.sp else if (large) 18.sp else 16.sp, lineHeight = 22.sp),
@@ -665,6 +657,7 @@ private fun WalletItemRow(
                 else Text("$text ›", color = colors.onSurface, style = type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable(onClick = open).padding(vertical = 2.dp))
             }
         }
+        addedBy(snapshot, owner, item)?.let { Avatar(it, full = true) }
         if (large) quantity?.let { Aside(it, strong = false) } else thumb()
     }
 }

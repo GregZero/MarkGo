@@ -189,7 +189,7 @@ private fun LazyListScope.walletEntries(
                 // Chaque favorite laisse voir le nom de celle du dessous ; en compact, elles sont plus serrées.
                 val (height, step) = if (style.compact) 112.dp to 68.dp else 138.dp to 70.dp
                 Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(step - height)) {
-                    group.forEach { e -> PlasticEntry(e, style.loadPhoto, Modifier.fillMaxWidth().height(height), stacked = true, covered = e !== group.last()) }
+                    group.forEach { e -> PlasticEntry(e, style.loadPhoto, Modifier.fillMaxWidth().height(height), stacked = true) }
                 }
             }
             else -> {
@@ -211,8 +211,8 @@ private fun LazyListScope.walletEntries(
 }
 
 @Composable
-private fun PlasticEntry(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier, stacked: Boolean, covered: Boolean = false) =
-    PlasticCard(e.plastic!!, e.title, e.subtitle, e.star, loadPhoto, modifier, stacked = stacked, covered = covered) { shape -> entryClick(e, shape) }
+private fun PlasticEntry(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier, stacked: Boolean) =
+    PlasticCard(e.plastic!!, e.title, e.subtitle, e.star, loadPhoto, modifier, stacked = stacked) { shape -> entryClick(e, shape) }
 
 @Composable
 internal fun EntryRow(e: Entry, iconHeight: Dp, divider: Boolean = true) {
@@ -224,7 +224,7 @@ internal fun EntryRow(e: Entry, iconHeight: Dp, divider: Boolean = true) {
 private fun EntryLine(e: Entry, iconHeight: Dp) {
     ListItem(
         modifier = Modifier.entryClick(e),
-        leadingContent = { BadgedIcon(e.badge) { e.icon(iconHeight) } },
+        leadingContent = { e.icon(iconHeight) },
         // Détails plus petits que le nom (0.6.10, demande de Greg).
         supportingContent = if (!e.subtitle.isNullOrEmpty() || e.progress != null) {
             {
@@ -234,9 +234,15 @@ private fun EntryLine(e: Entry, iconHeight: Dp) {
                 }
             }
         } else null,
-        trailingContent = if (e.star) {
-            { IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) }
-        } else e.aside?.let { { Aside(it) } },
+        // Pastilles à droite, avant l'étoile (0.8.1, demande de Greg).
+        trailingContent = if (e.star || e.aside != null || e.badge != null) {
+            {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    e.badge?.let { Avatars(it) }
+                    if (e.star) IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary) else e.aside?.let { Aside(it) }
+                }
+            }
+        } else null,
         headlineContent = { Text(e.title) },
     )
 }
@@ -249,7 +255,7 @@ internal fun CompactRow(e: Entry) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        BadgedIcon(e.badge) { e.icon(26.dp) }
+        e.icon(26.dp)
         // Nom et détail dans une rangée qui prend toute la place : l'étoile reste calée à droite (0.6.16, bug signalé
         // par Greg : avec deux poids, la place non prise par le nom restait vide après l'étoile).
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -258,6 +264,7 @@ internal fun CompactRow(e: Entry) {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             }
         }
+        e.badge?.let { Avatars(it) }
         if (e.star) IconRes(com.gregzero.markgo.R.drawable.ic_star, null, MaterialTheme.colorScheme.primary)
         e.aside?.let { Aside(it) }
     }
@@ -309,7 +316,6 @@ private fun EntryTile(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier) {
                     e.icon(if (e.wide) 44.dp else 52.dp)
                 }
             }
-            e.badge?.let { Avatars(it, Modifier.align(Alignment.BottomEnd).padding(6.dp)) }
             if (e.star) {
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp).background(MaterialTheme.colorScheme.primary, dotShape),
@@ -318,7 +324,10 @@ private fun EntryTile(e: Entry, loadPhoto: PhotoLoader, modifier: Modifier) {
             }
         }
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-            Text(e.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(e.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                e.badge?.let { Avatars(it, Modifier.padding(start = 4.dp)) }
+            }
             Text(
                 e.subtitle.orEmpty(),
                 style = MaterialTheme.typography.bodySmall,

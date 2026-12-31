@@ -90,7 +90,6 @@ data class HomeActions(
     val onOpenStore: (String) -> Unit,
     val onAddStore: () -> Unit,
     val onRefresh: () -> Unit,
-    val onChangeFolder: () -> Unit,
     val onAddDemo: () -> Unit,
     val onRemoveDemo: () -> Unit,
     val onImportLoyalty: () -> Unit,
@@ -253,8 +252,6 @@ fun HomeScreen(
                                         DropdownMenuItem(text = { Text(stringResource(R.string.import_zip)) }, onClick = { close(); actions.onImportZip() })
                                         DropdownMenuItem(text = { Text(stringResource(R.string.import_loyalty)) }, onClick = { close(); actions.onImportLoyalty() })
                                     }
-                                    // Changer de dossier : ici plutôt que dans Outils et Réglages (0.6.19, demande de Greg).
-                                    DropdownMenuItem(text = { Text(stringResource(R.string.folder_change)) }, onClick = { close(); actions.onChangeFolder() })
                                 }
                                 else -> {
                                     DropdownMenuItem(text = { Text("‹ " + stringResource(R.string.menu_tools), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }, onClick = { submenu = null })

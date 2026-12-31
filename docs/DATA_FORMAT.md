@@ -457,7 +457,8 @@ S'y ajoutent `createdAt`, `updatedAt` et `demo` (§ 3.1). L'emplacement du dossi
 └── stores/<id>.json               # enseignes citées par ces cartes
 ```
 
-- Un partage se crée dans un dossier **vide**. Chaque personne n'écrit que son propre fichier dans `members/`.
+- Le dossier choisi **vide** devient un partage (nouvel `id`, `name` repris du nom du dossier, modifiable ensuite) ; s'il contient déjà un `markgo.json` de partage, il est rejoint ; tout autre dossier est refusé. Quand il est choisi pour un partage de `me.json` pas encore ouvert sur cet appareil, un dossier vide reprend l'`id` de ce partage.
+- Chaque personne n'écrit que son propre fichier dans `members/`.
 - Une version de schéma plus récente met ce partage seul en lecture seule (§ 2.2).
 
 ### 13.3 Copies
@@ -498,6 +499,7 @@ Seule la personne qui l'a déposé le met à jour. Chez les autres, il sert à a
 
 - Fiche mise à la corbeille, ou droit repassé à « Non » : la copie est remplacée par une marque `{ id, name, createdAt, updatedAt, deletedAt, sharedBy, publishedAt }`, sans contenu ; ses photos et les articles de la liste sont effacés du partage. Les derniers changements des autres sont d'abord rapportés s'ils avaient le droit `edit`.
 - Quitter un partage : ses fiches n'y sont plus partagées, `members/<id>.json` reçoit `leftAt`, et le partage est retiré de `me.json`.
+- Changer le dossier d'un partage (depuis 0.8.1) : comme quitter l'ancien, mais les droits `shares` de mes fiches passent au partage du nouveau dossier, qui prend sa place dans `me.json`. Si l'ancien dossier est inaccessible, ses copies y restent. Les autres personnes choisissent elles aussi le nouveau dossier.
 
 ### 13.6 Qui a fait quoi
 

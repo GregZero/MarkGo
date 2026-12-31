@@ -213,6 +213,13 @@ class SafFolderStore(
         return result
     }
 
+    val key: String get() = treeUri.toString()
+
+    /** Nom du dossier choisi, à montrer à l'utilisateur : son chemin s'il est sur le téléphone, sinon celui que donne le fournisseur. */
+    val folderName: String? by lazy {
+        rootId.substringAfter(':', "").ifEmpty { null } ?: runCatching { displayName(docUri(rootId)) }.getOrNull()
+    }
+
     private fun displayName(uri: Uri): String? =
         resolver.query(uri, arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null

@@ -87,8 +87,8 @@
   }
 
   /** Écrit le markgo.json d'un nouveau partage dans un dossier vide. */
-  async function createShare(folder, name, color) {
-    const share = { schemaVersion: SCHEMA_VERSION, kind: "share", id: crypto.randomUUID(), name, color: color || undefined, createdAt: now() };
+  async function createShare(folder, name, color, id = crypto.randomUUID()) {
+    const share = { schemaVersion: SCHEMA_VERSION, kind: "share", id, name, color: color || undefined, createdAt: now() };
     await folder.writeText("markgo.json", encode(share));
     return share;
   }
@@ -112,7 +112,7 @@
 
   function mount(personalFolder, mounted) {
     const own = memo(personalFolder);
-    let shares = mounted.map(({ key, folder }) => ({ key, name: folder.name, folder: memo(folder), members: new Map(), sent: 0, received: 0, error: null }));
+    let shares = mounted.map(({ key, folder, id, name }) => ({ key, id, name: name || folder.name, folder: memo(folder), members: new Map(), sent: 0, received: 0, error: null }));
     /** id d'une carte ou d'une liste reçue → { dir, share, right, by, state }. */
     let received = new Map();
     /** « products/<id> » d'un article ou d'une enseigne qui n'existe que dans un partage → partage. */
@@ -306,12 +306,12 @@
       Object.assign(share, { error: null, sent: 0, received: 0, members: new Map() });
       share.folder.start();
       const status = await shareStatus(share.folder);
-      if (status.kind !== "share") throw new Error("Ce dossier n'est plus un partage MarkGo.");
+      if (status.kind !== "share") throw new Error("Ce dossier n'est plus un dossier partagé MarkGo.");
       Object.assign(share, { id: status.id, name: status.name, color: status.color, readOnly: status.readOnly });
       share.members = await readAll(share.folder, "members");
       const member = share.members.get(me.id);
       share.left = !(me.shares || []).some((s) => s.id === share.id);
-      if (share.left) throw new Error("Vous ne faites plus partie de ce partage.");
+      if (share.left) throw new Error("Vous avez quitté ce partage, ou changé son dossier, sur un autre appareil.");
       if (!share.readOnly && (!member || member.leftAt || member.name !== me.name || member.color !== me.color)) {
         const t = now();
         const written = { id: me.id, name: me.name, ...(me.color ? { color: me.color } : {}), ...(me.demo ? { demo: true } : {}), createdAt: (member && member.createdAt) || t, updatedAt: t };
@@ -559,26 +559,33 @@
     return api;
   }
 
-  /** Quitte un partage (§ 13.5) : mes copies y disparaissent et je n'en suis plus membre. */
-  async function leaveShare(folder, shareId) {
-    const { me } = folder.sharing;
-    const target = folder.shareFolder(shareId);
+  /**
+   * Quitte un partage (§ 13.5) : mes copies y disparaissent et je n'en suis plus membre. Avec `to` ({ id, name }), change ce
+   * partage de dossier : mes cartes et mes listes gardent leur droit, dans le nouveau. Marche aussi si l'ancien est inaccessible.
+   */
+  async function leaveShare(folder, shareId, to = null) {
     const personal = folder.personal;
+    const { me } = folder.sharing;
+    const info = folder.sharing.shares.find((s) => s.id === shareId);
     const drop = async (path) => {
       const obj = parse(await personal.readText(path));
-      if (!obj || !Array.isArray(obj.shares) || !obj.shares.some((s) => s.id === shareId)) return;
+      const old = obj && Array.isArray(obj.shares) && obj.shares.find((s) => s.id === shareId);
+      if (!old) return;
       const left = obj.shares.filter((s) => s.id !== shareId);
+      if (to && !left.some((s) => s.id === to.id)) left.push({ ...old, id: to.id });
       await personal.writeText(path, encode({ ...without(obj, ["shares"]), ...(left.length ? { shares: left } : {}), updatedAt: now() }));
     };
     for (const e of await personal.list("cards")) if (JSON_NAME_RE.test(e.name)) await drop(`cards/${e.name}`);
     for (const e of await personal.list("lists")) if (e.isDirectory) await drop(`lists/${e.name}/_list.json`);
     await folder.sync();
-    if (target) {
+    if (info && !info.error && !info.readOnly) {
+      const target = folder.shareFolder(info.key);
       const path = `members/${me.id}.json`;
       const member = parse(await target.raw.readText(path));
       if (member) await target.writeText(path, encode({ ...member, leftAt: now(), updatedAt: now() }));
     }
-    await saveProfile(folder, { shares: (me.shares || []).filter((s) => s.id !== shareId) });
+    const kept = ((folder.sharing.me || me).shares || []).filter((s) => s.id !== shareId && !(to && s.id === to.id));
+    await saveProfile(folder, { shares: to ? [...kept, to] : kept, ...(me.demo ? { demo: true } : {}) });
   }
 
   const api = { mount, shareStatus, createShare, renameShare, saveProfile, leaveShare, READ_ONLY };

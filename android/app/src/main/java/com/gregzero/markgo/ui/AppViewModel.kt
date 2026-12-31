@@ -44,7 +44,6 @@ import com.gregzero.markgo.core.SyncConflict
 import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.LocalFolderStore
 import com.gregzero.markgo.core.ShareReadOnlyException
-import com.gregzero.markgo.core.ShareRight
 import com.gregzero.markgo.core.ShareStatus
 import com.gregzero.markgo.core.SharedFolderStore
 import com.gregzero.markgo.core.Snapshot
@@ -130,6 +129,9 @@ sealed interface FolderState {
     data class Ready(val snapshot: Snapshot, val readOnly: Boolean, val history: History = History.EMPTY) : FolderState
 }
 
+/** Dossier vide choisi pour un partage, à confirmer ; [target] : partage dont on change le dossier (0.8.1). */
+data class EmptyShare(val uri: Uri, val name: String, val target: String?)
+
 data class UiState(
     val folder: FolderState = FolderState.Loading,
     val screen: Screen = Screen.Cards,
@@ -142,6 +144,9 @@ data class UiState(
     /** Dernière liste ouverte ou utilisée, proposée en premier. */
     val lastListId: String? = null,
     /** Dernier article glissé, le temps du message « Ajouté… Annuler ». */
+    /** Dossiers ouverts, à montrer dans « Partage et dossiers » : adresse (« » pour le personnel) → nom (0.8.1). */
+    val folderNames: Map<String, String> = emptyMap(),
+    val emptyShare: EmptyShare? = null,
     val swipeNotice: SwipeNotice? = null,
     /** Taille des photos enregistrées sur cet appareil (0.6.5). */
     val photoSize: PhotoSize = PhotoSize.NORMAL,
@@ -233,7 +238,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { resolver.takePersistableUriPermission(uri, flags) }
             .onFailure { e -> return showError(e) }
         // Libérer l'ancien dossier pour ne pas accumuler de permissions.
-        prefs.getString(KEY_TREE, null)?.toUri()?.takeIf { it != uri && it.toString() !in shareKeys() }?.let { old ->
+        prefs.getString(KEY_TREE, null)?.toUri()?.takeIf { it != uri && it.toString() !in savedShares() }?.let { old ->
             runCatching { resolver.releasePersistableUriPermission(old, flags) }
         }
         prefs.edit { putString(KEY_TREE, uri.toString()) }
@@ -391,7 +396,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val weekly = DemoData.add(folder!!, deviceId, shareId = id)
         DemoData.fillShare(share, weekly)
         shared!!.join(id, DemoData.SHARE_NAME, demo = true)
-        saveShareKeys(shareKeys() + (DEMO_SHARE to DemoData.SHARE_NAME))
+        saveShares(savedShares() + (DEMO_SHARE to (id to DemoData.SHARE_NAME)))
         loadNow()
     }
 
@@ -399,7 +404,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val demo = ready().snapshot.sharing.shares.firstOrNull { it.key == DEMO_SHARE }
         if (demo != null) {
             demo.id?.let { shared!!.leave(it) }
-            saveShareKeys(shareKeys() - DEMO_SHARE)
+            saveShares(savedShares() - DEMO_SHARE)
         }
         demoShareDir.deleteRecursively()
         val f = folder!!
@@ -1252,13 +1257,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Calculé à la demande : le dossier est rouvert dès init, avant les propriétés déclarées ici.
     private val demoShareDir get() = java.io.File(getApplication<Application>().filesDir, "demo-share")
 
-    /** Partages ouverts sur cet appareil : adresse du dossier → dernier nom connu. */
-    private fun shareKeys(): Map<String, String> = prefs.getString(KEY_SHARES, null)?.lines().orEmpty()
-        .mapNotNull { line -> line.split('\t', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+    /** Partages ouverts sur cet appareil : adresse du dossier → id et nom vus la dernière fois. */
+    private fun savedShares(): Map<String, Pair<String?, String>> = prefs.getString(KEY_SHARES, null)?.lines().orEmpty().map { it.split('\t') }
+        // Avant 0.8.1 : adresse et nom seulement.
+        .mapNotNull { if (it.size < 2) null else it[0] to (it.getOrNull(2)?.ifEmpty { null } to it[1]) }.toMap()
 
-    private fun saveShareKeys(keys: Map<String, String>) {
-        prefs.edit { putString(KEY_SHARES, keys.entries.joinToString("\n") { "${it.key}\t${it.value.replace(Regex("\\s+"), " ")}" }) }
-        mount()
+    private fun saveShares(saved: Map<String, Pair<String?, String>>, mount: Boolean = true) {
+        prefs.edit { putString(KEY_SHARES, saved.entries.joinToString("\n") { (key, s) -> "$key\t${s.second.replace(Regex("\\s+"), " ")}\t${s.first.orEmpty()}" }) }
+        if (mount) mount()
+    }
+
+    /** Garde l'id et le nom de chaque partage lu : ils servent encore si son dossier devient illisible. */
+    private fun rememberShares() {
+        val seen = shared!!.sharing().shares.filter { it.error == null }.associate { it.key to (it.id to it.name) }
+        val saved = savedShares()
+        val next = saved.mapValues { (key, s) -> seen[key] ?: s }
+        if (next != saved) saveShares(next, mount = false)
     }
 
     private fun shareStore(key: String): com.gregzero.markgo.core.FolderStore =
@@ -1267,7 +1281,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Réunit le dossier personnel et les partages ; sans eux si le dossier personnel est en lecture seule. */
     private fun mount(withShares: Boolean = true) {
         val personal = store ?: return
-        val keys = if (withShares) shareKeys() else emptyMap()
+        val keys = if (withShares) savedShares() else emptyMap()
         val stores = keys.keys.associateWith(::shareStore)
         shareStores = stores.values.filterIsInstance<SafFolderStore>()
         shared = SharedFolderStore(personal, stores, keys)
@@ -1279,33 +1293,62 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         loadNow()
     }
 
-    /** Dossier choisi pour un partage ; [name] : le créer s'il est vide, sinon seulement le rejoindre. */
-    fun openShare(uri: Uri, name: String?) {
-        val resolver = getApplication<Application>().contentResolver
+    /**
+     * Dossier choisi pour un partage (0.8.1, § 13.2) : vide, il est préparé une fois confirmé ([prepare]) ; déjà préparé, il est
+     * rejoint. Avec [target] (id d'un partage rejoint), change le dossier de ce partage : ce que j'y partage suit dans le nouveau.
+     */
+    fun openShare(uri: Uri, target: String? = null, prepare: Boolean = false) {
+        val app = getApplication<Application>()
+        val resolver = app.contentResolver
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        _state.update { it.copy(emptyShare = null) }
         runCatching { resolver.takePersistableUriPermission(uri, flags) }.onFailure { e -> return showError(e) }
         io {
             val key = uri.toString()
             fun refuse(text: Int, vararg args: Any): Nothing {
-                if (key !in shareKeys() && key != prefs.getString(KEY_TREE, null)) runCatching { resolver.releasePersistableUriPermission(uri, flags) }
-                throw IllegalStateException(getApplication<Application>().getString(text, *args))
+                releaseFolder(key)
+                throw IllegalStateException(app.getString(text, *args))
             }
-            val target = shareStore(key)
-            val (id, shown) = when (val status = SharedFolderStore.shareStatus(target)) {
+            val folder = SafFolderStore(resolver, uri)
+            val sharing = shared!!.sharing()
+            val before = sharing.shares.firstOrNull { it.id == target && target != null }
+            val folderName = folder.folderName?.substringAfterLast('/')?.ifEmpty { null } ?: "Partage"
+            val (id, name) = when (val status = SharedFolderStore.shareStatus(folder)) {
                 ShareStatus.Personal -> refuse(R.string.share_error_personal)
                 ShareStatus.Other -> refuse(R.string.share_error_other)
-                ShareStatus.Empty -> if (name == null) refuse(R.string.share_error_empty) else SharedFolderStore.createShare(target, name) to name
                 is ShareStatus.Ready -> {
-                    if (ready().snapshot.sharing.shares.any { it.id == status.id && it.error == null }) refuse(R.string.share_error_open, status.name)
+                    if (sharing.shares.any { it.id == status.id && it.error == null && it.key != before?.key }) refuse(R.string.share_error_open, status.name)
                     status.id to status.name
                 }
+                ShareStatus.Empty -> {
+                    if (!prepare) return@io _state.update { it.copy(emptyShare = EmptyShare(uri, folderName, target)) }
+                    val name = before?.name ?: sharing.joined.firstOrNull { it.first == target }?.second ?: folderName
+                    // Partage pas encore ouvert sur cet appareil : même identifiant que sur mes autres appareils, même si leurs fichiers ne sont pas encore arrivés.
+                    val known = target?.takeIf { before == null }
+                    SharedFolderStore.createShare(folder, name, id = known ?: com.gregzero.markgo.core.newId()) to name
+                }
             }
-            shared!!.join(id, shown)
-            // Dossier rouvert d'un partage perdu : remplace l'ancien.
-            val old = ready().snapshot.sharing.shares.filter { it.id == id }.map { it.key }.toSet()
-            saveShareKeys(shareKeys() - old + (key to shown))
+            if (target != null && target != id) shared!!.leave(target, id to name)
+            shared!!.join(id, name)
+            val replaced = sharing.shares.filter { it.id == id }.map { it.key } + listOfNotNull(before?.key) - key
+            saveShares(savedShares().filterKeys { it !in replaced } + (key to (id to name)))
+            replaced.forEach(::releaseFolder)
             loadNow()
+            toast(if (target != null) app.getString(R.string.share_changed) else app.getString(if (prepare) R.string.share_ready else R.string.share_added, name))
         }
+    }
+
+    /** « Préparer ce dossier ? » refusé. */
+    fun cancelShare() {
+        _state.value.emptyShare?.let { releaseFolder(it.uri.toString()) }
+        _state.update { it.copy(emptyShare = null) }
+    }
+
+    /** Rend l'accès à un dossier que l'appli n'utilise plus. */
+    private fun releaseFolder(key: String) {
+        if (key in savedShares() || key == prefs.getString(KEY_TREE, null)) return
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(key.toUri(), flags) }
     }
 
     /** Oublie le dossier d'un partage sur cet appareil. */
@@ -1315,22 +1358,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun dropShare(key: String) {
-        saveShareKeys(shareKeys() - key)
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        if (key != DEMO_SHARE && key != prefs.getString(KEY_TREE, null)) {
-            runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(key.toUri(), flags) }
-        }
+        saveShares(savedShares() - key)
+        releaseFolder(key)
     }
 
-    /** Rejoint de nouveau un partage encore ouvert ici, mais quitté depuis un autre appareil. */
-    fun rejoinShare(share: com.gregzero.markgo.core.ShareInfo) = io {
-        share.id?.let { shared!!.join(it, share.name) }
-        loadNow()
-    }
-
-    fun leaveShare(share: com.gregzero.markgo.core.ShareInfo) = io {
-        share.id?.let { shared!!.leave(it) }
-        dropShare(share.key)
+    /** Quitte un partage, ouvert ici ([key]) ou non. */
+    fun leaveShare(id: String?, key: String?) = io {
+        id?.let { shared!!.leave(it) }
+        key?.let(::dropShare)
         loadNow()
     }
 
@@ -1397,6 +1432,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 // Partages (0.8.0) : copies et changements des autres, avant la lecture.
                 shared!!.sync()
+                rememberShares()
             }
         }
         val next = when (status) {
@@ -1411,7 +1447,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Une photo peut avoir changé sous le même nom (autre appareil, Syncthing).
         prunePhotoCache((next as? FolderState.Ready)?.snapshot?.photos.orEmpty())
-        _state.update { it.copy(folder = next, screen = screen ?: it.screen) }
+        val names = (listOfNotNull(store) + shareStores).mapNotNull { s -> s.folderName?.let { (if (s === store) "" else s.key) to it } }.toMap()
+        _state.update { it.copy(folder = next, screen = screen ?: it.screen, folderNames = names) }
     }
 
     private fun io(block: suspend () -> Unit) {
@@ -1452,7 +1489,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val KEY_TREE = "treeUri"
         const val KEY_SHARES = "shares"
         /** Partage de démonstration, dans les fichiers de l'appli. */
-        const val DEMO_SHARE = "demo"
+        const val DEMO_SHARE = SharedFolderStore.DEMO_KEY
         const val KEY_DEVICE = "deviceId"
         const val KEY_LAST_LIST = "lastListId"
         const val KEY_PHOTO_SIZE = "photoSize"

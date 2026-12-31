@@ -130,6 +130,26 @@ class ShareTest {
     }
 
     @Test
+    fun `changer un partage de dossier garde ce qui est partage`() {
+        val (greg, old, new) = List(3) { MemoryStore() }
+        MarkGoFolder(greg).initialize()
+        val id = SharedFolderStore.createShare(old, "Maison")
+        SharedFolderStore(greg).run { saveProfile("Greg", null); join(id, "Maison") }
+        val card = Card.create("Piscine").copy(shares = listOf(ShareRight(id, "read")))
+        MarkGoFolder(greg).saveCard(card)
+        val g = open(greg, old)
+        assertEquals(1, g.snapshot.sharing.shares.single().sent)
+        val to = SharedFolderStore.createShare(new, "Nouveau")
+        g.store.leave(id, to to "Nouveau")
+        assertEquals(listOf(ShareRight(to, "read")), MarkGoFolder(greg).load().cards.getValue(card.id).value.shares)
+        val after = open(greg, new).snapshot.sharing
+        assertEquals(listOf(to to "Nouveau"), after.joined)
+        assertEquals(null to 1, after.shares.single().error to after.shares.single().sent)
+        assertTrue(open(greg, old).snapshot.sharing.shares.single().left)
+        assertTrue("deletedAt" in old.text().getValue("cards/${card.id}.json"))
+    }
+
+    @Test
     fun `un partage ne s'ouvre pas comme dossier personnel`() {
         assertEquals(FolderStatus.Share("Maison"), MarkGoFolder(fromDisk("share")).status())
         assertEquals(ShareStatus.Personal, SharedFolderStore.shareStatus(fromDisk("mine")))

@@ -60,6 +60,7 @@ import com.gregzero.markgo.core.MarkGoFolder
 import com.gregzero.markgo.core.Origin
 import com.gregzero.markgo.core.Person
 import com.gregzero.markgo.core.ShareInfo
+import com.gregzero.markgo.core.SharedFolderStore
 import com.gregzero.markgo.core.ShareRight
 import com.gregzero.markgo.core.ShoppingList
 import com.gregzero.markgo.core.Snapshot
@@ -69,7 +70,7 @@ import java.time.Instant
 
 // Partages (0.8.0, DATA_FORMAT.md § 13) : mêmes écrans et mêmes textes que la page web (web/js/app.js).
 
-/** Personnes à montrer sur une icône ; [received] : la fiche vient d'elles (pastille pleine), sinon je la leur partage (contour). */
+/** Personnes à montrer à droite d'une fiche ; [received] : la fiche vient d'elles (pastille pleine), sinon je la leur partage (contour). */
 class ShareBadge(val people: List<Person>, val received: Boolean)
 
 internal fun Snapshot.badge(shares: List<ShareRight>?, from: Origin?): ShareBadge? = when {
@@ -89,51 +90,43 @@ private fun Snapshot.shareNames(shares: List<ShareRight>?, from: Origin?): Strin
 internal fun Snapshot.shareLabel(list: ShoppingList, fromLabel: (String) -> String): String? =
     list.from?.let { fromLabel(person(it.by).name) } ?: shareNames(list.shares, null)
 
-/** Ce que les écrans doivent savoir des partages, et de quoi en créer un depuis n'importe où. */
-class SharingScope(val snapshot: Snapshot?, val readOnly: Boolean, val create: () -> Unit, val join: () -> Unit, val profile: () -> Unit)
+/** Ce que les écrans doivent savoir des partages, et de quoi ajouter un dossier partagé depuis n'importe où. */
+class SharingScope(val snapshot: Snapshot?, val readOnly: Boolean, val choose: (target: String?) -> Unit, val profile: () -> Unit)
 
-internal val LocalSharing = staticCompositionLocalOf { SharingScope(null, true, {}, {}, {}) }
+internal val LocalSharing = staticCompositionLocalOf { SharingScope(null, true, {}, {}) }
 
-private enum class Flow { None, Profile, ProfileThenCreate, ProfileThenJoin, Create, Join }
+private enum class Flow { None, Profile, ProfileThenChoose }
 
-/** Fenêtres du pseudo et du choix d'un dossier de partage, ouvertes depuis l'écran Partages ou un champ « Partager avec ». */
+/** Fenêtres du pseudo et du choix d'un dossier partagé, ouvertes depuis « Partage et dossiers » ou un champ « Partager avec ». */
 @Composable
-internal fun ProvideSharing(vm: AppViewModel, snapshot: Snapshot, readOnly: Boolean, content: @Composable () -> Unit) {
+internal fun ProvideSharing(vm: AppViewModel, state: UiState, snapshot: Snapshot, readOnly: Boolean, content: @Composable () -> Unit) {
     var flow by rememberSaveable { mutableStateOf(Flow.None) }
-    var newName by rememberSaveable { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? -> if (uri != null) vm.openShare(uri, newName) }
+    var target by rememberSaveable { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? -> if (uri != null) vm.openShare(uri, target) }
     val me = snapshot.sharing.me
     val scope = remember(snapshot, readOnly) {
         SharingScope(
             snapshot, readOnly,
-            create = { flow = if (me == null) Flow.ProfileThenCreate else Flow.Create },
-            join = { flow = if (me == null) Flow.ProfileThenJoin else Flow.Join },
+            choose = {
+                target = it
+                if (me == null || me.demo) flow = Flow.ProfileThenChoose else picker.launch(null)
+            },
             profile = { flow = Flow.Profile },
         )
     }
     CompositionLocalProvider(LocalSharing provides scope) { content() }
-    val close = { flow = Flow.None }
-    when (flow) {
-        Flow.None -> {}
-        Flow.Profile, Flow.ProfileThenCreate, Flow.ProfileThenJoin -> ProfileDialog(me, close) { name, color ->
-            vm.saveProfile(name, color)
-            flow = when (flow) {
-                Flow.ProfileThenCreate -> Flow.Create
-                Flow.ProfileThenJoin -> Flow.Join
-                else -> Flow.None
-            }
-        }
-        Flow.Create -> NameDialog(R.string.shares_create, R.string.share_pick_folder, R.string.share_create_hint, "", close) {
-            newName = it
-            close()
-            picker.launch(null)
-        }
-        Flow.Join -> AlertDialog(
-            onDismissRequest = close,
-            title = { Text(stringResource(R.string.shares_join)) },
-            text = { Text(stringResource(R.string.share_join_hint)) },
-            confirmButton = { TextButton(onClick = { newName = null; close(); picker.launch(null) }) { Text(stringResource(R.string.share_pick_folder)) } },
-            dismissButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } },
+    if (flow != Flow.None) ProfileDialog(me, { flow = Flow.None }) { name, color ->
+        vm.saveProfile(name, color)
+        if (flow == Flow.ProfileThenChoose) picker.launch(null)
+        flow = Flow.None
+    }
+    state.emptyShare?.let { empty ->
+        AlertDialog(
+            onDismissRequest = vm::cancelShare,
+            title = { Text(stringResource(R.string.share_prepare_title)) },
+            text = { Text(stringResource(R.string.share_prepare_text, empty.name)) },
+            confirmButton = { TextButton(onClick = { vm.openShare(empty.uri, empty.target, prepare = true) }) { Text(stringResource(R.string.share_prepare_ok)) } },
+            dismissButton = { TextButton(onClick = vm::cancelShare) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -227,18 +220,6 @@ internal fun Avatars(badge: ShareBadge, modifier: Modifier = Modifier, ring: Col
     }
 }
 
-/** Icône avec les pastilles en bas à droite, débordant un peu, sans changer sa place. */
-@Composable
-internal fun BadgedIcon(badge: ShareBadge?, content: @Composable () -> Unit) {
-    if (badge == null) return content()
-    Box {
-        content()
-        Box(Modifier.matchParentSize().wrapContentSize(Alignment.BottomEnd, unbounded = true)) {
-            Avatars(badge, Modifier.offset(x = 9.dp, y = 8.dp))
-        }
-    }
-}
-
 /** Cadenas de la barre du haut d'une fiche reçue en lecture seule. */
 @Composable
 internal fun LockMark() {
@@ -250,9 +231,26 @@ internal fun LockMark() {
 @Composable
 internal fun badge(shares: List<ShareRight>?, from: Origin?): ShareBadge? = LocalSharing.current.snapshot?.badge(shares, from)
 
+@Composable
+private fun joinNames(names: List<String>): String? = when (names.size) {
+    0 -> null
+    1 -> names[0]
+    else -> stringResource(R.string.share_line_and, names.dropLast(1).joinToString(", "), names.last())
+}
+
 /** Noms des partages d'une fiche : « Maison, Famille ». */
 @Composable
 internal fun shareNames(shares: List<ShareRight>?, from: Origin?): String? = LocalSharing.current.snapshot?.shareNames(shares, from)
+
+/** Ma fiche partagée : « Maison (lecture seule), Famille (modification) ». */
+@Composable
+internal fun shareState(shares: List<ShareRight>?): String? {
+    val snapshot = LocalSharing.current.snapshot ?: return null
+    val edit = stringResource(R.string.share_right_edit).lowercase()
+    val read = stringResource(R.string.share_right_read).lowercase()
+    return snapshot.openShares().mapNotNull { s -> shares?.firstOrNull { it.id == s.id }?.let { "${s.name} (${if (it.right == ShareRight.EDIT) edit else read})" } }
+        .joinToString(", ").ifEmpty { null }
+}
 
 /** « Partagée avec Léa et Tom », ou « Partagée par Léa, lecture seule ». */
 @Composable
@@ -262,13 +260,7 @@ internal fun shareLine(shares: List<ShareRight>?, from: Origin?): String? {
         return stringResource(if (from.right == ShareRight.EDIT) R.string.share_line_by else R.string.share_line_by_read, snapshot.person(from.by).name)
     }
     if (shares.isNullOrEmpty()) return null
-    val names = snapshot.sharedWith(shares).map { it.name }
-    val all = when (names.size) {
-        0 -> return null
-        1 -> names[0]
-        else -> stringResource(R.string.share_line_and, names.dropLast(1).joinToString(", "), names.last())
-    }
-    return stringResource(R.string.share_line_with, all)
+    return joinNames(snapshot.sharedWith(shares).map { it.name })?.let { stringResource(R.string.share_line_with, it) }
 }
 
 /** Haut d'une fiche reçue : qui la partage, le droit et la date. */
@@ -320,7 +312,7 @@ internal fun ShareField(shares: List<ShareRight>, isCard: Boolean, onChange: (Li
                 }
                 Column(Modifier.weight(1f)) {
                     Text(s.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Hint(others.joinToString(", ") { it.name }.ifEmpty { stringResource(R.string.shares_alone) })
+                    Hint(others.joinToString(", ") { it.name }.ifEmpty { stringResource(R.string.share_nobody) })
                 }
                 Dropdown(
                     null, shares.firstOrNull { it.id == s.id }?.right.orEmpty(), rights,
@@ -339,33 +331,44 @@ internal fun ShareField(shares: List<ShareRight>, isCard: Boolean, onChange: (Li
                 },
             ),
         )
-        AccentButton(stringResource(R.string.share_new), scope.create, Modifier.fillMaxWidth(), icon = R.drawable.ic_add)
+        if (rows.isEmpty()) AccentButton(stringResource(R.string.share_add), { scope.choose(null) }, Modifier.fillMaxWidth(), icon = R.drawable.ic_add)
     }
 }
 
-// --- Écran Partages ---
+/** « Avec Léa et Tom ». */
+@Composable
+private fun with(people: List<Person>): String = joinNames(people.map { it.name })?.let { stringResource(R.string.share_with_people, it) } ?: stringResource(R.string.shares_alone)
 
+// --- Écran « Partage et dossiers » ---
+
+/** Mon pseudo, mon dossier personnel et les dossiers partagés, en un seul écran (0.8.1, demande de Greg). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SharesScreen(
     snapshot: Snapshot,
     readOnly: Boolean,
+    /** Dossiers choisis, par clé ; « » pour le personnel. */
+    folderNames: Map<String, String>,
     onBack: () -> Unit,
-    onRejoin: (ShareInfo) -> Unit,
+    onChangePersonal: () -> Unit,
     onForget: (String) -> Unit,
     onRename: (ShareInfo, String) -> Unit,
-    onLeave: (ShareInfo) -> Unit,
+    /** Id du partage, et sa clé s'il est ouvert ici. */
+    onLeave: (String?, String?) -> Unit,
     onShow: (String) -> Unit,
 ) {
     val scope = LocalSharing.current
     val sharing = snapshot.sharing
+    val opened = sharing.shares.map { it.id }.toSet()
+    // Rejoints sur un autre de mes appareils, à ouvrir ici aussi.
+    val missing = sharing.joined.filter { (id, name) -> id !in opened && !name.endsWith("(démo)") }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var leaving by rememberSaveable { mutableStateOf<String?>(null) }
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.shares_title)) }, navigationIcon = { BackButton(onBack) }) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = edge).padding(bottom = 32.dp)) {
-            GroupHeader(stringResource(R.string.shares_me), start = 0.dp, first = false)
+            GroupHeader(stringResource(R.string.profile_name), start = 0.dp, first = false)
             RowGroup(listOf(sharing.me), inset = 66.dp) { me ->
                 Place(
                     me?.name ?: stringResource(R.string.shares_me_choose), listOf(stringResource(R.string.shares_me_hint)),
@@ -373,34 +376,40 @@ internal fun SharesScreen(
                     onClick = scope.profile.takeUnless { readOnly },
                 )
             }
-            GroupHeader(stringResource(R.string.shares_mine), start = 0.dp, first = false)
-            RowGroup(listOf(Unit), inset = 66.dp) { Place(stringResource(R.string.shares_mine_name), listOf(stringResource(R.string.shares_mine_hint))) }
-            GroupHeader(stringResource(R.string.shares_title), start = 0.dp, first = false)
-            if (sharing.shares.isNotEmpty()) RowGroup(sharing.shares, inset = 66.dp) { s ->
-                if (s.error != null) {
-                    Place(s.name, listOf(s.error!!), below = {
-                        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (s.left && !readOnly) OutlinedButton(onClick = { onRejoin(s) }) { Text(stringResource(R.string.shares_rejoin)) }
-                            OutlinedButton(onClick = { onForget(s.key) }) { Text(stringResource(R.string.shares_forget)) }
-                        }
-                    })
-                } else {
-                    val counts = listOfNotNull(
-                        s.sent.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.shares_sent, it, it) },
-                        s.received.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.shares_received, it, it) },
-                    ).joinToString(", ").ifEmpty { stringResource(R.string.shares_nothing) }
-                    val others = snapshot.sharedWith(listOf(ShareRight(s.id!!, ShareRight.READ))).joinToString(", ") { it.name }
+            GroupHeader(stringResource(R.string.folder_personal), start = 0.dp, first = false)
+            RowGroup(listOf(Unit), inset = 66.dp) {
+                Place(folderNames[""] ?: "MarkGo", listOf(stringResource(R.string.shares_mine_hint)), below = { PlaceButton(R.string.folder_change, onChangePersonal) })
+            }
+            GroupHeader(stringResource(R.string.shares_group), start = 0.dp, first = false)
+            RowGroup(sharing.shares + missing, inset = 66.dp) { s ->
+                if (s is ShareInfo) {
+                    val demo = s.key == SharedFolderStore.DEMO_KEY
+                    val where = folderNames[s.key]?.takeIf { it != s.name }?.let { stringResource(R.string.folder_at, it) }
                     Place(
-                        s.name, listOf(others.ifEmpty { stringResource(R.string.shares_alone) }, if (s.readOnly) stringResource(R.string.shares_newer) else counts),
-                        trailing = if (readOnly) null else ({ ShareMenu(s, onRename = { renaming = s.key }, onLeave = { leaving = s.key }) }),
+                        s.name, listOfNotNull(where) + shareLines(snapshot, s),
+                        trailing = if (demo || readOnly || s.left) null else ({
+                            ShareMenu(s.name, onRename = { renaming = s.key }.takeIf { s.error == null && !s.readOnly }, onLeave = { leaving = s.key })
+                        }),
+                        below = {
+                            if (s.left) PlaceButton(R.string.shares_forget) { onForget(s.key) }
+                            else if (!demo && !readOnly) PlaceButton(R.string.folder_change) { scope.choose(s.id) }
+                        },
+                    )
+                } else {
+                    val (id, name) = @Suppress("UNCHECKED_CAST") (s as Pair<String, String>)
+                    Place(
+                        name, listOf(stringResource(R.string.share_elsewhere)),
+                        trailing = if (readOnly) null else ({ ShareMenu(name, null, onLeave = { leaving = id }) }),
+                        below = { if (!readOnly) PlaceButton(R.string.share_choose) { scope.choose(id) } },
                     )
                 }
             }
-            if (!readOnly) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = scope.create, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shares_create)) }
-                OutlinedButton(onClick = scope.join, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.shares_join)) }
+            if (!readOnly) Button(onClick = { scope.choose(null) }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Icon(painterResource(R.drawable.ic_add), null, Modifier.padding(end = 8.dp).size(18.dp))
+                Text(stringResource(R.string.share_add))
             }
             Hint(stringResource(R.string.shares_help), Modifier.padding(top = 12.dp))
+            Hint(stringResource(R.string.shares_help_more), Modifier.padding(top = 8.dp))
             if (sharing.hidden.isNotEmpty()) {
                 GroupHeader(stringResource(R.string.shares_hidden, sharing.hidden.size), start = 0.dp, first = false)
                 RowGroup(sharing.hidden, inset = 66.dp) { h ->
@@ -416,24 +425,42 @@ internal fun SharesScreen(
     sharing.shares.firstOrNull { it.key == renaming }?.let { s ->
         NameDialog(R.string.shares_rename_title, R.string.shares_rename, R.string.shares_rename_hint, s.name, { renaming = null }) { renaming = null; onRename(s, it) }
     }
-    sharing.shares.firstOrNull { it.key == leaving }?.let { s ->
+    leaving?.let { key ->
+        val open = sharing.shares.firstOrNull { it.key == key }
+        val id = open?.id ?: key.takeIf { open == null }
+        val name = open?.name ?: missing.firstOrNull { it.first == key }?.second ?: return@let
         AlertDialog(
             onDismissRequest = { leaving = null },
-            title = { Text(stringResource(R.string.shares_leave_title, s.name)) },
+            title = { Text(stringResource(R.string.shares_leave_title, name)) },
             text = { Text(stringResource(R.string.shares_leave_text)) },
-            confirmButton = { TextButton(onClick = { leaving = null; onLeave(s) }) { Text(stringResource(R.string.shares_leave_ok)) } },
+            confirmButton = { TextButton(onClick = { leaving = null; onLeave(id, open?.key) }) { Text(stringResource(R.string.shares_leave_ok)) } },
             dismissButton = { TextButton(onClick = { leaving = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
 
+/** Personnes et nombre de fiches d'un partage, ou ce qui empêche de le lire. */
 @Composable
-private fun ShareMenu(share: ShareInfo, onRename: () -> Unit, onLeave: () -> Unit) {
+private fun shareLines(snapshot: Snapshot, s: ShareInfo): List<String> {
+    s.error?.let { return listOf(it) }
+    val counts = listOfNotNull(
+        s.sent.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.shares_sent, it, it) },
+        s.received.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.shares_received, it, it) },
+    ).joinToString(", ").ifEmpty { stringResource(R.string.shares_nothing) }
+    return listOf(with(snapshot.sharedWith(listOf(ShareRight(s.id!!, ShareRight.READ)))), if (s.readOnly) stringResource(R.string.shares_newer) else counts)
+}
+
+@Composable
+private fun PlaceButton(text: Int, onClick: () -> Unit) =
+    OutlinedButton(onClick = onClick, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)) { Text(stringResource(text), color = MaterialTheme.colorScheme.onSurface) }
+
+@Composable
+private fun ShareMenu(name: String, onRename: (() -> Unit)?, onLeave: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.share_options, share.name)) }
+        IconButton(onClick = { open = true }) { IconRes(R.drawable.ic_more, stringResource(R.string.share_options, name)) }
         FramedMenu(open, { open = false }) {
-            if (!share.readOnly) DropdownMenuItem(text = { Text(stringResource(R.string.shares_rename)) }, onClick = { open = false; onRename() })
+            onRename?.let { DropdownMenuItem(text = { Text(stringResource(R.string.shares_rename)) }, onClick = { open = false; it() }) }
             DropdownMenuItem(text = { Text(stringResource(R.string.shares_leave)) }, onClick = { open = false; onLeave() })
         }
     }
