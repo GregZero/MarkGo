@@ -67,4 +67,43 @@ class DemoDataTest {
         assertEquals("4006381333931", DemoData.ean("400638133393"))
         assertEquals("96385074", DemoData.ean("9638507"))
     }
+
+    /** Partage de démonstration (0.8.0) : deux personnes, une carte et une liste reçues, un article ajouté chez moi. */
+    @Test
+    fun demoShare() {
+        val personal = LocalFolderStore(Files.createTempDirectory("markgo"))
+        val share = LocalFolderStore(Files.createTempDirectory("partage"))
+        MarkGoFolder(personal).initialize()
+        val id = SharedFolderStore.createShare(share, DemoData.SHARE_NAME)
+        val store = SharedFolderStore(personal, mapOf("demo" to share))
+        val folder = MarkGoFolder(store)
+        store.sync()
+        store.saveProfile("Moi", "#1976D2", demo = true)
+        val weekly = DemoData.add(folder, shareId = id)
+        DemoData.fillShare(share, weekly)
+        store.join(id, DemoData.SHARE_NAME, demo = true)
+        store.sync()
+        val snapshot = folder.load()
+
+        val info = snapshot.sharing.shares.single()
+        assertEquals(null, info.error)
+        assertEquals(3 to 2, info.sent to info.received)
+        assertEquals(listOf("Léa", "Tom"), snapshot.sharedWith(listOf(ShareRight(id, ShareRight.READ))).map { it.name })
+        val pool = snapshot.activeCards().single { it.from != null }
+        assertEquals("Piscine municipale" to false, pool.name to pool.canEdit)
+        val party = snapshot.activeLists().single { it.from != null }
+        assertTrue(party.canEdit)
+        assertEquals(listOf(false, false, true, true), snapshot.listItems(party.id).map { it.checked })
+        assertTrue(snapshot.listItems(party.id).single { it.name == "Ballons" }.let(snapshot::isPaid))
+        assertEquals("Léa", snapshot.listItems(weekly).single { it.name == "Tomates grappe" }.addedBy?.let { snapshot.person(it).name })
+        // Le partage de démonstration ne remplace pas mes données : sans lui, rien de reçu ne reste.
+        store.leave(id)
+        val alone = SharedFolderStore(personal)
+        alone.sync()
+        val mine = MarkGoFolder(alone)
+        DemoData.remove(mine, mine.load())
+        alone.deleteDemoProfile()
+        assertFalse(DemoData.hasActive(mine.load()))
+        assertFalse(personal.readBytes("me.json") != null)
+    }
 }

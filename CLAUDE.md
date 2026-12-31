@@ -61,6 +61,8 @@ Principe : **un fichier par objet**, plus des **journaux en ajout seul par appar
 └── photos/<sha256>.jpg            # photos dédupliquées par empreinte
 ```
 
+Depuis 0.8.0, `me.json` (pseudo, partages rejoints) et `received/` s'y ajoutent ; un partage est un autre dossier, réuni au dossier personnel par `web/js/share.js` et `SharedFolderStore.kt` (même logique des deux côtés, exemples dans `samples-share/`).
+
 Règles communes :
 
 - `id` = UUID ; chaque objet a `createdAt` et `updatedAt` (ISO 8601 UTC).
@@ -91,7 +93,7 @@ Bêta en 0.x. Chaque version : entrée dans `CHANGELOG.md` (en français), tag g
 | 0.7.2 | Retours sur la 0.7.1 : aperçu par appui long dans les Réglages, rayon « À compléter » par défaut, crayon en Préparation, logo à l'accent en Précision |
 | 0.7.3 | Retours sur la 0.7.2 : tris des catégories, icône et couleurs des listes, plus d'enseigne sur une liste, carte grisée « ? » en caisse |
 | 0.7.4 | Retours sur la 0.7.3 : tri des catégories dans une liste de choix, « À compléter » avec les A dans l'ordre alphabétique |
-| 0.8.0 | **Plusieurs dossiers** (demande de Greg, 3 déc. 2026) : un dossier personnel et des dossiers partagés avec d'autres personnes, affichés ensemble ; copier ou déplacer cartes, magasins, listes d'un dossier à l'autre ; picto du dossier d'origine sur chaque entrée. À spécifier dans DATA_FORMAT.md avant de coder (déplacement = copie + `deletedAt` sur l'original ; référence vers un magasin d'un autre dossier ; nom et couleur du dossier dans `markgo.json`). Partage par Syncthing ; Google Drive seulement côté PC (son fournisseur Android ne permet pas de choisir un dossier entier) |
+| 0.8.0 | **Partages** (demande de Greg) : dossier personnel privé, plus un ou plusieurs dossiers partagés (DATA_FORMAT.md § 13) où sont copiées les cartes et listes choisies, en lecture seule ou en modification ; pseudo par dossier personnel, sans compte ; pastilles, qui a ajouté, coché ou acheté ; noms accentués bien classés sur Android |
 | 0.9.x | Retours d'usage, finitions |
 | 1.0.0 | Utilisation quotidienne sans souci |
 

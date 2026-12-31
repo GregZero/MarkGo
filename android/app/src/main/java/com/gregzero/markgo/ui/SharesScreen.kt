@@ -197,9 +197,10 @@ private const val GREY = "#455A64"
 @Composable
 internal fun Avatar(person: Person, full: Boolean, size: Dp = 21.dp, ring: Color? = MaterialTheme.colorScheme.surface) {
     val hex = person.color?.takeIf { parseColor(it) != null }?.takeIf { full || contrastRatio(it, WHITE) >= 1.6 } ?: GREY
-    // Même encre que la page web : la plus lisible des deux sur la couleur.
-    val ink = if (contrastRatio(hex, WHITE) >= contrastRatio(hex, "#1C1B1F")) Color.White else Color(0xFF1C1B1F)
-    Disc(iconLabel(person.name, null), parseColor(hex)!!, ink, full, size, ring, size * 0.55f, person.name)
+    val fill = parseColor(hex)!!
+    // Même encre que la page web (contrastColor de core.js).
+    val ink = if (0.299f * fill.red + 0.587f * fill.green + 0.114f * fill.blue > 150 / 255f) Color(0xFF212121) else Color.White
+    Disc(iconLabel(person.name, null), fill, ink, full, size, ring, size * 0.55f, person.name)
 }
 
 @Composable
@@ -363,8 +364,8 @@ internal fun SharesScreen(
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.shares_title)) }, navigationIcon = { BackButton(onBack) }) },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
-            GroupHeader(stringResource(R.string.shares_me), start = 0.dp)
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = edge).padding(bottom = 32.dp)) {
+            GroupHeader(stringResource(R.string.shares_me), start = 0.dp, first = false)
             RowGroup(listOf(sharing.me), inset = 66.dp) { me ->
                 Place(
                     me?.name ?: stringResource(R.string.shares_me_choose), listOf(stringResource(R.string.shares_me_hint)),
@@ -372,9 +373,9 @@ internal fun SharesScreen(
                     onClick = scope.profile.takeUnless { readOnly },
                 )
             }
-            GroupHeader(stringResource(R.string.shares_mine), start = 0.dp)
+            GroupHeader(stringResource(R.string.shares_mine), start = 0.dp, first = false)
             RowGroup(listOf(Unit), inset = 66.dp) { Place(stringResource(R.string.shares_mine_name), listOf(stringResource(R.string.shares_mine_hint))) }
-            GroupHeader(stringResource(R.string.shares_title), start = 0.dp)
+            GroupHeader(stringResource(R.string.shares_title), start = 0.dp, first = false)
             if (sharing.shares.isNotEmpty()) RowGroup(sharing.shares, inset = 66.dp) { s ->
                 if (s.error != null) {
                     Place(s.name, listOf(s.error!!), below = {
@@ -401,7 +402,7 @@ internal fun SharesScreen(
             }
             Hint(stringResource(R.string.shares_help), Modifier.padding(top = 12.dp))
             if (sharing.hidden.isNotEmpty()) {
-                GroupHeader(stringResource(R.string.shares_hidden, sharing.hidden.size), start = 0.dp)
+                GroupHeader(stringResource(R.string.shares_hidden, sharing.hidden.size), start = 0.dp, first = false)
                 RowGroup(sharing.hidden, inset = 66.dp) { h ->
                     Place(
                         h.name, listOf(stringResource(R.string.share_from, snapshot.person(h.by).name)),

@@ -6,7 +6,7 @@
   "use strict";
 
   // Doit rester égal au fichier VERSION à la racine du dépôt (vérifié par la CI).
-  const VERSION = "0.7.4";
+  const VERSION = "0.8.0";
 
   const core = window.MarkGoCore;
   const share = window.MarkGoShare;
@@ -4001,7 +4001,8 @@
   /** Pastille d'une personne : pleine si ça vient d'elle, en contour si je partage avec elle. */
   function avatar(p, full, big) {
     const node = el("span", { class: "av" + (full ? "" : " o") + (big ? " big" : ""), title: p.name }, core.iconLabel(p.name, null));
-    const c = color(p.color) || "#455A64";
+    let c = color(p.color) || "#455A64";
+    if (!full && core.contrastRatio(c, "#FFFFFF") < 1.6) c = "#455A64"; // couleur trop claire pour un contour sur fond blanc
     node.style.setProperty("--p", c);
     node.style.setProperty("--on", core.contrastColor(c));
     return node;

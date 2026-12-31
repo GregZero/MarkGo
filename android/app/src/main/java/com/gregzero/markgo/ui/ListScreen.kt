@@ -555,7 +555,12 @@ private fun ItemRow(
         },
         // Cases à cocher seulement en course (0.6.21, demande de Greg) ; en préparation, la liste à remplir.
         leadingContent = if (large) {
-            { Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled, modifier = Modifier.scale(1.5f).padding(4.dp)) }
+            {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Checkbox(checked = item.checked, onCheckedChange = onCheck, enabled = enabled, modifier = Modifier.scale(1.5f).padding(4.dp))
+                    by?.let { Avatar(it, full = true) }
+                }
+            }
         } else if (preparing) {
             {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

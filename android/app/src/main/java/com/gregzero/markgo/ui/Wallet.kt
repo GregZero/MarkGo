@@ -322,7 +322,8 @@ internal fun PlasticCard(
         }
         Column(Modifier.padding(horizontal = if (stacked) 20.dp else if (mini) 18.dp else 14.dp, vertical = if (stacked) 18.dp else 14.dp).padding(end = if (star) 22.dp else 0.dp)) {
             Text(
-                title, color = ink, maxLines = if (stacked) 1 else 2, overflow = TextOverflow.Ellipsis,
+                // Une seule ligne quand la pastille occupe le bas d'une petite carte qui a un détail.
+                title, color = ink, maxLines = if (stacked || (plastic.badge != null && !subtitle.isNullOrEmpty())) 1 else 2, overflow = TextOverflow.Ellipsis,
                 style = type.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = if (stacked) 21.sp else if (mini) 19.sp else 17.sp, lineHeight = if (stacked) 25.sp else 20.sp),
             )
             if (!subtitle.isNullOrEmpty()) {

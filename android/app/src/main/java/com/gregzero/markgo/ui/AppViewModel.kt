@@ -233,7 +233,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { resolver.takePersistableUriPermission(uri, flags) }
             .onFailure { e -> return showError(e) }
         // Libérer l'ancien dossier pour ne pas accumuler de permissions.
-        prefs.getString(KEY_TREE, null)?.toUri()?.takeIf { it != uri }?.let { old ->
+        prefs.getString(KEY_TREE, null)?.toUri()?.takeIf { it != uri && it.toString() !in shareKeys() }?.let { old ->
             runCatching { resolver.releasePersistableUriPermission(old, flags) }
         }
         prefs.edit { putString(KEY_TREE, uri.toString()) }
@@ -1249,7 +1249,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Partages (0.8.0, DATA_FORMAT.md § 13) ---
 
-    private val demoShareDir by lazy { java.io.File(getApplication<Application>().filesDir, "demo-share") }
+    // Calculé à la demande : le dossier est rouvert dès init, avant les propriétés déclarées ici.
+    private val demoShareDir get() = java.io.File(getApplication<Application>().filesDir, "demo-share")
 
     /** Partages ouverts sur cet appareil : adresse du dossier → dernier nom connu. */
     private fun shareKeys(): Map<String, String> = prefs.getString(KEY_SHARES, null)?.lines().orEmpty()

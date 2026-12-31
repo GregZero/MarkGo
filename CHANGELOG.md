@@ -4,6 +4,23 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
+## [0.8.0] - 2026-12-31
+
+Partager des cartes et des listes avec d'autres personnes, sans compte ni serveur (Android et web).
+
+### Ajouté
+- Menu ⋮ → « Partages… » : un pseudo et une couleur pour vous, et des partages à créer ou à rejoindre. Un partage est un dossier à synchroniser avec d'autres personnes, par exemple avec Syncthing ; votre dossier MarkGo reste privé, seules les cartes et les listes choisies y sont copiées.
+- « Partager avec » dans la modification d'une carte ou d'une liste : pour chaque partage, « Non », « Lecture seule » ou « Modification ».
+- Cartes et listes reçues, rangées avec les vôtres. Une pastille à l'initiale montre avec qui vous partagez (en contour) ou de qui ça vient (pleine). Une fiche en lecture seule porte un cadenas ; on peut en garder une copie chez soi ou la masquer.
+- Listes partagées : « ajouté par Léa », « coché par Tom », « Acheté le 31 déc. par Léa ». Les autres voient les articles achetés, mais ni le montant ni le ticket, qui restent dans votre dossier.
+- Un article ou une enseigne venu d'un partage s'affiche avec sa fiche ; « Ajouter à mes articles » le met dans votre catalogue.
+- Écran « Problèmes du dossier » : les copies de conflit des partages y apparaissent aussi.
+- Données de démonstration : un partage « Maison (démo) » avec deux personnes, une carte et une liste reçues.
+- Format des données : partages décrits au § 13 de `docs/DATA_FORMAT.md`. La version du schéma reste 2.
+
+### Corrigé
+- Android : les cartes, enseignes, articles et listes dont le nom commence par un accent (« Éponges ») sont classés à leur place, et non plus après le Z.
+
 ## [0.7.4] - 2026-12-29
 
 Retours de Greg sur la 0.7.3 (Android et web).
