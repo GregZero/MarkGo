@@ -4,7 +4,7 @@ Toutes les évolutions notables de MarkGo sont notées ici. Le format suit [Keep
 
 ## [Non publié]
 
-## [0.8.1] - 2026-12-31
+## [0.8.1] - 2027-01-01
 
 Partage plus simple et étendu aux enseignes et aux tickets, d'après les retours de Greg sur la 0.8.0 (Android et web).
 
